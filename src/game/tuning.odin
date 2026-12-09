@@ -1,0 +1,177 @@
+/*
+Every feel number, in one struct. Systems read s.tuning and never hardcode a
+value. Defaults live here; tuning.json5 at the repo root overrides them and
+is compiled in (#load), so on a phone you edit it and press Run again.
+
+Units: distances in u (world units; the ball is a little under 1 u across),
+speeds in u/s, accelerations in u/s², times in seconds, angles in degrees.
+Gesture distances are in points (pt) on the screen.
+
+All values are first guesses until they've been felt on a phone.
+*/
+package game
+
+import "core:encoding/json"
+import "core:log"
+
+import "../gestures"
+
+TUNING_FILE :: #load("../../tuning.json5")
+
+Tuning :: struct {
+	sim_hz:           int, // fixed physics ticks per second
+	view_short:       f32, // u of world across the screen's short side
+	camera_follow:    f32, // how quickly the camera catches up (1/s)
+	camera_lookahead: f32, // s of velocity the camera looks ahead
+	debug_overlay:    bool, // touches, gestures, kick targets (F1 on desktop)
+	haptics:          bool, // iPhone only
+
+	gestures: gestures.Config,
+	ball:     Ball_Tuning,
+	kick:     Kick_Tuning,
+	disc:     Disc_Tuning,
+	enemy:    Enemy_Tuning,
+	look:     Look_Tuning,
+}
+
+Ball_Tuning :: struct {
+	radius:          f32,
+	gravity:         f32,
+	max_fall:        f32,
+	roll_accel:      f32, // holding left/right on the ground
+	roll_max:        f32, // top speed from rolling alone (kicks can go faster)
+	brake:           f32, // decel when holding against your motion
+	ground_friction: f32, // decel with nothing held
+	air_accel:       f32,
+	air_max:         f32, // air control won't push past this (kicks can)
+	air_drag:        f32, // fraction of speed lost per second in the air
+	bounce:          f32, // restitution on hard impacts (0 = none, 1 = perfect)
+	bounce_min:      f32, // impacts slower than this don't bounce
+	speed_hit:       f32, // ramming an enemy at least this fast hurts it (0 = off)
+	bump:            f32, // knock-back from touching an enemy without hurting it
+	updraft_push:    f32, // fraction of the updraft the round ball feels (the disc feels all of it)
+}
+
+Kick_Tuning :: struct {
+	reach:          f32, // u from the ball's surface to a kickable surface
+	enemy_reach:    f32, // u from the ball's surface to an enemy's surface
+	cone:           f32, // deg: the target must lie within this of the swipe
+	angle_weight:   f32, // scoring: u of distance one radian off-swipe is worth
+	enemy_bias:     f32, // scoring: u subtracted for enemies (prefer them)
+	cooldown:       f32, // s between kicks
+	buffer:         f32, // s a kick with no target waits for one (swipe just before landing)
+	swipe_up_jumps: bool, // a swipe up with nothing above, while grounded, jumps anyway
+
+	ground_speed:   f32, // kick the ground: upward speed (the jump)
+	ground_lateral: f32, // ...plus sideways push away from a diagonal swipe
+
+	wall_up:        f32, // deg: swipes up to this far above horizontal still kick a wall
+	wall_flat:      f32, // deg below horizontal: up to here it's a straight bounce...
+	wall_down:      f32, // deg below horizontal: ...from here it's a wall-jump; between is a ricochet
+	wall_bounce:    f32, // straight into the wall: speed away, vertical speed kept
+	walljump_up:    f32, // down along the wall: speed up...
+	walljump_out:   f32, // ...and away
+	ricochet:       f32, // oblique-down into the wall: speed back along the mirror of the swipe
+
+	ceiling_speed:  f32, // kick the ceiling: downward speed
+
+	enemy_knock:    f32, // speed the enemy flies along the swipe
+	enemy_recoil:   f32, // speed back toward you
+	enemy_pop:      f32, // in the air, at least this much upward speed after a hit
+}
+
+Disc_Tuning :: struct {
+	gravity_scale:   f32, // gravity in disc form, times the ball's
+	normal_drag:     f32, // 1/s: how hard the disc resists moving across its face
+	plane_drag:      f32, // 1/s: ...and along its edge
+	lift:            f32, // fraction of the across-face speed it loses that becomes along-edge speed
+	max_speed:       f32,
+	air_control:     f32, // accel from holding left/right in disc form
+	enter_keep:      f32, // fraction of velocity kept on turning into a disc
+	duck_on_ground:  bool, // spin on the ground: duck into a flat slide
+	duck_radius:     f32, // collider radius while ducked, times the ball's
+	duck_friction:   f32, // decel while sliding ducked
+}
+
+Enemy_Tuning :: struct {
+	radius:     f32,
+	hp:         int,
+	speed:      f32,
+	stun:       f32, // s after a hit
+	respawn:    f32, // s after defeat
+	contact_cd: f32, // s between bumps
+}
+
+Look_Tuning :: struct {
+	color_rim:       [4]f32, // goo at its edge (denser, like a meniscus)
+	color_core:      [4]f32, // goo deep inside
+	detail:          int, // texels across the blob's texture (sharper edge, more CPU)
+	blobs:           int, // satellite blobs around the core (more = rounder, wobblier)
+	wobble_stiff:    f32, // satellites' spring back to shape
+	wobble_damp:     f32,
+	wobble_inertia:  f32, // how much the body's acceleration shoves the satellites
+	squash_stiff:    f32, // squash spring
+	squash_damp:     f32,
+	squash_impact:   f32, // squash per u/s of impact
+	squash_max:      f32,
+	stretch:         f32, // stretch per u/s of speed in the air
+	stretch_max:     f32,
+	disc_long:       f32, // disc length, times the ball's diameter
+	disc_thin:       f32, // disc thickness, times the ball's diameter
+	morph:           f32, // 1/s: ball <-> disc morph speed
+}
+
+DEFAULT_TUNING :: Tuning {
+	sim_hz           = 120,
+	view_short       = 12,
+	camera_follow    = 6,
+	camera_lookahead = 0.25,
+	debug_overlay    = true,
+	haptics          = true,
+	gestures         = gestures.DEFAULT_CONFIG,
+	ball = {
+		radius = 0.45, gravity = 38, max_fall = 24,
+		roll_accel = 28, roll_max = 11, brake = 60, ground_friction = 18,
+		air_accel = 20, air_max = 9, air_drag = 0.15,
+		bounce = 0.35, bounce_min = 9,
+		speed_hit = 13, bump = 7, updraft_push = 0.25,
+	},
+	kick = {
+		reach = 0.6, enemy_reach = 1.3, cone = 60, angle_weight = 0.6, enemy_bias = 0.3,
+		cooldown = 0.12, buffer = 0.12, swipe_up_jumps = true,
+		ground_speed = 15, ground_lateral = 5,
+		wall_up = 30, wall_flat = 20, wall_down = 62,
+		wall_bounce = 12, walljump_up = 15, walljump_out = 5, ricochet = 16,
+		ceiling_speed = 18,
+		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
+	},
+	disc = {
+		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55,
+		max_speed = 22, air_control = 6, enter_keep = 1,
+		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
+	},
+	enemy = {radius = 0.55, hp = 3, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
+	look = {
+		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45},
+		detail = 96, blobs = 8,
+		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
+		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
+		stretch = 0.012, stretch_max = 0.25,
+		disc_long = 1.6, disc_thin = 0.38, morph = 14,
+	},
+}
+
+load_tuning :: proc() -> Tuning {
+	t := DEFAULT_TUNING
+	from_file := t
+	if err := json.unmarshal(TUNING_FILE, &from_file, .JSON5); err != nil {
+		log.errorf("tuning.json5: %v; using defaults", err)
+	} else {
+		t = from_file
+	}
+	t.sim_hz = clamp(t.sim_hz, 30, 480)
+	t.view_short = max(t.view_short, 4)
+	t.look.detail = clamp(t.look.detail, 16, 256)
+	t.look.blobs = clamp(t.look.blobs, 3, MAX_BLOBS)
+	return t
+}

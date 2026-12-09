@@ -1,0 +1,124 @@
+/*
+Renders a frame of the sandbox headless (SDL's offscreen video driver and
+software renderer) and saves it as a BMP, after playing a little script of
+inputs. For checking visuals and feel on a machine with no display, such as
+CI or a cloud session.
+
+	odin run tools/shot -- <out.bmp> [<W>x<H>] [seconds] [script]
+
+script is a comma-separated list of time:action, actions applied at that
+many seconds:
+
+	R  L  S    hold right / hold left / let go
+	K<deg>     swipe (kick) toward <deg>, y down: 0 right, 90 down, 270 up
+	D<deg>     spin gesture along <deg> (disc tilt snaps from it)
+	T          tap
+	P<x>;<y>   put the ball at x, y (u), at rest
+
+e.g. "0:R,0.6:K90,1.1:D15" rolls right, jumps, then goes disc at 15° down-right.
+*/
+package shot
+
+import "core:c"
+import "core:fmt"
+import "core:math"
+import "core:os"
+import "core:strconv"
+import "core:strings"
+import sdl "vendor:sdl3"
+
+import game "../../src/game"
+
+Step :: struct {
+	at:  f64,
+	act: string,
+}
+
+main :: proc() {
+	if len(os.args) < 2 {
+		fmt.eprintln("usage: shot <out.bmp> [WxH] [seconds] [script]")
+		os.exit(2)
+	}
+	out := os.args[1]
+	w, h := 1179, 2556 // iPhone 15 Pro, portrait, in pixels
+	if len(os.args) > 2 {
+		dims := strings.split(os.args[2], "x")
+		w, _ = strconv.parse_int(dims[0])
+		h, _ = strconv.parse_int(dims[1])
+	}
+	secs := 1.0
+	if len(os.args) > 3 do secs, _ = strconv.parse_f64(os.args[3])
+	steps: [dynamic]Step
+	if len(os.args) > 4 {
+		for part in strings.split(os.args[4], ",") {
+			colon := strings.index_byte(part, ':')
+			if colon < 0 do continue
+			t, _ := strconv.parse_f64(part[:colon])
+			append(&steps, Step{t, part[colon + 1:]})
+		}
+	}
+
+	sdl.SetHint(sdl.HINT_VIDEO_DRIVER, "offscreen")
+	if !sdl.Init({.VIDEO}) {
+		fmt.eprintln("SDL_Init:", sdl.GetError())
+		os.exit(1)
+	}
+	win := sdl.CreateWindow("shot", c.int(w), c.int(h), {})
+	r := sdl.CreateRenderer(win, "software")
+	if win == nil || r == nil {
+		fmt.eprintln("window/renderer:", sdl.GetError())
+		os.exit(1)
+	}
+
+	s := new(game.State)
+	tuning := game.DEFAULT_TUNING
+	// VIEW=u: how many u across the short side (zoom in on the goo).
+	if v, ok := strconv.parse_f32(os.get_env("VIEW", context.temp_allocator)); ok && v > 0 do tuning.view_short = v
+	game.init(s, tuning)
+	s.px_per_pt = 3 // a 3x phone
+	s.screen = {f32(w), f32(h)}
+
+	DT :: 1.0 / 60.0
+	next := 0
+	for t := 0.0; t < secs; t += DT {
+		for next < len(steps) && steps[next].at <= t {
+			apply(s, steps[next].act)
+			next += 1
+		}
+		game.update(s, DT)
+	}
+	fmt.printfln("ball %v vel %v form %v grounded %v", s.ball.pos, s.ball.vel, s.ball.form, s.ball.grounded)
+
+	game.draw(s, r)
+	surf := sdl.RenderReadPixels(r, nil)
+	if surf == nil || !sdl.SaveBMP(surf, strings.clone_to_cstring(out)) {
+		fmt.eprintln("save:", sdl.GetError())
+		os.exit(1)
+	}
+	fmt.println("wrote", out)
+}
+
+apply :: proc(s: ^game.State, act: string) {
+	if len(act) == 0 do return
+	arg := act[1:]
+	switch act[0] {
+	case 'R': s.key_move = 1
+	case 'L': s.key_move = -1
+	case 'S': s.key_move = 0
+	case 'K':
+		deg, _ := strconv.parse_f32(arg)
+		a := deg * math.RAD_PER_DEG
+		game.handle_gesture(s, {kind = .Swipe, dir = {math.cos(a), math.sin(a)}})
+	case 'D':
+		deg, _ := strconv.parse_f32(arg)
+		game.handle_gesture(s, {kind = .Spin, angle = deg})
+	case 'T':
+		game.handle_gesture(s, {kind = .Tap})
+	case 'P':
+		xy := strings.split(arg, ";")
+		x, _ := strconv.parse_f32(xy[0])
+		y, _ := strconv.parse_f32(xy[1])
+		s.ball.pos, s.ball.vel = {x, y}, {}
+		s.camera = s.ball.pos
+	}
+}

@@ -1,0 +1,274 @@
+/*
+Rendering: background, the room, the updraft, enemies, Squishy, and the
+debug overlay (touches, the move line, recent gestures and kicks).
+Placeholder art; the goo is the only part that's meant to look right.
+*/
+package game
+
+import "core:c"
+import "core:fmt"
+import "core:math"
+import "core:math/linalg"
+import sdl "vendor:sdl3"
+
+import "../gestures"
+
+BG_TOP    :: [4]f32{0.06, 0.07, 0.12, 1}
+BG_BOTTOM :: [4]f32{0.10, 0.12, 0.20, 1}
+SOLID     :: [4]f32{0.18, 0.20, 0.27, 1}
+SOLID_TOP :: [4]f32{0.42, 0.46, 0.58, 1}
+GRID      :: [4]f32{1, 1, 1, 0.035}
+
+draw :: proc(s: ^State, r: ^sdl.Renderer) {
+	w, h: c.int
+	sdl.GetRenderOutputSize(r, &w, &h)
+	s.screen = {f32(w), f32(h)}
+
+	gradient_rect(r, {0, 0}, s.screen, BG_TOP, BG_BOTTOM)
+	draw_grid(r, s)
+	draw_updrafts(r, s)
+	draw_solids(r, s)
+	draw_enemies(r, s)
+	draw_metaball(r, s, s.ball.pos, s.tuning.ball.radius)
+	if s.tuning.debug_overlay do draw_overlay(r, s)
+	sdl.RenderPresent(r)
+}
+
+set_color :: proc(r: ^sdl.Renderer, col: [4]f32) {
+	sdl.SetRenderDrawBlendMode(r, {.BLEND})
+	sdl.SetRenderDrawColorFloat(r, col.r, col.g, col.b, col.a)
+}
+
+fill_rect :: proc(r: ^sdl.Renderer, p, size: Vec2, col: [4]f32) {
+	set_color(r, col)
+	rect := sdl.FRect{p.x, p.y, size.x, size.y}
+	sdl.RenderFillRect(r, &rect)
+}
+
+gradient_rect :: proc(r: ^sdl.Renderer, p, size: Vec2, top, bottom: [4]f32) {
+	t := sdl.FColor{top.r, top.g, top.b, top.a}
+	b := sdl.FColor{bottom.r, bottom.g, bottom.b, bottom.a}
+	verts := [4]sdl.Vertex{
+		{position = {p.x, p.y}, color = t},
+		{position = {p.x + size.x, p.y}, color = t},
+		{position = {p.x + size.x, p.y + size.y}, color = b},
+		{position = {p.x, p.y + size.y}, color = b},
+	}
+	idx := [6]c.int{0, 1, 2, 0, 2, 3}
+	sdl.SetRenderDrawBlendMode(r, {.BLEND})
+	sdl.RenderGeometry(r, nil, &verts[0], 4, &idx[0], 6)
+}
+
+disc_fill :: proc(r: ^sdl.Renderer, ctr: Vec2, rad: f32, col: [4]f32) {
+	soft_ellipse(r, ctr, {rad, 0}, {0, rad}, col, col)
+}
+
+ring :: proc(r: ^sdl.Renderer, ctr: Vec2, rad: f32, col: [4]f32) {
+	N :: 32
+	pts: [N + 1]sdl.FPoint
+	for i in 0 ..= N {
+		a := f32(i) / N * math.TAU
+		pts[i] = {ctr.x + rad * math.cos(a), ctr.y + rad * math.sin(a)}
+	}
+	set_color(r, col)
+	sdl.RenderLines(r, &pts[0], N + 1)
+}
+
+thick_line :: proc(r: ^sdl.Renderer, a, b: Vec2, width: f32, col: [4]f32) {
+	d := linalg.normalize0(b - a)
+	n := Vec2{-d.y, d.x} * width * 0.5
+	fc := sdl.FColor{col.r, col.g, col.b, col.a}
+	verts := [4]sdl.Vertex{
+		{position = {a.x + n.x, a.y + n.y}, color = fc},
+		{position = {b.x + n.x, b.y + n.y}, color = fc},
+		{position = {b.x - n.x, b.y - n.y}, color = fc},
+		{position = {a.x - n.x, a.y - n.y}, color = fc},
+	}
+	idx := [6]c.int{0, 1, 2, 0, 2, 3}
+	sdl.SetRenderDrawBlendMode(r, {.BLEND})
+	sdl.RenderGeometry(r, nil, &verts[0], 4, &idx[0], 6)
+}
+
+// A faint 1 u grid, so speed reads even in an empty stretch of room.
+draw_grid :: proc(r: ^sdl.Renderer, s: ^State) {
+	set_color(r, GRID)
+	k := px_per_u(s)
+	o := world_to_px(s, {0, 0})
+	for x := f32(0); x <= s.room.size.x; x += 2 {
+		px := o.x + x * k
+		if px < 0 || px > s.screen.x do continue
+		sdl.RenderLine(r, px, max(o.y, 0), px, min(o.y + s.room.size.y * k, s.screen.y))
+	}
+	for y := f32(0); y <= s.room.size.y; y += 2 {
+		py := o.y + y * k
+		if py < 0 || py > s.screen.y do continue
+		sdl.RenderLine(r, max(o.x, 0), py, min(o.x + s.room.size.x * k, s.screen.x), py)
+	}
+}
+
+draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
+	k := px_per_u(s)
+	for rect in s.room.solids[:s.room.solid_n] {
+		p := world_to_px(s, {rect.x, rect.y})
+		size := Vec2{rect.w, rect.h} * k
+		fill_rect(r, p, size, SOLID)
+		fill_rect(r, p, {size.x, max(k * 0.08, 2)}, SOLID_TOP)
+	}
+}
+
+draw_updrafts :: proc(r: ^sdl.Renderer, s: ^State) {
+	k := px_per_u(s)
+	for u in s.room.updrafts[:s.room.updraft_n] {
+		a := u.area
+		p := world_to_px(s, {a.x, a.y})
+		fill_rect(r, p, Vec2{a.w, a.h} * k, {0.5, 0.9, 0.8, 0.06})
+		// Streaks rising at the air's speed.
+		for i in 0 ..< 14 {
+			fi := f32(i)
+			x := a.x + math.mod(fi * 2.37, a.w)
+			y := a.y + a.h - math.mod(f32(s.frame_time) * u.speed * (0.7 + math.mod(fi * 0.31, 0.6)) + fi * 3.1, a.h)
+			p0 := world_to_px(s, {x, y})
+			thick_line(r, p0, p0 + {0, 0.8 * k}, max(k * 0.05, 1.5), {0.6, 1, 0.9, 0.25})
+		}
+	}
+}
+
+draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
+	k := px_per_u(s)
+	rad := s.tuning.enemy.radius * k
+	for e in s.enemies {
+		if !e.alive do continue
+		p := world_to_px(s, e.pos)
+		col := e.spiked ? [4]f32{0.85, 0.25, 0.3, 1} : [4]f32{0.95, 0.6, 0.2, 1}
+		if e.flash > 0 do col = {1, 1, 1, 1}
+		if e.spiked {
+			for i in 0 ..< 8 {
+				a := f32(i) / 8 * math.TAU + f32(s.frame_time)
+				d := Vec2{math.cos(a), math.sin(a)}
+				tip := p + d * rad * 1.45
+				side := Vec2{-d.y, d.x} * rad * 0.3
+				fc := sdl.FColor{col.r * 0.8, col.g * 0.8, col.b * 0.8, 1}
+				verts := [3]sdl.Vertex{
+					{position = {tip.x, tip.y}, color = fc},
+					{position = {p.x + d.x * rad * 0.8 + side.x, p.y + d.y * rad * 0.8 + side.y}, color = fc},
+					{position = {p.x + d.x * rad * 0.8 - side.x, p.y + d.y * rad * 0.8 - side.y}, color = fc},
+				}
+				sdl.RenderGeometry(r, nil, &verts[0], 3, nil, 0)
+			}
+		}
+		disc_fill(r, p, rad, col)
+		// Eyes look the way it walks.
+		eye := Vec2{e.facing * rad * 0.35, -rad * 0.2}
+		disc_fill(r, p + eye, rad * 0.22, {1, 1, 1, 1})
+		disc_fill(r, p + eye + {e.facing * rad * 0.08, 0}, rad * 0.1, {0.05, 0.05, 0.1, 1})
+		// Health pips.
+		for i in 0 ..< e.hp {
+			disc_fill(r, p + {(f32(i) - f32(e.hp - 1) * 0.5) * rad * 0.5, -rad * 1.7}, rad * 0.12, {1, 1, 1, 0.6})
+		}
+	}
+}
+
+text :: proc(r: ^sdl.Renderer, s: ^State, x, y: f32, str: cstring, col: [4]f32) {
+	scale := text_scale(s)
+	sdl.SetRenderScale(r, scale, scale)
+	set_color(r, col)
+	sdl.RenderDebugText(r, x / scale, y / scale, str)
+	sdl.SetRenderScale(r, 1, 1)
+}
+
+text_scale :: proc(s: ^State) -> f32 {
+	return max(math.round(min(s.screen.x, s.screen.y) * 0.03 / sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE), 1)
+}
+
+kick_name :: proc(k: Kind_Or_Kick) -> string {
+	switch v in k {
+	case Kick_Kind:
+		switch v {
+		case .Ground:        return "KICK ground: jump"
+		case .Wall_Bounce:   return "KICK wall: bounce off"
+		case .Wall_Jump:     return "KICK wall: wall-jump"
+		case .Ricochet:      return "KICK wall: ricochet"
+		case .Ceiling:       return "KICK ceiling: down"
+		case .Enemy:         return "KICK enemy!"
+		case .Jump_Fallback: return "swipe up: jump"
+		case .None:          return ""
+		}
+	case gestures.Kind:
+		switch v {
+		case .Swipe: return "swipe: no target (yet)"
+		case .Spin:  return "spin"
+		case .Tap:   return "tap: ball"
+		case .None:  return ""
+		}
+	}
+	return ""
+}
+
+draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
+	b := &s.ball
+	ball_px := world_to_px(s, b.pos)
+	pt := s.px_per_pt
+
+	// The move line: hold left of it to roll left, right of it to roll right.
+	set_color(r, {1, 1, 1, 0.07})
+	sdl.RenderLine(r, ball_px.x, 0, ball_px.x, s.screen.y)
+
+	// Fingers: blue = moving the ball, yellow = stroke, grey = done.
+	for &f in s.recognizer.fingers {
+		if !f.active do continue
+		col: [4]f32
+		switch f.role {
+		case .Undecided, .Move: col = {0.4, 0.7, 1, 0.8}
+		case .Stroke:           col = {1, 0.85, 0.3, 0.9}
+		case .Spent:            col = {0.6, 0.6, 0.6, 0.6}
+		}
+		p := f.pos * pt
+		ring(r, p, 28 * pt, col)
+		thick_line(r, f.start * pt, p, 2 * pt, {col.r, col.g, col.b, 0.35})
+	}
+
+	// Kick flashes where the kick landed.
+	for e in s.log {
+		age := f32(s.frame_time - e.at)
+		if e.at == 0 || age > 0.35 do continue
+		if _, is_kick := e.kind.(Kick_Kind); !is_kick do continue
+		if e.point == {} do continue
+		p := world_to_px(s, e.point)
+		ring(r, p, (0.2 + age * 2) * px_per_u(s), {1, 1, 1, 0.8 * (1 - age / 0.35)})
+	}
+
+	// Text: the recent gestures and kicks, and the ball's state.
+	ts := text_scale(s)
+	line := 10 * ts
+	x, y := 12 * pt, 12 * pt + safe_top(s)
+	form := [Form]string{.Ball = "ball", .Disc = "disc", .Duck = "duck"}
+	state := fmt.ctprintf("%s  tilt %s  speed %.1f  %s", form[b.form], tilt_name(b.tilt), speed(b.vel), b.grounded ? "ground" : "air")
+	text(r, s, x, y, state, {1, 1, 1, 0.8})
+	y += line * 1.4
+	for e, i in s.log {
+		if e.at == 0 do continue
+		age := f32(s.frame_time - e.at)
+		a := clamp(1 - age / 4, 0.15, 1) * (i == 0 ? 1 : 0.7)
+		text(r, s, x, y, fmt.ctprintf("%s", kick_name(e.kind)), {1, 0.95, 0.7, a})
+		y += line
+	}
+	stats := fmt.ctprintf("defeated %d  ouch %d", s.stats.defeated, s.stats.ouches)
+	text(r, s, x, s.screen.y - line * 1.6, stats, {1, 1, 1, 0.5})
+}
+
+tilt_name :: proc(t: f32) -> string {
+	switch t {
+	case 0:   return "flat"
+	case 15:  return "15 dn-right"
+	case 45:  return "45 dn-right"
+	case 90:  return "vertical"
+	case 135: return "45 dn-left"
+	case 165: return "15 dn-left"
+	}
+	return "?"
+}
+
+// Room for the notch / Dynamic Island when the phone is upright.
+safe_top :: proc(s: ^State) -> f32 {
+	return s.screen.y > s.screen.x ? 40 * s.px_per_pt : 0
+}

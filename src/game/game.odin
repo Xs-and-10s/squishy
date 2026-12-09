@@ -1,0 +1,197 @@
+/*
+The central game state and the fixed-tick clock.
+
+State is plain data; nothing in it points at SDL. Physics runs in fixed
+ticks of 1/sim_hz seconds whatever the frame rate; drawing runs every frame.
+
+World coordinates are in u with y pointing down, the same way up as the
+screen, so a swipe's direction is used as-is.
+*/
+package game
+
+import "core:math/linalg"
+
+import "../gestures"
+
+Vec2 :: [2]f32
+
+MAX_TICKS_PER_FRAME :: 16 // after a long stall, drop time rather than spiral
+
+Form :: enum u8 {
+	Ball,
+	Disc, // airborne frisbee: tilt steers
+	Duck, // spin on the ground: a flat slide
+}
+
+Ball :: struct {
+	pos, vel:     Vec2,
+	form:         Form,
+	tilt:         f32, // disc tilt in degrees (gestures.DISC_TILTS)
+	grounded:     bool,
+	ground_n:     Vec2, // the surface we're on, normal pointing at us
+	wall_side:    int, // -1 touching a wall on the left, +1 right, 0 none
+	ceiling:      bool,
+	move:         f32, // -1, 0, +1: what the fingers (or keys) ask for
+	kick_cd:      f32,
+	pending_kick: Vec2, // a swipe waiting for a target (buffer)
+	pending_t:    f32,
+	roll:         f32, // radians rolled, for drawing
+	accel:        Vec2, // last tick's acceleration, for the wobble
+	hit_flash:    f32, // s left of the "ouch" tint
+}
+
+Kick_Kind :: enum u8 {
+	None,
+	Ground,
+	Wall_Bounce,
+	Wall_Jump,
+	Ricochet,
+	Ceiling,
+	Enemy,
+	Jump_Fallback, // swipe up with nothing above
+}
+
+Kick_Log :: struct {
+	kind:  Kind_Or_Kick,
+	at:    f64, // frame_time
+	point: Vec2, // where the kick landed, u
+	dir:   Vec2,
+}
+
+Kind_Or_Kick :: union {
+	Kick_Kind,
+	gestures.Kind,
+}
+
+Haptic :: struct {
+	intensity, sharpness: f32,
+}
+
+MAX_HAPTICS :: 8
+LOG_N :: 6
+
+State :: struct {
+	tuning:      Tuning,
+	room:        Room,
+	ball:        Ball,
+	enemies:     [MAX_ENEMIES]Enemy,
+	look:        Look, // metaball body (metaball.odin); drawing only
+	camera:      Vec2, // world point at the screen's center, u
+
+	// Clock.
+	tick:        u64,
+	accumulator: f64,
+	frame_time:  f64,
+
+	// Input.
+	recognizer:  gestures.Recognizer,
+	key_move:    f32, // desktop: arrow keys / A, D
+	px_per_pt:   f32, // render pixels per point
+	screen:      Vec2, // render pixels; draw() fills it in
+	log:         [LOG_N]Kick_Log, // recent gestures and kicks, newest first
+	last_tilt:   f32,
+	haptics:     [MAX_HAPTICS]Haptic,
+	haptic_n:    int,
+	stats:       struct {
+		kicks:     [Kick_Kind]int,
+		defeated:  int,
+		ouches:    int,
+	},
+}
+
+init :: proc(s: ^State, t: Tuning) {
+	s^ = {}
+	s.tuning = t
+	s.px_per_pt = 1
+	gestures.init(&s.recognizer, t.gestures)
+	build_room(s)
+	reset_ball(s)
+	look_init(&s.look, s.tuning.look)
+}
+
+reset_ball :: proc(s: ^State) {
+	s.ball = {pos = s.room.start}
+	s.camera = s.room.start
+}
+
+update :: proc(s: ^State, dt: f64) {
+	s.frame_time += dt
+	step := 1.0 / f64(s.tuning.sim_hz)
+	s.accumulator += dt
+	n := 0
+	for s.accumulator >= step {
+		tick(s, f32(step))
+		s.accumulator -= step
+		n += 1
+		if n >= MAX_TICKS_PER_FRAME {
+			s.accumulator = 0
+			break
+		}
+	}
+	look_update(s, f32(dt))
+}
+
+tick :: proc(s: ^State, dt: f32) {
+	s.tick += 1
+	s.ball.move = move_intent(s)
+	ball_tick(s, dt)
+	enemies_tick(s, dt)
+	camera_tick(s, dt)
+}
+
+// Simple follow camera: eases toward the ball plus a little lookahead, and
+// stays inside the room when the room is bigger than the view.
+camera_tick :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	target := b.pos + b.vel * s.tuning.camera_lookahead
+	k := min(s.tuning.camera_follow * dt, 1)
+	s.camera += (target - s.camera) * k
+	if s.screen.x > 0 {
+		half := view_size(s) * 0.5
+		for i in 0 ..< 2 {
+			lo, hi := half[i], s.room.size[i] - half[i]
+			s.camera[i] = (lo + hi) * 0.5 if lo > hi else clamp(s.camera[i], lo, hi)
+		}
+	}
+}
+
+// Pixels per u: the screen's short side shows view_short u. Held upright
+// (portrait) you see more height; sideways (landscape), more width.
+px_per_u :: proc(s: ^State) -> f32 {
+	return min(s.screen.x, s.screen.y) / s.tuning.view_short
+}
+
+view_size :: proc(s: ^State) -> Vec2 {
+	return s.screen / px_per_u(s)
+}
+
+world_to_px :: proc(s: ^State, p: Vec2) -> Vec2 {
+	return (p - s.camera) * px_per_u(s) + s.screen * 0.5
+}
+
+haptic :: proc(s: ^State, intensity, sharpness: f32) {
+	if !s.tuning.haptics || s.haptic_n >= MAX_HAPTICS do return
+	s.haptics[s.haptic_n] = {intensity, sharpness}
+	s.haptic_n += 1
+}
+
+take_haptics :: proc(s: ^State) -> []Haptic {
+	n := s.haptic_n
+	s.haptic_n = 0
+	return s.haptics[:n]
+}
+
+log_event :: proc(s: ^State, k: Kind_Or_Kick, point: Vec2 = {}, dir: Vec2 = {}) {
+	for i := LOG_N - 1; i > 0; i -= 1 do s.log[i] = s.log[i - 1]
+	s.log[0] = {kind = k, at = s.frame_time, point = point, dir = dir}
+}
+
+ball_radius :: proc(s: ^State) -> f32 {
+	r := s.tuning.ball.radius
+	if s.ball.form == .Duck do r *= s.tuning.disc.duck_radius
+	return r
+}
+
+speed :: proc(v: Vec2) -> f32 {
+	return linalg.length(v)
+}
