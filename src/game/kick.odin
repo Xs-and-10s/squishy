@@ -81,6 +81,9 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 		if d < 1e-5 do continue
 		n := v / d
 		if linalg.dot(n, facing) < 0.7 do continue
+		// A wall is only a wall beside you, not the corner of a ledge you
+		// just rolled off (that's coyote-time floor).
+		if facing.y == 0 && (q.y <= rect.y + 0.01 || q.y >= rect.y + rect.h - 0.01) do continue
 		gap := d - r
 		if gap <= s.tuning.kick.reach && gap < best.gap {
 			best = {true, q, n, gap}
@@ -113,7 +116,8 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	// On the ground next to a wall, S is a plain jump.
 	wall_kind := Kick_Kind.None
 	if side != 0 {
-		if dir == {0, 1} && !b.grounded do wall_kind = .Same_Wall_Jump
+		// Just rolled off a ledge (coyote time), S is the ground jump.
+		if dir == {0, 1} && !b.grounded && b.coyote_t == 0 do wall_kind = .Same_Wall_Jump
 		else if down && into_wall do wall_kind = .Oppo_Wall_Jump
 		else if flat && into_wall do wall_kind = .Wall_Bounce
 	}
@@ -155,7 +159,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	}
 
 	floor := near_surface(s, {0, -1})
-	if (b.grounded || floor.found) && (down || (up && kt.swipe_up_jumps && first)) {
+	if (b.grounded || floor.found || b.coyote_t > 0) && (down || (up && kt.swipe_up_jumps && first)) {
 		base := jump_speed(s, kt.ground_speed)
 		v := jump_for_length(s, base, b.kick.len)
 		b.vel.y = min(b.vel.y, -v)
@@ -226,6 +230,7 @@ start_jump :: proc(s: ^State) {
 	b.jump_base, b.jump_v = 0, 0
 	b.dash_t = 0
 	b.hang_t = 0
+	b.coyote_t = 0 // a jump spends the grace
 }
 
 // While the launching swipe's finger keeps going (for jump_grow_time), the

@@ -57,7 +57,9 @@ Ball_Tuning :: struct {
 	critical_jump:   f32, // jump speed times this at critical speed
 	fall_gravity:    f32, // gravity times this while falling (SMW: heavier down than up)
 	wall_slide:      f32, // in the air, holding into a wall: slide down it no faster than this
-	brake:           f32, // decel when holding against your motion
+	brake:           f32, // decel when holding against your motion, finger far from Squishy...
+	brake_near:      f32, // ...times this with the finger just outside Squishy's column
+	brake_reach_pt:  f32, // pt beyond the column at which braking is full
 	ground_friction: f32, // decel with nothing held
 	air_accel:       f32,
 	air_max:         f32, // air control won't push past this (kicks can)
@@ -84,6 +86,7 @@ Kick_Tuning :: struct {
 	full_jump_in:   f32, // inches of swipe for a full jump (physical, on the glass)
 	pt_per_inch:    f32, // screen points per inch (iPhones: about 153 to 163)
 	jump_grow_time: f32, // s after launch the jump keeps growing while the swipe goes on
+	coyote:         f32, // s after rolling off an edge that a ground jump still works
 	coast:          f32, // s after letting go of a direction before friction starts (keeps speed for a swipe)
 	dash_charge:    f32, // s to hold a finger on Squishy's column (on the ground) before a flick E/W dashes
 
@@ -168,7 +171,7 @@ DEFAULT_TUNING :: Tuning {
 		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
 		critical_speed = 12.5, critical_jump = 1.2,
 		fall_gravity = 1.5, wall_slide = 3,
-		brake = 60, ground_friction = 18,
+		brake = 60, brake_near = 0.3, brake_reach_pt = 120, ground_friction = 18,
 		air_accel = 20, air_max = 9, air_drag = 0.15,
 		bounce = 0.35, bounce_min = 9,
 		speed_hit = 12.5, bump = 7, updraft_push = 0.25,
@@ -178,7 +181,7 @@ DEFAULT_TUNING :: Tuning {
 		cooldown = 0.12, buffer = 0.12, swipe_up_jumps = true,
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
-		coast = 0.3, dash_charge = 0.2,
+		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
 		hang_time = 1.0, hang_scale = 0.12, hang_high = 22, hang_oblique = 18, hang_dash = 18, hang_drop = 24,
 		samewall_up = 12, samewall_in = 2, oppo_up = 11, oppo_out = 9, wall_bounce = 12,
 		double_jump_speed = 11, dash_speed = 15, dash_time = 0.2,

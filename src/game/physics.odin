@@ -79,6 +79,9 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		if c.impact > 6 do haptic(s, min(c.impact / 30, 1), 0.4)
 	}
 	if b.grounded || b.wall_side != 0 do refresh_air_moves(s)
+	// Coyote time: just rolled off an edge, a ground jump still works.
+	if b.grounded do b.coyote_t = s.tuning.kick.coyote
+	else do b.coyote_t = max(b.coyote_t - dt, 0)
 	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
 	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && b.move == f32(b.wall_side)
 
@@ -147,7 +150,8 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 	bt := &s.tuning.ball
 	if b.move != 0 {
 		if b.vel.x * b.move < 0 {
-			b.vel.x += b.move * bt.brake * dt // turning round
+			// Turning round: harder the farther from Squishy the finger is.
+			b.vel.x += b.move * bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far) * dt
 		} else if abs(b.vel.x) < top {
 			b.vel.x = clamp(b.vel.x + b.move * accel * dt, -top, top)
 		}

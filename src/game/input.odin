@@ -69,17 +69,32 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 }
 
 // -1, 0 or +1 from the fingers and (desktop) the keys.
+// Also sets ball.move_far: how far (0 to 1, over brake_reach_pt) beyond
+// Squishy's column the farthest finger pushing that way is. Braking scales
+// with it. Keys count as all the way.
 move_intent :: proc(s: ^State) -> f32 {
 	sum := s.key_move
+	far: [2]f32 // left, right
+	if s.key_move < 0 do far[0] = 1
+	if s.key_move > 0 do far[1] = 1
 	if s.screen.x > 0 {
 		ball_pt := world_to_px(s, s.ball.pos).x / s.px_per_pt
 		dead := neutral_half(s)
+		reach := max(s.tuning.ball.brake_reach_pt, 1)
 		for &f in s.recognizer.fingers {
 			if !gestures.is_move_finger(&f) do continue
 			dx := f.pos.x - ball_pt
-			if dx > dead do sum += 1
-			else if dx < -dead do sum -= 1
+			k := clamp((abs(dx) - dead) / reach, 0, 1)
+			if dx > dead {
+				sum += 1
+				far[1] = max(far[1], k)
+			} else if dx < -dead {
+				sum -= 1
+				far[0] = max(far[0], k)
+			}
 		}
 	}
-	return clamp(sum, -1, 1)
+	m := clamp(sum, -1, 1)
+	s.ball.move_far = m < 0 ? far[0] : (m > 0 ? far[1] : 0)
+	return m
 }

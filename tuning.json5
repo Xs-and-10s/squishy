@@ -50,7 +50,9 @@
     critical_jump: 1.2,   // jump speed times this at critical speed
     fall_gravity: 1.5,    // gravity times this while falling (SMW: heavier down than up)
     wall_slide: 3,        // in the air, holding into a wall: stick and slide down this slowly
-    brake: 60,            // turning round
+    brake: 60,            // turning round (or landing against your motion), finger far away...
+    brake_near: 0.3,      // ...times this with the finger just outside Squishy's column
+    brake_reach_pt: 120,  // pt beyond the column for full braking
     ground_friction: 18,  // slowing down with nothing held
     air_accel: 20,
     air_max: 9,
@@ -82,6 +84,7 @@
     pt_per_inch: 160,     // iPhones are about 153 to 163 pt per inch
     jump_grow_time: 0.25, // s after launch the swipe can still grow the jump
     ground_lateral: 5,    // diagonal swipes push sideways
+    coyote: 0.1,          // s after rolling off an edge that a ground jump still works
     coast: 0.3,           // s at speed after letting go of a direction before friction (lift the
                           // thumb to swipe without losing critical speed)
 

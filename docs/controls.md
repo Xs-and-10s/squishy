@@ -72,6 +72,14 @@ band on the overlay) doesn't move you. Touching it:
   ring turns gold), then flick **E/W** to dash. A plain sideways swipe no
   longer dashes, so small moves stay small.
 
+**Coyote time.** For `coyote` (0.1 s) after rolling off an edge, a swipe
+down still jumps off the ground you just left (it beats a same-wall jump off
+the ledge's side).
+
+**Braking** (turning round, or landing against your motion) scales with
+how far from Squishy your finger is: `brake_near` (0.3x) just outside
+Squishy's column, full `brake` at `brake_reach_pt` (120 pt) beyond it.
+
 Details:
 
 - **Buffer.** A swipe with nothing to do waits `kick.buffer` (0.12 s) for

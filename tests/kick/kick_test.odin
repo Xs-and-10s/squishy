@@ -76,6 +76,7 @@ wall_setup :: proc() -> ^game.State {
 	s := setup({14, 29.5})
 	s.ball.pos = {2.5, 18}
 	s.ball.vel = {0, 3}
+	s.ball.coyote_t = 0 // teleported, not rolled off
 	run(s, 0.02)
 	return s
 }
@@ -261,6 +262,7 @@ double_jump_and_air_dash_once_each :: proc(t: ^testing.T) {
 	defer free(s)
 	s.ball.pos = {33, 20}
 	s.ball.vel = {}
+	s.ball.coyote_t = 0 // teleported, not rolled off
 	run(s, 0.05)
 	game.swipe(s, dir_deg(270))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Double_Jump)
@@ -282,6 +284,7 @@ nothing_in_reach_buffers :: proc(t: ^testing.T) {
 	s.ball.pos = {14, 28.5} // 1 u above the floor, falling
 	s.ball.vel = {0, 8}
 	game.tick(s, DT)
+	s.ball.coyote_t = 0
 	game.swipe(s, dir_deg(90))
 	testing.expect(t, s.ball.pending_t > 0, "waiting for a target")
 	run(s, 0.12)
@@ -384,4 +387,40 @@ tuning_file_matches_defaults :: proc(t: ^testing.T) {
 	testing.expect_value(t, loaded.look, d.look)
 	testing.expect_value(t, loaded.gestures, d.gestures)
 	testing.expect_value(t, loaded.view_short, d.view_short)
+}
+
+@(test)
+coyote_jump_off_an_edge :: proc(t: ^testing.T) {
+	try_after :: proc(secs: f32) -> game.Kick_Kind {
+		s := setup({20, 29.5})
+		defer free(s)
+		// On the first step (x 9 to 13, top 27), rolling off its right edge.
+		s.ball.pos, s.ball.vel = {12.5, 26.55}, {6, 0}
+		for i := 0; i < 200 && (s.ball.grounded || s.ball.pos.x < 13); i += 1 do game.tick(s, DT)
+		run(s, secs)
+		game.swipe(s, dir_deg(90))
+		return last_kick(s)
+	}
+	testing.expect_value(t, try_after(0.05), game.Kick_Kind.Ground)
+	testing.expect(t, try_after(0.18) != .Ground, "too late: no ground jump")
+}
+
+// Landing fast with the finger on the far side brakes, harder the farther
+// from Squishy the finger is.
+@(test)
+braking_scales_with_finger_distance :: proc(t: ^testing.T) {
+	after :: proc(offset_pt: f32) -> f32 {
+		s := setup({33, 29.5})
+		defer free(s)
+		s.screen = {1179, 2556}
+		s.px_per_pt = 3
+		run(s, 0.3) // camera settles
+		s.ball.vel = {12, 0}
+		ball_pt := game.world_to_px(s, s.ball.pos).x / 3
+		s.recognizer.fingers[0] = {active = true, id = 5, role = .Move, pos = {ball_pt - offset_pt, 400}}
+		run(s, 0.1)
+		return s.ball.vel.x
+	}
+	near, far := after(40), after(200)
+	testing.expectf(t, far < near - 2, "far %v should brake harder than near %v", far, near)
 }
