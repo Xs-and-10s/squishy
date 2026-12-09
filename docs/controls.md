@@ -40,18 +40,37 @@ directions** (N, NE, E, SE, S, SW, W, NW) and then:
 | on the ground             | S/SE/SW            | jump; a diagonal pushes you sideways, away from the kick                 |
 | on the ground             | N/NE/NW            | jump too, toward the swipe (`swipe_up_jumps`)                            |
 | in the air                | N/NE/NW            | **double jump**, once per airtime                                        |
-| in the air / on the ground| E/W                | **air dash** (once per airtime) / **ground dash**                        |
+| in the air                | E/W                | **air dash**, once per airtime                                           |
+| on the ground, after a charge | E/W            | **ground dash** (see Squishy's column below)                             |
 
 "On a wall" means within `kick.reach` (0.6 u) of it. Landing or touching a
-wall gives back the double jump and air dash. The three abilities can be
+wall gives back the double jump, air dash and hang. The abilities can be
 switched off in `abilities` (they're meant to be unlocks later).
 
-**Jump height follows the swipe** (Super Mario World style): while the
-swipe's finger stays on the screen, the jump rises on low gravity
-(`hold_gravity`) for up to `hold_max` (0.28 s). A quick flick is a hop
-(about 2 u); swipe and keep your finger down for a full jump (about 3.7 u),
-enough for each step of the staircase. Falling is heavier than rising
-(`fall_gravity`). The same goes for wall jumps and the double jump.
+**Jump height follows the swipe's length on the glass.** A short flick is
+a hop (about 2 u); a swipe of `full_jump_in` (0.75 in, about 120 pt) or
+longer is a full jump (about 5.3 u), plenty for each 3 u step of the
+staircase. The jump launches as soon as the swipe is recognized
+(`swipe_early`, 40 pt) and keeps growing for `jump_grow_time` while your
+finger keeps going, so there's no waiting for the lift. Falling is heavier
+than rising (`fall_gravity`), like Super Mario World.
+
+**Jumping at critical speed.** Two ways that keep your speed: flick your
+rolling thumb upward without lifting it (`flick_up_only`: only upward
+flicks of a held thumb count, sideways slides stay movement), or lift it
+and swipe: for `coast` (0.3 s) after letting go at speed there's no
+friction.
+
+**Squishy's column** (`neutral_pt`, 30 pt each side of the ball, the faint
+band on the overlay) doesn't move you. Touching it:
+
+- **in the air: hang tap.** Heavy slow motion (`hang_scale`, about 8x
+  slower) for `hang_time` (1 s), once per airtime. Then swipe: **N** high
+  jump, **NE/NW** oblique jump, **E/W** dash, **S** drop. Tap and lift
+  first, or keep the finger down and swipe from it.
+- **on the ground: dash charge.** Hold it for `dash_charge` (0.2 s; the
+  ring turns gold), then flick **E/W** to dash. A plain sideways swipe no
+  longer dashes, so small moves stay small.
 
 Details:
 

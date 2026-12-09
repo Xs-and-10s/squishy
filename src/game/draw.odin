@@ -197,6 +197,11 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Double_Jump:    return "double jump"
 		case .Air_Dash:       return "air dash"
 		case .Ground_Dash:    return "dash"
+		case .Hang:           return "hang..."
+		case .Hang_High_Jump: return "hang: high jump"
+		case .Hang_Oblique_Jump: return "hang: oblique jump"
+		case .Hang_Dash:      return "hang: dash"
+		case .Hang_Drop:      return "hang: drop"
 		case .None:          return ""
 		}
 	case gestures.Kind:
@@ -215,9 +220,10 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	ball_px := world_to_px(s, b.pos)
 	pt := s.px_per_pt
 
-	// The move line: hold left of it to roll left, right of it to roll right.
-	set_color(r, {1, 1, 1, 0.07})
-	sdl.RenderLine(r, ball_px.x, 0, ball_px.x, s.screen.y)
+	// Squishy's column: hold left of it to roll left, right of it to roll
+	// right; touch it for a hang (air) or dash charge (ground).
+	half := neutral_half(s) * pt
+	fill_rect(r, {ball_px.x - half, 0}, {half * 2, s.screen.y}, {1, 1, 1, 0.035})
 
 	// Fingers: blue = moving the ball, yellow = stroke, grey = done.
 	for &f in s.recognizer.fingers {
@@ -231,6 +237,17 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		p := f.pos * pt
 		ring(r, p, 28 * pt, col)
 		thick_line(r, f.start * pt, p, 2 * pt, {col.r, col.g, col.b, 0.35})
+	}
+
+	// Hang: a ring that runs down. Charge: a ring that fills.
+	rad := s.tuning.ball.radius * px_per_u(s)
+	if b.hang_t > 0 {
+		k := b.hang_t / s.tuning.kick.hang_time
+		ring(r, ball_px, rad * (1.4 + k), {1, 1, 1, 0.3 + 0.5 * k})
+	}
+	if b.charge_finger != 0 {
+		k := min(b.charge_t / max(s.tuning.kick.dash_charge, 0.01), 1)
+		ring(r, ball_px, rad * 1.5, k >= 1 ? [4]f32{1, 0.9, 0.3, 0.9} : [4]f32{1, 1, 1, 0.25 + 0.4 * k})
 	}
 
 	// Kick flashes where the kick landed.

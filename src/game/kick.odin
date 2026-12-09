@@ -16,12 +16,15 @@ Kick: the one swipe. The swipe's direction is first snapped to one of eight
 	          pushes you sideways, away from the kick. N/NE/NW also jumps
 	          (kick.swipe_up_jumps), toward the swipe.
 	air       N/NE/NW: double jump (once per airtime);
-	          E/W: air dash (once per airtime) or, on the ground, ground dash.
+	          E/W: air dash (once per airtime) or, on the ground after a
+	          charge (a finger held on Squishy's column), ground dash.
+	hang      after a hang tap (touch Squishy's column in the air: heavy slow
+	          motion): N high jump, NE/NW oblique jump, E/W dash, S drop.
 
-Jumps are Super Mario World style: while the swipe's finger is still down
-the jump rises on low gravity (up to kick.hold_max seconds), so a quick flick
-is a hop and a long swipe-and-hold is a full jump; falling is heavier than
-rising. Rolling at critical speed (ball.critical_speed) jumps higher.
+Jump height follows the swipe's physical length: a short flick is a hop, a
+swipe of kick.full_jump_in inches a full jump. The jump launches as soon as
+the swipe is recognized and keeps growing while the finger keeps going.
+Falling is heavier than rising (SMW). Rolling at critical speed jumps higher.
 
 A swipe with nothing to do waits kick.buffer seconds for a target, so a swipe
 down just before landing still jumps.
@@ -44,10 +47,12 @@ snap8 :: proc(dir: Vec2) -> Vec2 {
 	return v
 }
 
-swipe :: proc(s: ^State, raw: Vec2, finger: u64 = 0) {
+swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 	b := &s.ball
 	dir := snap8(raw)
-	b.kick_finger = finger
+	b.kick = info
+	b.kick.dir = linalg.normalize0(raw)
+	if b.hang_t > 0 && hang_move(s, dir) do return
 	if b.kick_cd > 0 || !try_kick(s, dir, true) {
 		log_event(s, gestures.Kind.Swipe, {}, dir)
 		b.pending_kick = dir
@@ -151,10 +156,13 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 
 	floor := near_surface(s, {0, -1})
 	if (b.grounded || floor.found) && (down || (up && kt.swipe_up_jumps && first)) {
-		b.vel.y = min(b.vel.y, -jump_speed(s, kt.ground_speed))
+		base := jump_speed(s, kt.ground_speed)
+		v := jump_for_length(s, base, b.kick.len)
+		b.vel.y = min(b.vel.y, -v)
 		// Away from a diagonal kick at the ground; toward a diagonal swipe up.
 		b.vel.x += (down ? -dir.x : dir.x) * kt.ground_lateral
 		start_jump(s)
+		b.jump_base, b.jump_v = base, v
 		k := down ? Kick_Kind.Ground : Kick_Kind.Jump_Fallback
 		p := floor.found ? floor.point : b.pos + {0, ball_radius(s)}
 		finish_kick(s, k, p, {0, -1}, dir)
@@ -172,7 +180,9 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		return true
 	}
 	if flat {
-		if b.grounded && ab.ground_dash {
+		// Ground dash only after a charge: a finger held on Squishy's column.
+		charged := b.kick.hold >= f64(kt.dash_charge)
+		if b.grounded && ab.ground_dash && charged {
 			b.vel.x = dir.x * max(kt.dash_speed, abs(b.vel.x))
 			b.dash_t = kt.dash_time
 			finish_kick(s, .Ground_Dash, b.pos - dir * ball_radius(s), -dir, dir)
@@ -199,16 +209,94 @@ is_critical :: proc(s: ^State) -> bool {
 	return s.tuning.ball.critical_speed > 0 && abs(s.ball.vel.x) >= s.tuning.ball.critical_speed
 }
 
-// The swipe's finger, while it stays down, holds the jump up.
+// A launch speed for a swipe len pt long: base for a short flick, up to
+// base x full_jump_speed / ground_speed at full_jump_in inches.
+jump_for_length :: proc(s: ^State, base, len: f32) -> f32 {
+	kt := &s.tuning.kick
+	full := max(kt.full_jump_in * kt.pt_per_inch, 1)
+	k := clamp(len / full, 0, 1)
+	return base * math.lerp(f32(1), kt.full_jump_speed / max(kt.ground_speed, 0.1), k)
+}
+
+// Fixed-height jumps (walls, double jump): the swipe doesn't grow them.
 start_jump :: proc(s: ^State) {
-	s.ball.jump_finger = s.ball.kick_finger
-	s.ball.jump_t = 0
-	s.ball.dash_t = 0
+	b := &s.ball
+	b.jump = b.kick
+	b.jump_t = 0
+	b.jump_base, b.jump_v = 0, 0
+	b.dash_t = 0
+	b.hang_t = 0
+}
+
+// While the launching swipe's finger keeps going (for jump_grow_time), the
+// jump grows with its length: a flick is a hop, a full-length swipe a full
+// jump, and you never wait for the lift.
+grow_jump :: proc(s: ^State) {
+	b := &s.ball
+	kt := &s.tuning.kick
+	if b.jump_base == 0 || b.jump.finger == 0 || b.jump_t > kt.jump_grow_time || b.vel.y >= 0 do return
+	pos, _, ok := gestures.finger_pos(&s.recognizer, b.jump.finger)
+	if !ok {
+		b.jump.finger = 0
+		return
+	}
+	along := linalg.dot(pos - b.jump.from, b.jump.dir)
+	v := jump_for_length(s, b.jump_base, along)
+	if v > b.jump_v {
+		b.vel.y -= v - b.jump_v
+		b.jump_v = v
+	}
+}
+
+// Hang tap: in the air, a touch on Squishy's column stops you for
+// kick.hang_time, once per airtime. Then a swipe picks the move.
+start_hang :: proc(s: ^State) {
+	b := &s.ball
+	if !s.tuning.abilities.hang || b.grounded || b.used_hang || b.form != .Ball do return
+	b.used_hang = true
+	b.hang_t = s.tuning.kick.hang_time
+	b.dash_t = 0
+	b.jump_base = 0
+	log_event(s, Kick_Kind.Hang, b.pos)
+	look_impact(&s.look, {0, -1}, 6, s.tuning.look)
+	haptic(s, 0.5, 0.9)
+}
+
+// A swipe during a hang: N high jump, NE/NW oblique jump, E/W dash, S drop.
+// Anything else (or a wall or enemy in the way) falls through to a kick.
+hang_move :: proc(s: ^State, dir: Vec2) -> bool {
+	b := &s.ball
+	kt := &s.tuning.kick
+	if find_enemy(s, dir) >= 0 do return false
+	kind := Kick_Kind.None
+	switch {
+	case dir == {0, -1}:
+		b.vel = {0, -kt.hang_high}
+		kind = .Hang_High_Jump
+	case dir.y < -0.5:
+		b.vel = dir * kt.hang_oblique
+		kind = .Hang_Oblique_Jump
+	case dir.y == 0:
+		b.vel = {dir.x * kt.hang_dash, 0}
+		b.dash_t = kt.dash_time
+		kind = .Hang_Dash
+	case dir == {0, 1}:
+		b.vel = {0, kt.hang_drop}
+		kind = .Hang_Drop
+	case:
+		return false
+	}
+	dash := b.dash_t
+	start_jump(s) // ends the hang
+	if kind == .Hang_Dash do b.dash_t = dash
+	finish_kick(s, kind, b.pos - dir * ball_radius(s), -dir, dir)
+	return true
 }
 
 refresh_air_moves :: proc(s: ^State) {
 	s.ball.used_double = false
 	s.ball.used_dash = false
+	s.ball.used_hang = false
 }
 
 finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
@@ -216,6 +304,7 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	if b.form != .Ball do set_form(s, .Ball)
 	b.kick_cd = s.tuning.kick.cooldown
 	b.pending_t = 0
+	b.hang_t = 0
 	s.stats.kicks[kind] += 1
 	log_event(s, kind, point, dir)
 	look_impact(&s.look, normal, 14, s.tuning.look)

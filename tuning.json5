@@ -12,7 +12,9 @@
   view_short: 12,         // u across the screen's short side (smaller = closer)
   camera_follow: 6,       // how fast the camera catches up
   camera_lookahead: 0.25, // s of velocity the camera looks ahead
-  camera_ball_max_y: 0.7, // the ball never sits lower than this much of the way down the screen
+  camera_ball_max_y: 0.7,
+  neutral_pt: 30,         // pt each side of the ball's x: Squishy's own column. Touching it
+                          // doesn't move you; in the air it's a hang tap, on the ground a dash charge // the ball never sits lower than this much of the way down the screen
                           // (keeps jump swipes away from the bottom edge: iOS Reachability)
   debug_overlay: true,    // finger rings, move line, gesture/kick log (F1 on desktop)
   haptics: true,          // iPhone only
@@ -24,9 +26,11 @@
     tap_max: 0.22,        // s: a quick touch-and-lift (cancels the disc)
     swipe_min: 28,        // pt: shortest swipe (kick)
     swipe_max_time: 0.35, // s: a slower stroke is a drag, not a swipe
-    swipe_early: 70,      // pt: a straight stroke this long kicks before you lift (0 = only on lift)
-    flick_min: 0,         // pt: a held move finger that flicks this far kicks too (0 = off: sliding
-                          // a held finger between left, neutral and right just moves)
+    swipe_early: 40,      // pt: a straight stroke this long kicks before you lift (0 = only on lift);
+                          // a jump then keeps growing as the stroke goes on
+    flick_min: 40,        // pt: a held move finger that flicks this far kicks too (0 = off)...
+    flick_up_only: true,  // ...upward only: jump while rolling without lifting your thumb;
+                          // sliding sideways between the zones just moves
     spin_leg_min: 16,     // pt: each back-and-forth leg of the spin wiggle
     spin_reversals: 2,    // there-back-there
     spin_window: 0.7,     // s: the whole wiggle within this
@@ -68,13 +72,18 @@
     buffer: 0.12,         // s a swipe with no target waits for one (swipe just before landing)
     swipe_up_jumps: true, // swipe up on the ground: jump too (toward the swipe)
 
-    // Jumps, Super Mario World style: while the swipe's finger stays down,
-    // the rise is floaty (hold_gravity) for up to hold_max s. A quick flick
-    // is a hop (~2 u); swipe and hold is a full jump (~3.7 u).
+    // Jump height follows the swipe's length on the glass: a short flick is a
+    // hop (ground_speed, ~2 u), full_jump_in inches or more is a full jump
+    // (full_jump_speed, ~5.3 u). The jump launches as soon as the swipe is
+    // recognized and keeps growing while the finger keeps going.
     ground_speed: 12.5,
+    full_jump_speed: 20,
+    full_jump_in: 0.75,
+    pt_per_inch: 160,     // iPhones are about 153 to 163 pt per inch
+    jump_grow_time: 0.25, // s after launch the swipe can still grow the jump
     ground_lateral: 5,    // diagonal swipes push sideways
-    hold_gravity: 0.4,
-    hold_max: 0.28,
+    coast: 0.3,           // s at speed after letting go of a direction before friction (lift the
+                          // thumb to swipe without losing critical speed)
 
     // On a wall: S = same-wall jump (climb it), SE/SW into it = opposite-wall
     // jump (leap across), E/W into it = bounce off keeping vertical speed.
@@ -87,8 +96,19 @@
     ceiling_speed: 18,    // N under a ceiling, in the air: propelled down
 
     double_jump_speed: 11, // N/NE/NW in the air (abilities.double_jump)
-    dash_speed: 15,       // E/W (abilities.air_dash / ground_dash)
+    dash_speed: 15,       // E/W in the air (abilities.air_dash), or after a charge on the ground
     dash_time: 0.2,       // s with no gravity
+    dash_charge: 0.2,     // s holding a finger on Squishy's column before a flick E/W dashes
+
+    // Hang tap: in the air, touch Squishy's column. Heavy slow motion for
+    // hang_time s (once per airtime), then swipe: N high jump, NE/NW oblique
+    // jump, E/W dash, S drop.
+    hang_time: 1.0,
+    hang_scale: 0.12,     // Squishy's clock during the hang (0.12 = about 8x slower)
+    hang_high: 22,
+    hang_oblique: 18,
+    hang_dash: 18,
+    hang_drop: 24,
 
     enemy_knock: 14,
     enemy_recoil: 5,
@@ -99,7 +119,8 @@
   abilities: {
     double_jump: true,
     air_dash: true,
-    ground_dash: true,
+    ground_dash: true,    // hold on Squishy's column, then flick E/W
+    hang: true,           // hang tap
   },
 
   // Disc = spin gesture in the air. A flat plate: air across its face is

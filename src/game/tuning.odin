@@ -24,6 +24,7 @@ Tuning :: struct {
 	camera_follow:    f32, // how quickly the camera catches up (1/s)
 	camera_lookahead: f32, // s of velocity the camera looks ahead
 	camera_ball_max_y: f32, // the ball never sits lower than this fraction of the screen (0 top, 1 bottom)
+	neutral_pt:       f32, // pt each side of the ball's x: Squishy's own column (no move; hang tap, dash charge)
 	debug_overlay:    bool, // touches, gestures, kick targets (F1 on desktop)
 	haptics:          bool, // iPhone only
 
@@ -40,7 +41,8 @@ Tuning :: struct {
 Abilities :: struct {
 	double_jump: bool, // swipe N/NE/NW in the air
 	air_dash:    bool, // swipe E/W in the air
-	ground_dash: bool, // swipe E/W on the ground (with no enemy there)
+	ground_dash: bool, // hold a finger on Squishy's column, then flick E/W
+	hang:        bool, // touch Squishy's column in the air: hang, then N / NE / NW / E / W / S
 }
 
 Ball_Tuning :: struct {
@@ -78,8 +80,19 @@ Kick_Tuning :: struct {
 	ground_speed:   f32, // kick the ground: upward speed (the jump)
 	ground_lateral: f32, // ...plus sideways push away from a diagonal swipe
 
-	hold_gravity:   f32, // gravity times this while the swipe's finger stays down and you rise...
-	hold_max:       f32, // ...for at most this many s (flick = hop, swipe and hold = full jump)
+	full_jump_speed: f32, // launch speed when the swipe is full length (ground_speed is a short flick's)
+	full_jump_in:   f32, // inches of swipe for a full jump (physical, on the glass)
+	pt_per_inch:    f32, // screen points per inch (iPhones: about 153 to 163)
+	jump_grow_time: f32, // s after launch the jump keeps growing while the swipe goes on
+	coast:          f32, // s after letting go of a direction before friction starts (keeps speed for a swipe)
+	dash_charge:    f32, // s to hold a finger on Squishy's column (on the ground) before a flick E/W dashes
+
+	hang_time:      f32, // s (real time) the hang tap lasts
+	hang_scale:     f32, // how fast time runs for Squishy meanwhile (heavy slow motion)
+	hang_high:      f32, // after a hang: N = straight-up high jump...
+	hang_oblique:   f32, // ...NE/NW = an oblique jump this fast along the diagonal...
+	hang_dash:      f32, // ...E/W = a dash...
+	hang_drop:      f32, // ...S = a fast drop
 
 	samewall_up:    f32, // S on a wall: up the same wall...
 	samewall_in:    f32, // ...pressed into it this fast
@@ -146,6 +159,7 @@ DEFAULT_TUNING :: Tuning {
 	camera_follow    = 6,
 	camera_lookahead = 0.25,
 	camera_ball_max_y = 0.7,
+	neutral_pt       = 30,
 	debug_overlay    = true,
 	haptics          = true,
 	gestures         = gestures.DEFAULT_CONFIG,
@@ -163,7 +177,9 @@ DEFAULT_TUNING :: Tuning {
 		reach = 0.6, enemy_reach = 1.3, cone = 50,
 		cooldown = 0.12, buffer = 0.12, swipe_up_jumps = true,
 		ground_speed = 12.5, ground_lateral = 5,
-		hold_gravity = 0.4, hold_max = 0.28,
+		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
+		coast = 0.3, dash_charge = 0.2,
+		hang_time = 1.0, hang_scale = 0.12, hang_high = 22, hang_oblique = 18, hang_dash = 18, hang_drop = 24,
 		samewall_up = 12, samewall_in = 2, oppo_up = 11, oppo_out = 9, wall_bounce = 12,
 		double_jump_speed = 11, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
@@ -183,7 +199,7 @@ DEFAULT_TUNING :: Tuning {
 		stretch = 0.012, stretch_max = 0.25,
 		disc_long = 1.6, disc_thin = 0.38, morph = 14,
 	},
-	abilities = {double_jump = true, air_dash = true, ground_dash = true},
+	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true},
 }
 
 load_tuning :: proc() -> Tuning {

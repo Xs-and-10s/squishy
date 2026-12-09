@@ -117,7 +117,7 @@ flick_from_held_finger :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(out), 1)
 	testing.expect_value(t, out[0].kind, g.Kind.Swipe)
 	testing.expect(t, out[0].dir.y < -0.99, "points up")
-	testing.expect(t, !g.is_move_finger(&r.fingers[0]), "a spent finger stops moving the ball")
+	testing.expect(t, g.is_move_finger(&r.fingers[0]), "keeps rolling after the jump")
 }
 
 @(test)
@@ -163,8 +163,8 @@ snap :: proc(t: ^testing.T) {
 slide_keeps_moving :: proc(t: ^testing.T) {
 	r := new_rec()
 	g.feed(&r, {id = 1, phase = .Down, pos = {200, 400}, time = 0})
-	// A fairly quick slide right, 40 pt in 0.1 s: a stroke at first...
-	for i in 1 ..= 10 do g.feed(&r, {id = 1, phase = .Move, pos = {200 + f32(i) * 4, 400}, time = f64(i) * 0.01})
+	// A fairly quick slide right, 35 pt in 0.1 s: a stroke at first...
+	for i in 1 ..= 10 do g.feed(&r, {id = 1, phase = .Move, pos = {200 + f32(i) * 3.5, 400}, time = f64(i) * 0.01})
 	testing.expect_value(t, r.fingers[0].role, g.Role.Stroke)
 	// ...then held there: no swipe, and it's moving the ball again.
 	g.feed(&r, {id = 1, phase = .Move, pos = {241, 400}, time = 0.4})
@@ -185,4 +185,50 @@ swipe_reports_its_finger :: proc(t: ^testing.T) {
 	testing.expect(t, g.finger_down(&r, 42), "still down: the jump is held")
 	g.feed(&r, {id = 42, phase = .Up, pos = {100, 200}, time = 0.3})
 	testing.expect(t, !g.finger_down(&r, 42), "lifted")
+}
+
+// With the default upward-only flick, a fast sideways slide of a held thumb
+// is just movement.
+@(test)
+sideways_slide_of_held_finger_is_not_a_kick :: proc(t: ^testing.T) {
+	r := new_rec()
+	g.feed(&r, {id = 1, phase = .Down, pos = {100, 300}, time = 0})
+	g.feed(&r, {id = 1, phase = .Move, pos = {101, 300}, time = 0.5})
+	for i in 1 ..= 10 do g.feed(&r, {id = 1, phase = .Move, pos = {101 + f32(i) * 8, 300}, time = 0.5 + f64(i) * 0.01})
+	testing.expect_value(t, len(g.take(&r)), 0)
+	for i in 1 ..= 8 do g.feed(&r, {id = 1, phase = .Move, pos = {181, 300 - f32(i) * 7}, time = 0.7 + f64(i) * 0.01})
+	out := g.take(&r)
+	testing.expect_value(t, len(out), 1)
+	if len(out) == 1 do testing.expect(t, out[0].dir.y < -0.5, "an upward flick jumps")
+}
+
+// A charge finger can be held as long as it likes, then swipe; the swipe
+// says how long it was held.
+@(test)
+charge_finger_holds_then_swipes :: proc(t: ^testing.T) {
+	r := new_rec()
+	g.feed(&r, {id = 3, phase = .Down, pos = {200, 400}, time = 0})
+	g.set_charge(&r, 3)
+	testing.expect(t, !g.is_move_finger(&r.fingers[0]), "never moves the ball")
+	g.feed(&r, {id = 3, phase = .Move, pos = {202, 400}, time = 0.6})
+	stroke_t := 0.6
+	for i in 1 ..= 6 do g.feed(&r, {id = 3, phase = .Move, pos = {202 + f32(i) * 8, 400}, time = stroke_t + f64(i) * 0.01})
+	out := g.take(&r)
+	testing.expect_value(t, len(out), 1)
+	if len(out) == 1 {
+		testing.expect_value(t, out[0].kind, g.Kind.Swipe)
+		testing.expectf(t, out[0].hold > 0.55, "held %v", out[0].hold)
+	}
+}
+
+// A quick touch on the column (no stroke) is still a tap.
+@(test)
+charge_finger_tap :: proc(t: ^testing.T) {
+	r := new_rec()
+	g.feed(&r, {id = 3, phase = .Down, pos = {200, 400}, time = 0})
+	g.set_charge(&r, 3)
+	g.feed(&r, {id = 3, phase = .Up, pos = {200, 400}, time = 0.1})
+	out := g.take(&r)
+	testing.expect_value(t, len(out), 1)
+	if len(out) == 1 do testing.expect_value(t, out[0].kind, g.Kind.Tap)
 }

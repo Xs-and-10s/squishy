@@ -145,24 +145,103 @@ swipes_snap_to_eight_directions :: proc(t: ^testing.T) {
 	testing.expect(t, abs(d.x - d.y) < 1e-5 && d.x > 0, "SE")
 }
 
-// Full jump (finger held) clears a 3 u step; a quick flick doesn't.
+// Jump height follows the swipe's length: a flick is a hop, a full-length
+// swipe (kick.full_jump_in) a full jump, well over a 3 u staircase step.
 @(test)
 jump_height_follows_the_swipe :: proc(t: ^testing.T) {
-	peak :: proc(hold: bool) -> f32 {
+	peak :: proc(len: f32) -> f32 {
 		s := setup({20, 29.5})
 		defer free(s)
-		if hold do s.recognizer.fingers[0] = {active = true, id = 7}
-		game.swipe(s, dir_deg(90), hold ? 7 : 0)
-		y0, top := f32(29.55), f32(29.55)
+		game.swipe(s, dir_deg(90), {len = len})
+		top := f32(29.55)
 		for _ in 0 ..< 240 {
 			game.tick(s, DT)
 			top = min(top, s.ball.pos.y)
 		}
-		return y0 - top
+		return 29.55 - top
 	}
-	hop, full := peak(false), peak(true)
-	testing.expectf(t, hop < 2.5, "hop %v", hop)
-	testing.expectf(t, full > 3.3 && full < 4.5, "full %v", full)
+	full := s_full_pt()
+	hop, half, max_ := peak(30), peak(full * 0.5), peak(full)
+	testing.expectf(t, hop < 2.6, "hop %v", hop)
+	testing.expectf(t, half > hop + 0.5 && half < max_ - 0.5, "half %v", half)
+	testing.expectf(t, max_ > 4.5, "full %v", max_)
+	testing.expectf(t, peak(full * 3) == max_, "longer than full doesn't go higher")
+}
+
+s_full_pt :: proc() -> f32 {
+	k := game.DEFAULT_TUNING.kick
+	return k.full_jump_in * k.pt_per_inch
+}
+
+// The jump fires early and keeps growing while the finger keeps going.
+@(test)
+jump_grows_while_the_swipe_goes_on :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	f := &s.recognizer.fingers[0]
+	f^ = {active = true, id = 7, start = {100, 100}, pos = {100, 140}}
+	game.swipe(s, dir_deg(90), {finger = 7, from = {100, 100}, len = 40})
+	v0 := s.ball.vel.y
+	game.tick(s, DT)
+	f.pos = {100, 100 + s_full_pt()} // the finger carries on to full length
+	game.tick(s, DT)
+	testing.expectf(t, s.ball.vel.y < v0 - 4, "grew: %v -> %v", v0, s.ball.vel.y)
+}
+
+@(test)
+hang_tap_then_moves :: proc(t: ^testing.T) {
+	Case :: struct {
+		deg:  f32,
+		kind: game.Kick_Kind,
+	}
+	for c in ([]Case{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {90, .Hang_Drop}}) {
+		s := setup({33, 29.5})
+		s.ball.pos, s.ball.vel = {33, 18}, {6, -3}
+		game.tick(s, DT)
+		game.start_hang(s)
+		p0 := s.ball.pos
+		run(s, 0.4)
+		testing.expectf(t, game.speed(s.ball.pos - p0) < 0.5, "slow motion: moved %v", s.ball.pos - p0)
+		game.swipe(s, dir_deg(c.deg))
+		testing.expect_value(t, last_kick(s), c.kind)
+		testing.expect(t, s.ball.hang_t == 0, "hang over")
+		free(s)
+	}
+	// Once per airtime.
+	s := setup({33, 29.5})
+	defer free(s)
+	s.ball.pos = {33, 18}
+	game.tick(s, DT)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(270))
+	game.start_hang(s)
+	testing.expect(t, s.ball.hang_t == 0, "no second hang before landing")
+}
+
+@(test)
+ground_dash_needs_a_charge :: proc(t: ^testing.T) {
+	s := setup({33, 29.5})
+	defer free(s)
+	game.swipe(s, dir_deg(0))
+	testing.expect(t, abs(s.ball.vel.x) < 1, "a plain sideways swipe doesn't dash")
+	run(s, 0.2)
+	game.swipe(s, dir_deg(0), {hold = 0.3})
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground_Dash)
+	testing.expect(t, s.ball.vel.x > 10, "dashing")
+}
+
+// Let go of the direction to swipe: speed holds for kick.coast.
+@(test)
+critical_speed_survives_lifting_the_thumb :: proc(t: ^testing.T) {
+	s := setup({33, 29.5})
+	defer free(s)
+	s.key_move = 1
+	for i := 0; i < 400 && !game.is_critical(s); i += 1 do game.tick(s, DT)
+	s.key_move = 0
+	run(s, 0.15)
+	testing.expect(t, game.is_critical(s), "still critical after letting go")
+	game.swipe(s, dir_deg(90))
+	testing.expect(t, s.ball.vel.y < -s.tuning.kick.ground_speed * 1.1, "the higher jump")
 }
 
 @(test)

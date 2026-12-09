@@ -35,9 +35,17 @@ Ball :: struct {
 	kick_cd:      f32,
 	pending_kick: Vec2, // a swipe waiting for a target (buffer)
 	pending_t:    f32,
-	kick_finger:  u64, // the finger of the latest swipe (0 = none / already up)
-	jump_finger:  u64, // while this finger stays down, the jump is held (SMW)
+	kick:         Swipe_Info, // the swipe being acted on
+	jump:         Swipe_Info, // the swipe that launched the current jump: while
+	                          // its finger keeps going, the jump grows (kick.odin)
 	jump_t:       f32, // s since the jump started
+	jump_v:       f32, // launch speed given so far (grows with the swipe)
+	jump_base:    f32, // the launch speed's base (hop), before swipe length
+	coast_t:      f32, // s of no friction left after letting go of a direction
+	hang_t:       f32, // s of hang left (hang tap)
+	used_hang:    bool,
+	charge_finger: u64, // a finger held on Squishy's column on the ground (dash charge)
+	charge_t:     f32,
 	dash_t:       f32, // s of dash left (no gravity)
 	used_double:  bool, // air moves spent this airtime
 	used_dash:    bool,
@@ -59,6 +67,21 @@ Kick_Kind :: enum u8 {
 	Double_Jump,
 	Air_Dash,
 	Ground_Dash,
+	Hang,
+	Hang_High_Jump,
+	Hang_Oblique_Jump,
+	Hang_Dash,
+	Hang_Drop,
+}
+
+// What a swipe was: where its finger started, which way, how far, and which
+// finger (0 = gone or not a real touch).
+Swipe_Info :: struct {
+	finger: u64,
+	from:   Vec2, // pt
+	dir:    Vec2, // unit, as swiped (not snapped)
+	len:    f32,  // pt when it fired
+	hold:   f64,  // s held still before the stroke (charge fingers)
 }
 
 Kick_Log :: struct {

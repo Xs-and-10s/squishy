@@ -29,19 +29,39 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	b.hit_flash = max(b.hit_flash - dt, 0)
 	b.dash_t = max(b.dash_t - dt, 0)
 	b.jump_t += dt
-	if b.jump_finger != 0 && !gestures.finger_down(&s.recognizer, b.jump_finger) do b.jump_finger = 0
+	if b.move != 0 && abs(b.vel.x) >= s.tuning.ball.roll_max * 0.95 {
+		b.coast_t = s.tuning.kick.coast // only at speed: small moves stop crisply
+	} else if b.move == 0 {
+		b.coast_t = max(b.coast_t - dt, 0)
+	} else {
+		b.coast_t = 0
+	}
+	// A charge finger held on Squishy's column, on the ground.
+	if b.charge_finger != 0 {
+		_, _, down := gestures.finger_pos(&s.recognizer, b.charge_finger)
+		if down && b.grounded do b.charge_t += dt
+		else do b.charge_finger, b.charge_t = 0, 0
+	}
+	grow_jump(s)
+
+	// Hang tap: heavy slow motion. The ball's own clock runs at hang_scale.
+	sdt := dt
+	if b.hang_t > 0 {
+		b.hang_t = max(b.hang_t - dt, 0)
+		sdt *= s.tuning.kick.hang_scale
+	}
 
 	switch b.form {
 	case .Ball:
-		ball_forces(s, dt)
+		ball_forces(s, sdt)
 	case .Disc:
-		disc_forces(s, dt)
+		disc_forces(s, sdt)
 	case .Duck:
-		duck_forces(s, dt)
+		duck_forces(s, sdt)
 	}
 
 	// Move and collide.
-	b.pos += b.vel * dt
+	b.pos += b.vel * sdt
 	contacts: [MAX_CONTACTS]Contact
 	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min)
 
@@ -80,15 +100,12 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	}
 }
 
-// Super Mario World-style gravity: light while a jump is held (the swipe's
-// finger still down, for kick.hold_max), normal rising, heavy falling.
+// Super Mario World-style gravity: heavier falling than rising. None while
+// dashing or hanging.
 gravity_scale :: proc(s: ^State) -> f32 {
 	b := &s.ball
 	if b.dash_t > 0 do return 0
-	if b.vel.y < 0 {
-		if b.jump_finger != 0 && b.jump_t < s.tuning.kick.hold_max do return s.tuning.kick.hold_gravity
-		return 1
-	}
+	if b.vel.y < 0 do return 1
 	return s.tuning.ball.fall_gravity
 }
 
@@ -106,7 +123,9 @@ ball_forces :: proc(s: ^State, dt: f32) {
 	if b.dash_t > 0 {
 		// Dashing: no gravity, no control, just go.
 	} else if b.grounded {
-		roll(s, dt, bt.roll_accel, bt.roll_max, bt.ground_friction)
+		// Let go of a direction: a short coast before friction, so lifting the
+		// move thumb to swipe doesn't lose critical speed.
+		roll(s, dt, bt.roll_accel, bt.roll_max, b.coast_t > 0 ? 0 : bt.ground_friction)
 		// Keep holding at top speed and it keeps building, slowly, to run_max.
 		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < bt.run_max {
 			b.vel.x += b.move * bt.run_accel * dt

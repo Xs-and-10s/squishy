@@ -11,7 +11,8 @@ many seconds:
 
 	R  L  S    hold right / hold left / let go
 	K<deg>     swipe (kick) toward <deg>, y down: 0 right, 90 down, 270 up
-	J<deg>     the same, with the finger kept down (a held jump) until U
+	J<deg>     the same, full length (a full jump)
+	H          hang tap (in the air)
 	D<deg>     spin gesture along <deg> (disc tilt snaps from it)
 	T          tap
 	P<x>;<y>   put the ball at x, y (u), at rest
@@ -111,13 +112,12 @@ apply :: proc(s: ^game.State, act: string) {
 		a := deg * math.RAD_PER_DEG
 		game.handle_gesture(s, {kind = .Swipe, dir = {math.cos(a), math.sin(a)}})
 	case 'J':
-		// A swipe whose finger stays down (a held, full jump) until U.
+		// A full-length swipe: a full jump.
 		deg, _ := strconv.parse_f32(arg)
 		a := deg * math.RAD_PER_DEG
-		s.recognizer.fingers[9] = {active = true, id = 99, role = .Spent}
-		game.handle_gesture(s, {kind = .Swipe, dir = {math.cos(a), math.sin(a)}, finger = 99})
-	case 'U':
-		s.recognizer.fingers[9].active = false
+		game.handle_gesture(s, {kind = .Swipe, dir = {math.cos(a), math.sin(a)}, len = 1000})
+	case 'H':
+		game.start_hang(s)
 	case 'D':
 		deg, _ := strconv.parse_f32(arg)
 		game.handle_gesture(s, {kind = .Spin, angle = deg})
