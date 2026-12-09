@@ -152,6 +152,13 @@ camera_tick :: proc(s: ^State, dt: f32) {
 			lo, hi := half[i], s.room.size[i] - half[i]
 			s.camera[i] = (lo + hi) * 0.5 if lo > hi else clamp(s.camera[i], lo, hi)
 		}
+		// Keep the ball off the bottom of the screen, even if that shows a
+		// little below the floor. On iPhone a downward swipe that starts near
+		// the bottom edge triggers Reachability (the screen drops by half),
+		// and no app can opt out of it; the jump is a swipe down, so keep
+		// the thumb's natural spot well clear of that edge.
+		lowest := b.pos.y - (s.tuning.camera_ball_max_y - 0.5) * view_size(s).y
+		s.camera.y = max(s.camera.y, lowest)
 	}
 }
 

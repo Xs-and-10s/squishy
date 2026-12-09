@@ -23,6 +23,7 @@ Tuning :: struct {
 	view_short:       f32, // u of world across the screen's short side
 	camera_follow:    f32, // how quickly the camera catches up (1/s)
 	camera_lookahead: f32, // s of velocity the camera looks ahead
+	camera_ball_max_y: f32, // the ball never sits lower than this fraction of the screen (0 top, 1 bottom)
 	debug_overlay:    bool, // touches, gestures, kick targets (F1 on desktop)
 	haptics:          bool, // iPhone only
 
@@ -126,6 +127,7 @@ DEFAULT_TUNING :: Tuning {
 	view_short       = 12,
 	camera_follow    = 6,
 	camera_lookahead = 0.25,
+	camera_ball_max_y = 0.7,
 	debug_overlay    = true,
 	haptics          = true,
 	gestures         = gestures.DEFAULT_CONFIG,

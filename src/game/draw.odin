@@ -114,6 +114,9 @@ draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 		fill_rect(r, p, size, SOLID)
 		fill_rect(r, p, {size.x, max(k * 0.08, 2)}, SOLID_TOP)
 	}
+	// The camera may show below the room (camera_ball_max_y): it's all floor.
+	bottom := world_to_px(s, {0, s.room.size.y}).y
+	if bottom < s.screen.y do fill_rect(r, {0, bottom}, {s.screen.x, s.screen.y - bottom}, SOLID)
 }
 
 draw_updrafts :: proc(r: ^sdl.Renderer, s: ^State) {

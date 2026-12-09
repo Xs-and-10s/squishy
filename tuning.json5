@@ -12,6 +12,8 @@
   view_short: 12,         // u across the screen's short side (smaller = closer)
   camera_follow: 6,       // how fast the camera catches up
   camera_lookahead: 0.25, // s of velocity the camera looks ahead
+  camera_ball_max_y: 0.7, // the ball never sits lower than this much of the way down the screen
+                          // (keeps jump swipes away from the bottom edge: iOS Reachability)
   debug_overlay: true,    // finger rings, move line, gesture/kick log (F1 on desktop)
   haptics: true,          // iPhone only
 
