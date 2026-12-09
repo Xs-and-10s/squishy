@@ -33,6 +33,14 @@ Tuning :: struct {
 	disc:     Disc_Tuning,
 	enemy:    Enemy_Tuning,
 	look:     Look_Tuning,
+	abilities: Abilities,
+}
+
+// Moves that will be unlocks (Mega Man X style); on here to try them together.
+Abilities :: struct {
+	double_jump: bool, // swipe N/NE/NW in the air
+	air_dash:    bool, // swipe E/W in the air
+	ground_dash: bool, // swipe E/W on the ground (with no enemy there)
 }
 
 Ball_Tuning :: struct {
@@ -40,7 +48,13 @@ Ball_Tuning :: struct {
 	gravity:         f32,
 	max_fall:        f32,
 	roll_accel:      f32, // holding left/right on the ground
-	roll_max:        f32, // top speed from rolling alone (kicks can go faster)
+	roll_max:        f32, // top speed from rolling at first...
+	run_accel:       f32, // ...then keep holding and it builds slowly...
+	run_max:         f32, // ...up to this
+	critical_speed:  f32, // rolling this fast, jumps are higher (and you glow); 0 = off
+	critical_jump:   f32, // jump speed times this at critical speed
+	fall_gravity:    f32, // gravity times this while falling (SMW: heavier down than up)
+	wall_slide:      f32, // in the air, holding into a wall: slide down it no faster than this
 	brake:           f32, // decel when holding against your motion
 	ground_friction: f32, // decel with nothing held
 	air_accel:       f32,
@@ -56,9 +70,7 @@ Ball_Tuning :: struct {
 Kick_Tuning :: struct {
 	reach:          f32, // u from the ball's surface to a kickable surface
 	enemy_reach:    f32, // u from the ball's surface to an enemy's surface
-	cone:           f32, // deg: the target must lie within this of the swipe
-	angle_weight:   f32, // scoring: u of distance one radian off-swipe is worth
-	enemy_bias:     f32, // scoring: u subtracted for enemies (prefer them)
+	cone:           f32, // deg: an enemy must lie within this of the (8-way) swipe
 	cooldown:       f32, // s between kicks
 	buffer:         f32, // s a kick with no target waits for one (swipe just before landing)
 	swipe_up_jumps: bool, // a swipe up with nothing above, while grounded, jumps anyway
@@ -66,13 +78,18 @@ Kick_Tuning :: struct {
 	ground_speed:   f32, // kick the ground: upward speed (the jump)
 	ground_lateral: f32, // ...plus sideways push away from a diagonal swipe
 
-	wall_up:        f32, // deg: swipes up to this far above horizontal still kick a wall
-	wall_flat:      f32, // deg below horizontal: up to here it's a straight bounce...
-	wall_down:      f32, // deg below horizontal: ...from here it's a wall-jump; between is a ricochet
-	wall_bounce:    f32, // straight into the wall: speed away, vertical speed kept
-	walljump_up:    f32, // down along the wall: speed up...
-	walljump_out:   f32, // ...and away
-	ricochet:       f32, // oblique-down into the wall: speed back along the mirror of the swipe
+	hold_gravity:   f32, // gravity times this while the swipe's finger stays down and you rise...
+	hold_max:       f32, // ...for at most this many s (flick = hop, swipe and hold = full jump)
+
+	samewall_up:    f32, // S on a wall: up the same wall...
+	samewall_in:    f32, // ...pressed into it this fast
+	oppo_up:        f32, // SE/SW into a wall: leap up...
+	oppo_out:       f32, // ...and away, to the wall across
+	wall_bounce:    f32, // E/W into a wall: speed away, vertical speed kept
+
+	double_jump_speed: f32,
+	dash_speed:     f32,
+	dash_time:      f32, // s with no gravity
 
 	ceiling_speed:  f32, // kick the ceiling: downward speed
 
@@ -96,7 +113,8 @@ Disc_Tuning :: struct {
 
 Enemy_Tuning :: struct {
 	radius:     f32,
-	hp:         int,
+	hp_plain:   int, // kicks to defeat the plain (ground) enemy
+	hp_spiked:  int,
 	speed:      f32,
 	stun:       f32, // s after a hit
 	respawn:    f32, // s after defeat
@@ -133,17 +151,21 @@ DEFAULT_TUNING :: Tuning {
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
 		radius = 0.45, gravity = 38, max_fall = 24,
-		roll_accel = 28, roll_max = 11, brake = 60, ground_friction = 18,
+		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
+		critical_speed = 12.5, critical_jump = 1.2,
+		fall_gravity = 1.5, wall_slide = 3,
+		brake = 60, ground_friction = 18,
 		air_accel = 20, air_max = 9, air_drag = 0.15,
 		bounce = 0.35, bounce_min = 9,
-		speed_hit = 13, bump = 7, updraft_push = 0.25,
+		speed_hit = 12.5, bump = 7, updraft_push = 0.25,
 	},
 	kick = {
-		reach = 0.6, enemy_reach = 1.3, cone = 60, angle_weight = 0.6, enemy_bias = 0.3,
+		reach = 0.6, enemy_reach = 1.3, cone = 50,
 		cooldown = 0.12, buffer = 0.12, swipe_up_jumps = true,
-		ground_speed = 15, ground_lateral = 5,
-		wall_up = 30, wall_flat = 20, wall_down = 62,
-		wall_bounce = 12, walljump_up = 15, walljump_out = 5, ricochet = 16,
+		ground_speed = 12.5, ground_lateral = 5,
+		hold_gravity = 0.4, hold_max = 0.28,
+		samewall_up = 12, samewall_in = 2, oppo_up = 11, oppo_out = 9, wall_bounce = 12,
+		double_jump_speed = 11, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
 	},
@@ -152,7 +174,7 @@ DEFAULT_TUNING :: Tuning {
 		max_speed = 22, air_control = 6, enter_keep = 1,
 		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
 	},
-	enemy = {radius = 0.55, hp = 3, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
+	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
 	look = {
 		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45},
 		detail = 96, blobs = 8,
@@ -161,6 +183,7 @@ DEFAULT_TUNING :: Tuning {
 		stretch = 0.012, stretch_max = 0.25,
 		disc_long = 1.6, disc_thin = 0.38, morph = 14,
 	},
+	abilities = {double_jump = true, air_dash = true, ground_dash = true},
 }
 
 load_tuning :: proc() -> Tuning {

@@ -33,7 +33,7 @@ cancel_touches :: proc(s: ^State) {
 handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 	switch g.kind {
 	case .Swipe:
-		swipe(s, g.dir) // logs the kick, or "swipe" when nothing was in reach
+		swipe(s, g.dir, g.finger) // logs the kick, or "swipe" when nothing was in reach
 	case .Spin:
 		log_event(s, g.kind)
 		spin(s, g.angle)

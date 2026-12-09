@@ -35,6 +35,13 @@ Ball :: struct {
 	kick_cd:      f32,
 	pending_kick: Vec2, // a swipe waiting for a target (buffer)
 	pending_t:    f32,
+	kick_finger:  u64, // the finger of the latest swipe (0 = none / already up)
+	jump_finger:  u64, // while this finger stays down, the jump is held (SMW)
+	jump_t:       f32, // s since the jump started
+	dash_t:       f32, // s of dash left (no gravity)
+	used_double:  bool, // air moves spent this airtime
+	used_dash:    bool,
+	sliding:      bool, // wall slide
 	roll:         f32, // radians rolled, for drawing
 	accel:        Vec2, // last tick's acceleration, for the wobble
 	hit_flash:    f32, // s left of the "ouch" tint
@@ -43,12 +50,15 @@ Ball :: struct {
 Kick_Kind :: enum u8 {
 	None,
 	Ground,
+	Jump_Fallback, // swipe up on the ground
+	Same_Wall_Jump,
+	Oppo_Wall_Jump,
 	Wall_Bounce,
-	Wall_Jump,
-	Ricochet,
 	Ceiling,
 	Enemy,
-	Jump_Fallback, // swipe up with nothing above
+	Double_Jump,
+	Air_Dash,
+	Ground_Dash,
 }
 
 Kick_Log :: struct {

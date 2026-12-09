@@ -1,8 +1,9 @@
 /*
-The test room: one closed box with a floor, walls and a ceiling, a few
-platforms, a low overhang (kick the ceiling), a narrow shaft (wall-jumps
-and ricochets), an updraft (the disc sails up it) and two dummy enemies,
-one of them spiked.
+The test room: one closed box with a floor, walls and a ceiling, a
+staircase of platforms one jump apart, a narrow shaft (same-wall and
+opposite-wall jumps), a dais with a one-kick enemy, a clear runway to build
+up to critical speed, a low overhang (kick the ceiling), an updraft (the
+disc sails up it) and a two-kick spiked enemy up high.
 
 Coordinates in u, y down. Edit the numbers here to reshape the room.
 */
@@ -33,35 +34,46 @@ build_room :: proc(s: ^State) {
 	r := &s.room
 	r^ = {}
 	r.size = {64, 32}
-	r.start = {26, 29}
+	r.start = {20, 29.5}
 
-	// Shell.
-	add_solid(r, {0, 30, 64, 2}) // floor (top at y = 30)
-	add_solid(r, {0, 0, 64, 2})  // ceiling (bottom at y = 2)
-	add_solid(r, {0, 0, 2, 32})  // left wall
-	add_solid(r, {62, 0, 2, 32}) // right wall
+	// Shell. The floor's top is at y = 30.
+	add_solid(r, {0, 30, 64, 2})  // floor
+	add_solid(r, {0, 0, 64, 2})   // ceiling (underside at y = 2)
+	add_solid(r, {0, 0, 2, 32})   // left wall
+	add_solid(r, {62, 0, 2, 32})  // right wall
 
-	// The shaft: a pillar 5 u from the left wall. Drop in from the ledge
-	// above, climb out with wall-jumps or ricochets, or roll out under it.
-	add_solid(r, {7, 10, 1.5, 17})
-	add_solid(r, {10, 10, 9, 1}) // ledge over the shaft's mouth
+	// The shaft at the far left: a pillar 3 u from the left wall, for
+	// same-wall and opposite-wall jumps. Roll in under it (a 3 u gap), climb
+	// out the top onto the ledge.
+	add_solid(r, {5, 8, 1.5, 19})
+	add_solid(r, {6.5, 8, 4, 1}) // ledge at the shaft's top
 
-	// A low overhang: room to kick its ceiling from below.
-	add_solid(r, {20, 25, 10, 1})
+	// A staircase of platforms, each 3 u above the last: one full jump
+	// (swipe and hold) apiece, no double jump needed.
+	add_solid(r, {9, 27, 4, 1})
+	add_solid(r, {14, 24, 4, 1})
+	add_solid(r, {19, 21, 4, 1})
+	add_solid(r, {13, 18, 4, 1})
+	add_solid(r, {19, 15, 5, 1})
+	add_solid(r, {27, 12, 9, 1}) // the spiked enemy's beat
 
-	// Platforms up to the right.
-	add_solid(r, {34, 22, 6, 1})
-	add_solid(r, {43, 17, 6, 1})
-	add_solid(r, {28, 13, 9, 1}) // the spiked enemy patrols here
-	add_solid(r, {19, 18, 5, 1})
+	// A one-step dais just left of the middle, with the plain enemy on it.
+	// From the middle, the floor runs clear to the right: room to roll up to
+	// critical speed for a higher jump.
+	add_solid(r, {25, 29, 6, 1})
 
-	// A wall pair on the right for bouncing between, with the updraft
-	// between them.
+	// A low overhang on the runway: kick its ceiling from below (or bonk
+	// on it with a high jump).
+	add_solid(r, {39, 25, 5, 1})
+
+	// The right: a wall to bounce or wall-jump between, and an updraft past
+	// it for the disc.
+	add_solid(r, {48, 18, 4, 1})
 	add_solid(r, {52, 6, 1, 18})
 	add_updraft(r, {{55, 4, 5, 26}, 11})
 
-	spawn_enemy(s, {pos = {40, 29.45}, x0 = 33, x1 = 50, spiked = false})
-	spawn_enemy(s, {pos = {32, 12.45}, x0 = 29, x1 = 36, spiked = true})
+	spawn_enemy(s, {pos = {28, 28.45}, x0 = 25.6, x1 = 30.4, spiked = false})
+	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
 }
 
 add_solid :: proc(r: ^Room, rect: Rect) {

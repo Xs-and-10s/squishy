@@ -50,7 +50,7 @@ Config :: struct {
 	swipe_min:      f32, // pt: shortest swipe
 	swipe_max_time: f64, // s from landing to lifting; slower is a drag, not a swipe
 	swipe_early:    f32, // pt: a straight stroke this long fires before the lift (0 = only on lift)
-	flick_min:      f32, // pt: a held move finger that travels this far within swipe_max_time fires a swipe
+	flick_min:      f32, // pt: a held move finger that travels this far within swipe_max_time fires a swipe (0 = off)
 	spin_leg_min:   f32, // pt: each leg of the wiggle is at least this long
 	spin_reversals: int, // direction reversals that make a spin (2 = there, back, there)
 	spin_window:    f64, // s: the whole wiggle within this
@@ -65,7 +65,7 @@ DEFAULT_CONFIG :: Config {
 	swipe_min      = 28,
 	swipe_max_time = 0.35,
 	swipe_early    = 70,
-	flick_min      = 55,
+	flick_min      = 0,
 	spin_leg_min   = 16,
 	spin_reversals = 2,
 	spin_window    = 0.7,
@@ -86,6 +86,7 @@ Gesture :: struct {
 	dir:   Vec2, // Swipe: unit direction, y down
 	angle: f32,  // Spin: axis in degrees, [0, 180), y down
 	time:  f64,
+	finger: u64, // the touch id; finger_down says if it's still on the screen
 }
 
 Role :: enum u8 {
@@ -144,6 +145,11 @@ cancel_all :: proc(r: ^Recognizer) {
 	for &f in r.fingers do f.active = false
 }
 
+// Is this touch still on the screen?
+finger_down :: proc(r: ^Recognizer, id: u64) -> bool {
+	return find(r, id) != nil
+}
+
 // Fingers that move the ball: just landed, or held still.
 is_move_finger :: proc(f: ^Finger) -> bool {
 	return f.active && (f.role == .Undecided || f.role == .Move)
@@ -182,8 +188,8 @@ feed :: proc(r: ^Recognizer, t: Touch) {
 }
 
 // Snaps a spin axis (degrees, [0, 180), y down) to the disc tilts:
-// horizontal, 15 and 45 down-right, vertical, 45 and 15 down-left.
-DISC_TILTS :: [6]f32{0, 15, 45, 90, 135, 165}
+// horizontal; 15, 30 and 45 down-right; vertical; 45, 30 and 15 down-left.
+DISC_TILTS :: [8]f32{0, 15, 30, 45, 90, 135, 150, 165}
 
 snap_tilt :: proc(angle: f32) -> f32 {
 	a := math.mod(angle, 180)
@@ -247,9 +253,12 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 		}
 		if f.role == .Stroke do stroke(r, f, p, t)
 	case .Move:
-		flick(r, f, t)
+		if cfg.flick_min > 0 do flick(r, f, t)
 	case .Stroke:
 		stroke(r, f, p, t)
+		// Too slow for a swipe and not wiggling: it was a slide, so it's a
+		// move finger again (sliding between left, neutral and right works).
+		if f.role == .Stroke && t - f.t0 > cfg.swipe_max_time && f.reversals == 0 do f.role = .Move
 	case .Spent:
 	}
 }
@@ -265,7 +274,7 @@ flick :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
 		if t - f.hist_t[i] > cfg.swipe_max_time do break
 		d := f.pos - f.hist_pos[i]
 		if linalg.length(d) >= cfg.flick_min {
-			emit(r, {kind = .Swipe, pos = f.hist_pos[i], dir = linalg.normalize0(d), time = t})
+			emit(r, {finger = f.id, kind = .Swipe, pos = f.hist_pos[i], dir = linalg.normalize0(d), time = t})
 			f.role = .Spent
 			return
 		}
@@ -296,7 +305,7 @@ stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 	if cfg.swipe_early > 0 && f.reversals == 0 && t - f.t0 <= cfg.swipe_max_time {
 		d := p - f.start
 		if linalg.length(d) >= cfg.swipe_early {
-			emit(r, {kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t})
+			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t})
 			f.role = .Spent
 		}
 	}
@@ -324,7 +333,7 @@ sample_segment :: proc(r: ^Recognizer, f: ^Finger, next: Vec2) {
 			a := math.atan2(f.axis.y, f.axis.x) * math.DEG_PER_RAD
 			if a < 0 do a += 180
 			if a >= 180 do a -= 180
-			emit(r, {kind = .Spin, pos = f.start, angle = a, time = f.t0})
+			emit(r, {finger = f.id, kind = .Spin, pos = f.start, angle = a, time = f.t0})
 			f.role = .Spent
 		}
 	}
@@ -344,11 +353,11 @@ lifted :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
 	dur := t - f.t0
 	switch f.role {
 	case .Undecided:
-		if dur <= cfg.tap_max do emit(r, {kind = .Tap, pos = f.start, time = t})
+		if dur <= cfg.tap_max do emit(r, {finger = f.id, kind = .Tap, pos = f.start, time = t})
 	case .Stroke:
 		d := f.pos - f.start
 		if f.reversals == 0 && dur <= cfg.swipe_max_time && linalg.length(d) >= cfg.swipe_min {
-			emit(r, {kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t})
+			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t})
 		}
 	case .Move, .Spent:
 	}

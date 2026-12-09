@@ -102,7 +102,10 @@ slow_drag_is_not_a_swipe :: proc(t: ^testing.T) {
 
 @(test)
 flick_from_held_finger :: proc(t: ^testing.T) {
-	r := new_rec()
+	r: Rec
+	cfg := g.DEFAULT_CONFIG
+	cfg.flick_min = 55 // off by default
+	g.init(&r, cfg)
 	g.feed(&r, {id = 1, phase = .Down, pos = {100, 300}, time = 0})
 	g.feed(&r, {id = 1, phase = .Move, pos = {101, 300}, time = 0.5}) // held: a move finger
 	testing.expect_value(t, r.fingers[0].role, g.Role.Move)
@@ -122,7 +125,7 @@ spin_angles :: proc(t: ^testing.T) {
 	Case :: struct {
 		angle, want: f32,
 	}
-	cases := []Case{{0, 0}, {14, 15}, {40, 45}, {88, 90}, {130, 135}, {168, 165}, {-12, 165}, {192, 15}}
+	cases := []Case{{0, 0}, {14, 15}, {29, 30}, {44, 45}, {88, 90}, {136, 135}, {151, 150}, {168, 165}, {-12, 165}, {192, 15}}
 	for c in cases {
 		r := new_rec()
 		wiggle(&r, 1, {200, 400}, c.angle, 30, 4, 0.07)
@@ -146,8 +149,40 @@ snap :: proc(t: ^testing.T) {
 	testing.expect_value(t, g.snap_tilt(0), 0)
 	testing.expect_value(t, g.snap_tilt(7), 0)
 	testing.expect_value(t, g.snap_tilt(8), 15)
-	testing.expect_value(t, g.snap_tilt(31), 45)
+	testing.expect_value(t, g.snap_tilt(31), 30)
+	testing.expect_value(t, g.snap_tilt(38), 45)
+	testing.expect_value(t, g.snap_tilt(148), 150)
 	testing.expect_value(t, g.snap_tilt(68), 90)
 	testing.expect_value(t, g.snap_tilt(178), 0)
 	testing.expect_value(t, g.snap_tilt(172), 165)
+}
+
+// Land in the neutral zone, then slide across: still a move finger
+// (slow enough not to be a swipe), and quick early slides become one again.
+@(test)
+slide_keeps_moving :: proc(t: ^testing.T) {
+	r := new_rec()
+	g.feed(&r, {id = 1, phase = .Down, pos = {200, 400}, time = 0})
+	// A fairly quick slide right, 40 pt in 0.1 s: a stroke at first...
+	for i in 1 ..= 10 do g.feed(&r, {id = 1, phase = .Move, pos = {200 + f32(i) * 4, 400}, time = f64(i) * 0.01})
+	testing.expect_value(t, r.fingers[0].role, g.Role.Stroke)
+	// ...then held there: no swipe, and it's moving the ball again.
+	g.feed(&r, {id = 1, phase = .Move, pos = {241, 400}, time = 0.4})
+	testing.expect(t, g.is_move_finger(&r.fingers[0]), "a move finger again")
+	// Slide all the way to the other side, slowly.
+	for i in 1 ..= 40 do g.feed(&r, {id = 1, phase = .Move, pos = {241 - f32(i) * 3, 400}, time = 0.4 + f64(i) * 0.02})
+	testing.expect(t, g.is_move_finger(&r.fingers[0]), "still moving")
+	testing.expect_value(t, len(g.take(&r)), 0)
+}
+
+@(test)
+swipe_reports_its_finger :: proc(t: ^testing.T) {
+	r := new_rec()
+	stroke(&r, 42, {100, 100}, {100, 200}, 0, 0.1, lift = false)
+	out := g.take(&r)
+	testing.expect_value(t, len(out), 1)
+	testing.expect_value(t, out[0].finger, 42)
+	testing.expect(t, g.finger_down(&r, 42), "still down: the jump is held")
+	g.feed(&r, {id = 42, phase = .Up, pos = {100, 200}, time = 0.3})
+	testing.expect(t, !g.finger_down(&r, 42), "lifted")
 }

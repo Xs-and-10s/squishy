@@ -1,21 +1,30 @@
 /*
-Kick: the one swipe. The game looks for the nearest kickable thing in the
-swipe's direction (within reach of the ball's surface) and kicks it; the
-ball goes the other way.
+Kick: the one swipe. The swipe's direction is first snapped to one of eight
+(N, NE, E, SE, S, SW, W, NW), then, in this order:
 
-	ground   a jump (a diagonal swipe also pushes you away sideways)
-	wall     straight into it: bounce off, vertical speed kept
-	         down along it: wall-jump upward
-	         oblique-down into it: ricochet back along the mirror of the
-	         swipe, toward the opposite wall or platform
-	ceiling  propel downward
-	enemy    the attack: knocks it along the swipe, you recoil (and pop up
-	         if airborne)
+	enemy     one in reach in that direction is kicked (the attack). If you're
+	          also on a wall and the swipe is a wall move, you do that too;
+	          otherwise you recoil (and pop up if airborne).
+	wall      touching a wall (within kick.reach):
+	            S                    same-wall jump: press into the wall and jump
+	                                 up it, so repeated jumps climb it (Mega Man X)
+	            SE/SW into the wall  opposite-wall jump: leap off, up and away,
+	                                 to reach the wall or platform across
+	            E/W into the wall    bounce off, vertical speed kept
+	ceiling   airborne, N/NE/NW under a ceiling: propelled down
+	ground    standing on (or just above) the floor, S/SE/SW: jump; a diagonal
+	          pushes you sideways, away from the kick. N/NE/NW also jumps
+	          (kick.swipe_up_jumps), toward the swipe.
+	air       N/NE/NW: double jump (once per airtime);
+	          E/W: air dash (once per airtime) or, on the ground, ground dash.
 
-A swipe with nothing in reach is remembered for kick.buffer seconds, so a
-swipe down just before landing still jumps. With kick.swipe_up_jumps, a
-swipe up with nothing above jumps anyway while grounded, because that is
-what most players will try first.
+Jumps are Super Mario World style: while the swipe's finger is still down
+the jump rises on low gravity (up to kick.hold_max seconds), so a quick flick
+is a hop and a long swipe-and-hold is a full jump; falling is heavier than
+rising. Rolling at critical speed (ball.critical_speed) jumps higher.
+
+A swipe with nothing to do waits kick.buffer seconds for a target, so a swipe
+down just before landing still jumps.
 */
 package game
 
@@ -24,16 +33,21 @@ import "core:math/linalg"
 
 import "../gestures"
 
-Kick_Target :: struct {
-	kind:   Kick_Kind, // Ground, Wall_*, Ceiling or Enemy (wall kind decided on kick)
-	point:  Vec2,      // closest point of the target, u
-	normal: Vec2,      // surface normal toward the ball
-	enemy:  int,       // index, when kind == .Enemy
-	score:  f32,
+// One of eight directions, y down: E, SE, S, SW, W, NW, N, NE.
+snap8 :: proc(dir: Vec2) -> Vec2 {
+	a := math.atan2(dir.y, dir.x)
+	k := math.round(a / (math.PI / 4))
+	a = k * (math.PI / 4)
+	v := Vec2{math.cos(a), math.sin(a)}
+	// Clean up the zeros so S is exactly {0, 1}.
+	for &c in v do if abs(c) < 1e-6 do c = 0
+	return v
 }
 
-swipe :: proc(s: ^State, dir: Vec2) {
+swipe :: proc(s: ^State, raw: Vec2, finger: u64 = 0) {
 	b := &s.ball
+	dir := snap8(raw)
+	b.kick_finger = finger
 	if b.kick_cd > 0 || !try_kick(s, dir, true) {
 		log_event(s, gestures.Kind.Swipe, {}, dir)
 		b.pending_kick = dir
@@ -41,113 +55,181 @@ swipe :: proc(s: ^State, dir: Vec2) {
 	}
 }
 
-// Kicks the best target for dir, if any. first is true for the swipe itself
-// (fallbacks allowed), false for buffered retries.
+Surface :: struct {
+	found:  bool,
+	point:  Vec2,
+	normal: Vec2, // toward the ball
+	gap:    f32,
+}
+
+// The nearest surface of the room within kick.reach whose normal faces the
+// given way: {0,-1} floor, {0,1} ceiling, {1,0} wall on the left, {-1,0} on
+// the right.
+near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
+	b := &s.ball
+	r := ball_radius(s)
+	best := Surface{gap = math.F32_MAX}
+	for rect in s.room.solids[:s.room.solid_n] {
+		q := closest_point(rect, b.pos)
+		v := b.pos - q
+		d := linalg.length(v)
+		if d < 1e-5 do continue
+		n := v / d
+		if linalg.dot(n, facing) < 0.7 do continue
+		gap := d - r
+		if gap <= s.tuning.kick.reach && gap < best.gap {
+			best = {true, q, n, gap}
+		}
+	}
+	return best
+}
+
+// The wall the ball is on: -1 left, +1 right, 0 none.
+wall_near :: proc(s: ^State) -> (side: int, surf: Surface) {
+	if l := near_surface(s, {1, 0}); l.found do return -1, l
+	if r := near_surface(s, {-1, 0}); r.found do return 1, r
+	return 0, {}
+}
+
+// Does what a swipe in dir (already snapped) does, if anything. first is
+// true for the swipe itself, false for buffered retries (which only look for
+// a surface or enemy, never spend an air move).
 try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	b := &s.ball
 	kt := &s.tuning.kick
-	target := find_kick_target(s, dir)
-	kind := target.kind
-	if kind == .None {
-		if first && kt.swipe_up_jumps && b.grounded && dir.y < -0.5 {
-			kind = .Jump_Fallback
-		} else {
-			return false
-		}
-	}
-	if b.form != .Ball do set_form(s, .Ball)
+	up := dir.y < -0.5
+	down := dir.y > 0.5
+	flat := dir.y == 0
 
-	switch kind {
-	case .Ground:
-		b.vel.y = min(b.vel.y, -kt.ground_speed)
-		b.vel.x -= dir.x * kt.ground_lateral
-	case .Jump_Fallback:
-		b.vel.y = min(b.vel.y, -kt.ground_speed)
-		b.vel.x += dir.x * kt.ground_lateral
-		target.normal = {0, -1}
-		target.point = b.pos + {0, ball_radius(s)}
-	case .Ceiling:
-		b.vel.y = max(b.vel.y, kt.ceiling_speed)
-		b.vel.x -= dir.x * kt.ground_lateral
-	case .Wall_Bounce, .Wall_Jump, .Ricochet:
-		kind = wall_kick_kind(s, dir, target.normal)
-		nx := math.sign(target.normal.x)
-		switch kind {
+	enemy := find_enemy(s, dir)
+	side, wall := wall_near(s)
+	into_wall := side != 0 && dir.x * f32(side) > 0.5
+
+	// On the ground next to a wall, S is a plain jump.
+	wall_kind := Kick_Kind.None
+	if side != 0 {
+		if dir == {0, 1} && !b.grounded do wall_kind = .Same_Wall_Jump
+		else if down && into_wall do wall_kind = .Oppo_Wall_Jump
+		else if flat && into_wall do wall_kind = .Wall_Bounce
+	}
+
+	if enemy >= 0 {
+		hit_enemy(s, enemy, dir)
+		if wall_kind == .None {
+			b.vel = -dir * kt.enemy_recoil + Vec2{b.vel.x * 0.5, 0}
+			if !b.grounded do b.vel.y = min(b.vel.y, -kt.enemy_pop)
+		}
+		finish_kick(s, .Enemy, s.enemies[enemy].pos, -dir, dir)
+		if wall_kind == .None do return true
+	}
+
+	if wall_kind != .None {
+		nx := wall.normal.x // points away from the wall
+		#partial switch wall_kind {
+		case .Same_Wall_Jump:
+			b.vel = {-nx * kt.samewall_in, -jump_speed(s, kt.samewall_up)}
+			start_jump(s)
+		case .Oppo_Wall_Jump:
+			b.vel = {nx * kt.oppo_out, -jump_speed(s, kt.oppo_up)}
+			start_jump(s)
 		case .Wall_Bounce:
 			b.vel.x = nx * kt.wall_bounce // vertical speed kept
-		case .Wall_Jump:
-			b.vel = {nx * kt.walljump_out, -kt.walljump_up}
-		case .Ricochet:
-			// Mirror the swipe off the wall: down-into-wall becomes up-and-away.
-			b.vel = -dir * kt.ricochet
-		case .None, .Ground, .Ceiling, .Enemy, .Jump_Fallback:
 		}
-	case .Enemy:
-		hit_enemy(s, target.enemy, dir)
-		b.vel = -dir * kt.enemy_recoil + Vec2{b.vel.x * 0.5, 0}
-		if !b.grounded do b.vel.y = min(b.vel.y, -kt.enemy_pop)
-	case .None:
+		refresh_air_moves(s)
+		finish_kick(s, wall_kind, wall.point, wall.normal, dir)
+		return true
 	}
 
-	b.kick_cd = kt.cooldown
+	if up && !b.grounded {
+		if c := near_surface(s, {0, 1}); c.found {
+			b.vel.y = max(b.vel.y, kt.ceiling_speed)
+			b.vel.x -= dir.x * kt.ground_lateral
+			finish_kick(s, .Ceiling, c.point, c.normal, dir)
+			return true
+		}
+	}
+
+	floor := near_surface(s, {0, -1})
+	if (b.grounded || floor.found) && (down || (up && kt.swipe_up_jumps && first)) {
+		b.vel.y = min(b.vel.y, -jump_speed(s, kt.ground_speed))
+		// Away from a diagonal kick at the ground; toward a diagonal swipe up.
+		b.vel.x += (down ? -dir.x : dir.x) * kt.ground_lateral
+		start_jump(s)
+		k := down ? Kick_Kind.Ground : Kick_Kind.Jump_Fallback
+		p := floor.found ? floor.point : b.pos + {0, ball_radius(s)}
+		finish_kick(s, k, p, {0, -1}, dir)
+		return true
+	}
+
+	if !first do return false
+	ab := &s.tuning.abilities
+	if up && !b.grounded && ab.double_jump && !b.used_double {
+		b.used_double = true
+		b.vel.y = min(b.vel.y, -kt.double_jump_speed)
+		b.vel.x += dir.x * kt.ground_lateral
+		start_jump(s)
+		finish_kick(s, .Double_Jump, b.pos + {0, ball_radius(s)}, {0, -1}, dir)
+		return true
+	}
+	if flat {
+		if b.grounded && ab.ground_dash {
+			b.vel.x = dir.x * max(kt.dash_speed, abs(b.vel.x))
+			b.dash_t = kt.dash_time
+			finish_kick(s, .Ground_Dash, b.pos - dir * ball_radius(s), -dir, dir)
+			return true
+		}
+		if !b.grounded && ab.air_dash && !b.used_dash {
+			b.used_dash = true
+			b.vel = {dir.x * max(kt.dash_speed, abs(b.vel.x)), 0}
+			b.dash_t = kt.dash_time
+			finish_kick(s, .Air_Dash, b.pos - dir * ball_radius(s), -dir, dir)
+			return true
+		}
+	}
+	return false
+}
+
+// A jump's launch speed: more at critical speed.
+jump_speed :: proc(s: ^State, base: f32) -> f32 {
+	if is_critical(s) do return base * s.tuning.ball.critical_jump
+	return base
+}
+
+is_critical :: proc(s: ^State) -> bool {
+	return s.tuning.ball.critical_speed > 0 && abs(s.ball.vel.x) >= s.tuning.ball.critical_speed
+}
+
+// The swipe's finger, while it stays down, holds the jump up.
+start_jump :: proc(s: ^State) {
+	s.ball.jump_finger = s.ball.kick_finger
+	s.ball.jump_t = 0
+	s.ball.dash_t = 0
+}
+
+refresh_air_moves :: proc(s: ^State) {
+	s.ball.used_double = false
+	s.ball.used_dash = false
+}
+
+finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
+	b := &s.ball
+	if b.form != .Ball do set_form(s, .Ball)
+	b.kick_cd = s.tuning.kick.cooldown
+	b.pending_t = 0
 	s.stats.kicks[kind] += 1
-	log_event(s, kind, target.point, dir)
-	look_impact(&s.look, target.normal, 14, s.tuning.look)
+	log_event(s, kind, point, dir)
+	look_impact(&s.look, normal, 14, s.tuning.look)
 	haptic(s, kind == .Enemy ? 1 : 0.7, kind == .Enemy ? 0.9 : 0.5)
-	return true
 }
 
-// Which of the three wall kicks a swipe is, from its angle below horizontal
-// (into the wall). normal points from the wall toward the ball.
-wall_kick_kind :: proc(s: ^State, dir, normal: Vec2) -> Kick_Kind {
-	kt := &s.tuning.kick
-	into := linalg.dot(dir, -normal)
-	below := math.atan2(dir.y, max(into, 0)) * math.DEG_PER_RAD // 0 = straight in, 90 = straight down
-	if below >= kt.wall_down do return .Wall_Jump
-	if below <= kt.wall_flat do return .Wall_Bounce
-	return .Ricochet
-}
-
-find_kick_target :: proc(s: ^State, dir: Vec2) -> Kick_Target {
+// The enemy to kick for dir: in reach and within kick.cone of it, nearest.
+find_enemy :: proc(s: ^State, dir: Vec2) -> int {
 	b := &s.ball
 	kt := &s.tuning.kick
 	r := ball_radius(s)
-	best := Kick_Target{score = math.F32_MAX}
-	cos_cone := math.cos(kt.cone * math.RAD_PER_DEG)
-
-	for rect in s.room.solids[:s.room.solid_n] {
-		q := closest_point(rect, b.pos)
-		v := q - b.pos
-		d := linalg.length(v)
-		if d < 1e-5 do continue
-		gap := d - r
-		if gap > kt.reach do continue
-		to := v / d // toward the surface
-		normal := -to
-		kind: Kick_Kind
-		cosang := linalg.dot(dir, to)
-		if normal.y < -0.5 {
-			kind = .Ground
-		} else if normal.y > 0.5 {
-			kind = .Ceiling
-		} else {
-			kind = .Wall_Bounce // which wall kick is decided by the angle
-			// Walls take swipes from wall_up above horizontal round to
-			// straight down along them, as long as they head at the wall.
-			into := linalg.dot(dir, to)
-			below := math.atan2(dir.y, max(into, 0)) * math.DEG_PER_RAD
-			if into < -0.05 || below < -kt.wall_up || below > 92 do continue
-			cosang = max(cosang, math.cos(min(abs(below), 90) * math.RAD_PER_DEG * 0.5))
-		}
-		if kind != .Wall_Bounce && cosang < cos_cone do continue
-		ang := math.acos(clamp(cosang, -1, 1))
-		score := max(gap, 0) + kt.angle_weight * ang
-		if score < best.score {
-			best = {kind = kind, point = q, normal = normal, score = score}
-		}
-	}
-
 	er := s.tuning.enemy.radius
+	cos_cone := math.cos(kt.cone * math.RAD_PER_DEG)
+	best, best_gap := -1, f32(math.F32_MAX)
 	for &e, i in s.enemies {
 		if !e.alive do continue
 		v := e.pos - b.pos
@@ -155,12 +237,9 @@ find_kick_target :: proc(s: ^State, dir: Vec2) -> Kick_Target {
 		if d < 1e-5 do continue
 		gap := d - r - er
 		if gap > kt.enemy_reach do continue
-		to := v / d
-		cosang := linalg.dot(dir, to)
-		if cosang < cos_cone do continue
-		score := max(gap, 0) + kt.angle_weight * math.acos(clamp(cosang, -1, 1)) - kt.enemy_bias
-		if score < best.score {
-			best = {kind = .Enemy, point = e.pos - to * er, normal = -to, enemy = i, score = score}
+		if linalg.dot(dir, v / d) < cos_cone do continue
+		if gap < best_gap {
+			best, best_gap = i, gap
 		}
 	}
 	return best

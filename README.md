@@ -105,4 +105,5 @@ VIEW=3 odin run tools/shot -- /tmp/goo.bmp 900x900 0.5 "0:P26;20"   # close-up o
 
 `tools/shot`'s script is `time:action` pairs: `R`/`L`/`S` hold right / left /
 let go, `K<deg>` swipe toward deg (y down: 0 right, 90 down, 270 up),
+`J<deg>` the same with the finger held down (a full jump) until `U`,
 `D<deg>` spin along deg, `T` tap, `P<x>;<y>` place the ball.

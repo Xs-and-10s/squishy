@@ -10,47 +10,60 @@ roll left, right of it to roll right. A finger right on top of the ball
 (within its radius) does nothing, and a finger on each side cancels out.
 
 A finger moves the ball **the moment it lands**: no delay before rolling.
-If, within `move_lock` (0.14 s), it leaves `move_slop` (14 pt), it was the
-start of a swipe or spin and stops moving the ball. The cost is a nudge of a
-few frames toward wherever a swipe started; on a phone that should be
-invisible, but it's the first thing to check.
+If, within `move_lock` (0.14 s), it leaves `move_slop` (14 pt), it may be the
+start of a swipe or spin and stops moving the ball; if it turns out to be
+neither (it's still going after `swipe_max_time`, 0.35 s), it's a slide and
+moves the ball again. So landing in the neutral zone and sliding left or
+right, or sliding from one side across to the other, keeps moving you.
 
-A held move finger can also **flick** (`flick_min`, 55 pt within
-`swipe_max_time`) to kick, so one thumb can roll and then kick.
+Holding at top rolling speed (`roll_max` 9 u/s) keeps building speed slowly
+(`run_accel`) up to `run_max`. From `critical_speed` (12.5 u/s) on, the goo
+glows and jumps are `critical_jump` (1.2x) higher. The runway from the
+middle of the room to the updraft is long enough to get there.
 
-The debug overlay draws a faint vertical line through the ball: that's the
-left/right boundary.
+In the air, holding into a wall is a **wall slide**: you stick and slide
+down it slowly (`ball.wall_slide`), and roll into it once you reach the
+floor.
 
 ## Kick: swipe
 
-One gesture for every kick. The game looks for the nearest kickable thing in
-the swipe's direction, within reach of the ball's surface (`kick.reach`
-0.6 u, enemies `kick.enemy_reach` 1.3 u, within `kick.cone` 60° of the
-swipe), and you go the other way:
+One gesture for every kick. The swipe is snapped to one of **eight
+directions** (N, NE, E, SE, S, SW, W, NW) and then:
 
-| Kick              | Swipe                                     | Result                                                        |
-|-------------------|-------------------------------------------|---------------------------------------------------------------|
-| Ground            | toward the floor (down, or down-diagonal) | jump; a diagonal also pushes you sideways, away from the kick |
-| Wall, straight in | horizontally into a wall (≤ 20° below)    | bounce off, vertical speed kept                               |
-| Wall, down along  | down, parallel to a wall (≥ 62° below)    | wall-jump upward                                              |
-| Wall, oblique     | down-diagonal into a wall (20°–62°)       | ricochet: back along the mirror of the swipe, toward the opposite wall or platform |
-| Ceiling           | up, under a ceiling                       | propelled downward                                            |
-| Enemy             | toward an enemy                           | the attack: it's knocked along the swipe, you recoil and pop up if airborne |
+| Where                     | Swipe              | Result                                                                   |
+|---------------------------|--------------------|--------------------------------------------------------------------------|
+| an enemy in reach that way| toward it          | the attack. On a wall with a wall move (below), you do that too; otherwise you recoil (and pop up if airborne) |
+| on a wall, in the air     | S                  | **same-wall jump**: pressed into the wall and up it; repeat to climb (Mega Man X) |
+| on a wall                 | SE/SW into the wall| **opposite-wall jump**: leap up and away, to the wall or platform across |
+| on a wall                 | E/W into the wall  | bounce off, vertical speed kept                                          |
+| under a ceiling, in the air | N/NE/NW          | propelled down                                                           |
+| on the ground             | S/SE/SW            | jump; a diagonal pushes you sideways, away from the kick                 |
+| on the ground             | N/NE/NW            | jump too, toward the swipe (`swipe_up_jumps`)                            |
+| in the air                | N/NE/NW            | **double jump**, once per airtime                                        |
+| in the air / on the ground| E/W                | **air dash** (once per airtime) / **ground dash**                        |
 
-Details that came up while building it:
+"On a wall" means within `kick.reach` (0.6 u) of it. Landing or touching a
+wall gives back the double jump and air dash. The three abilities can be
+switched off in `abilities` (they're meant to be unlocks later).
 
-- **Swipe up to jump.** Kicking the ground means swiping *down*. Most
-  players will swipe *up* to jump first, so with `swipe_up_jumps` a swipe up
-  with nothing above you, while you're on the ground, jumps anyway. Turn it
-  off to try the pure kick-the-ground rule.
-- **Buffer.** A swipe with nothing in reach waits `kick.buffer` (0.12 s) for
+**Jump height follows the swipe** (Super Mario World style): while the
+swipe's finger stays on the screen, the jump rises on low gravity
+(`hold_gravity`) for up to `hold_max` (0.28 s). A quick flick is a hop
+(about 2 u); swipe and keep your finger down for a full jump (about 3.7 u),
+enough for each step of the staircase. Falling is heavier than rising
+(`fall_gravity`). The same goes for wall jumps and the double jump.
+
+Details:
+
+- **Buffer.** A swipe with nothing to do waits `kick.buffer` (0.12 s) for
   a target, so swiping down just before landing still jumps.
 - **Fast swipes fire early.** A swipe fires when you lift, or as soon as a
   straight stroke is `swipe_early` (70 pt) long, whichever comes first.
 - **Speed is an attack** (no charge move): touching an enemy at
-  `ball.speed_hit` (13 u/s) or faster hurts it, unless it's spiked. Slower,
-  or spiked, you're bumped off. There's no player health yet; bumps count
-  as "ouch" on the overlay.
+  `ball.speed_hit` (12.5 u/s, critical speed) or faster hurts it, unless
+  it's spiked. Slower, or spiked, you're bumped off. There's no player
+  health yet; bumps count as "ouch" on the overlay.
+- The plain enemy on the dais goes down in one kick, the spiked one in two.
 - Kicking while a disc turns you back into a ball first.
 
 ## Disc: spin (the pizza-dough wiggle)
@@ -63,7 +76,8 @@ nearest of:
 | Wiggle along           | Tilt               | Flies like                                        |
 |------------------------|--------------------|---------------------------------------------------|
 | horizontal             | flat               | floats, keeps its speed                           |
-| slightly down-right/left | 15° down-right/left | a long glide that way                           |
+| slightly down-right/left | 15° down-right/left | a long, gentle glide that way                   |
+| a bit steeper          | 30° down-right/left | a gentle float that way, a little quicker        |
 | diagonal               | 45° down-right/left | a steep, fast dive along the slope               |
 | vertical               | vertical (on edge) | drops like a knife, sideways drift killed         |
 

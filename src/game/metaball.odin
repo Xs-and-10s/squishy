@@ -183,6 +183,12 @@ draw_metaball :: proc(r: ^sdl.Renderer, s: ^State, center: Vec2, radius: f32) {
 		rim = linalg.lerp(rim, [4]f32{1, 0.5, 0.5, rim.a}, k)
 		core = linalg.lerp(core, [4]f32{0.9, 0.15, 0.2, core.a}, k)
 	}
+	if is_critical(s) {
+		// Critical speed: the goo glows.
+		glow := 0.6 + 0.2 * math.sin(f32(s.frame_time) * 30)
+		rim = linalg.lerp(rim, [4]f32{0.85, 1, 1, 1}, glow)
+		core = linalg.lerp(core, [4]f32{0.3, 0.7, 1, 0.6}, glow * 0.6)
+	}
 	iso := l.iso
 	deep := iso * 2.2
 	soft := iso * 0.12 // edge softness, in field units

@@ -63,18 +63,20 @@ ceiling_kick_goes_down :: proc(t: ^testing.T) {
 	// Just under the low overhang (its underside is at y = 26).
 	s := setup({25, 29.5})
 	defer free(s)
-	s.ball.pos = {25, 26.8}
+	s.ball.pos = {41, 26.8}
 	s.ball.vel = {}
+	game.tick(s, DT)
 	game.swipe(s, dir_deg(270))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ceiling)
 	testing.expect(t, s.ball.vel.y > 10, "propelled down")
 }
 
-// Against the left room wall (its face is at x = 2), high up.
+// In the shaft, against the left room wall (its face is at x = 2), high up.
 wall_setup :: proc() -> ^game.State {
 	s := setup({14, 29.5})
 	s.ball.pos = {2.5, 18}
 	s.ball.vel = {0, 3}
+	run(s, 0.02)
 	return s
 }
 
@@ -82,29 +84,116 @@ wall_setup :: proc() -> ^game.State {
 straight_into_wall_bounces_keeping_vertical :: proc(t: ^testing.T) {
 	s := wall_setup()
 	defer free(s)
-	game.swipe(s, dir_deg(180)) // straight left, into the wall
+	vy := s.ball.vel.y
+	game.swipe(s, dir_deg(180)) // W, into the wall
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Wall_Bounce)
 	testing.expect(t, s.ball.vel.x > 10, "bounced right")
-	testing.expect_value(t, s.ball.vel.y, 3) // vertical kept
+	testing.expect_value(t, s.ball.vel.y, vy) // vertical kept
 }
 
 @(test)
-down_along_wall_wall_jumps :: proc(t: ^testing.T) {
+down_on_wall_climbs_the_same_wall :: proc(t: ^testing.T) {
 	s := wall_setup()
 	defer free(s)
-	game.swipe(s, dir_deg(90)) // straight down, along the wall
-	testing.expect_value(t, last_kick(s), game.Kick_Kind.Wall_Jump)
-	testing.expect(t, s.ball.vel.y < -10, "up")
-	testing.expect(t, s.ball.vel.x > 0, "a little away")
+	y0 := s.ball.pos.y
+	for _ in 0 ..< 4 {
+		game.swipe(s, dir_deg(92)) // S (snapped)
+		testing.expect_value(t, last_kick(s), game.Kick_Kind.Same_Wall_Jump)
+		s.key_move = -1 // hold into the wall between jumps
+		run(s, 0.45)
+		testing.expect(t, s.ball.pos.x < 3, "stays on the wall")
+	}
+	testing.expectf(t, s.ball.pos.y < y0 - 3, "climbed: %v -> %v", y0, s.ball.pos.y)
 }
 
 @(test)
-oblique_down_into_wall_ricochets :: proc(t: ^testing.T) {
+down_into_wall_leaps_to_the_opposite_wall :: proc(t: ^testing.T) {
 	s := wall_setup()
 	defer free(s)
-	game.swipe(s, dir_deg(140)) // down-left, into the wall
-	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ricochet)
+	game.swipe(s, dir_deg(130)) // SW, into the left wall
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Oppo_Wall_Jump)
 	testing.expect(t, s.ball.vel.x > 5 && s.ball.vel.y < -5, "up and away")
+	// The pillar across the shaft (face at x = 5) is reached while still rising-ish.
+	run(s, 0.3)
+	side, _ := game.wall_near(s)
+	testing.expectf(t, side == 1, "on the pillar: %v", s.ball.pos)
+	// ...and leap back.
+	game.swipe(s, dir_deg(45)) // SE, into the right-hand wall
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Oppo_Wall_Jump)
+	testing.expect(t, s.ball.vel.x < -5, "back left")
+}
+
+@(test)
+wall_slide :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	s.key_move = -1 // hold into the wall
+	run(s, 0.5)
+	testing.expect(t, s.ball.sliding, "sliding")
+	testing.expect(t, s.ball.vel.y <= s.tuning.ball.wall_slide + 0.01, "slowly")
+	run(s, 5)
+	testing.expect(t, s.ball.grounded, "reached the floor")
+	testing.expect(t, !s.ball.sliding, "rolling into the wall now, not sliding")
+}
+
+@(test)
+swipes_snap_to_eight_directions :: proc(t: ^testing.T) {
+	testing.expect_value(t, game.snap8(dir_deg(80)), game.Vec2{0, 1})
+	testing.expect_value(t, game.snap8(dir_deg(-100)), game.Vec2{0, -1})
+	testing.expect_value(t, game.snap8(dir_deg(10)), game.Vec2{1, 0})
+	d := game.snap8(dir_deg(50))
+	testing.expect(t, abs(d.x - d.y) < 1e-5 && d.x > 0, "SE")
+}
+
+// Full jump (finger held) clears a 3 u step; a quick flick doesn't.
+@(test)
+jump_height_follows_the_swipe :: proc(t: ^testing.T) {
+	peak :: proc(hold: bool) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		if hold do s.recognizer.fingers[0] = {active = true, id = 7}
+		game.swipe(s, dir_deg(90), hold ? 7 : 0)
+		y0, top := f32(29.55), f32(29.55)
+		for _ in 0 ..< 240 {
+			game.tick(s, DT)
+			top = min(top, s.ball.pos.y)
+		}
+		return y0 - top
+	}
+	hop, full := peak(false), peak(true)
+	testing.expectf(t, hop < 2.5, "hop %v", hop)
+	testing.expectf(t, full > 3.3 && full < 4.5, "full %v", full)
+}
+
+@(test)
+critical_speed_jumps_higher :: proc(t: ^testing.T) {
+	s := setup({33, 29.5})
+	defer free(s)
+	s.key_move = 1
+	for i := 0; i < 400 && !game.is_critical(s); i += 1 do game.tick(s, DT)
+	testing.expectf(t, game.is_critical(s), "reached critical speed (at %v, %v u/s)", s.ball.pos.x, s.ball.vel.x)
+	game.swipe(s, dir_deg(90))
+	testing.expect(t, s.ball.vel.y < -s.tuning.kick.ground_speed * 1.1, "higher jump")
+}
+
+@(test)
+double_jump_and_air_dash_once_each :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos = {33, 20}
+	s.ball.vel = {}
+	run(s, 0.05)
+	game.swipe(s, dir_deg(270))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Double_Jump)
+	run(s, 0.15)
+	game.swipe(s, dir_deg(0))
+	run(s, 0.05)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
+	testing.expect(t, s.ball.vel.x > 10, "dashing")
+	run(s, 0.3)
+	n := s.stats.kicks[.Double_Jump]
+	game.swipe(s, dir_deg(270))
+	testing.expect_value(t, s.stats.kicks[.Double_Jump], n) // spent
 }
 
 @(test)
@@ -113,6 +202,7 @@ nothing_in_reach_buffers :: proc(t: ^testing.T) {
 	defer free(s)
 	s.ball.pos = {14, 28.5} // 1 u above the floor, falling
 	s.ball.vel = {0, 8}
+	game.tick(s, DT)
 	game.swipe(s, dir_deg(90))
 	testing.expect(t, s.ball.pending_t > 0, "waiting for a target")
 	run(s, 0.12)
@@ -125,10 +215,11 @@ kick_enemy :: proc(t: ^testing.T) {
 	defer free(s)
 	e := &s.enemies[0]
 	e.pos = s.ball.pos + {1.2, 0}
+	e.home = e.pos
 	e.vel = {}
 	game.swipe(s, dir_deg(0))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Enemy)
-	testing.expect_value(t, e.hp, s.tuning.enemy.hp - 1)
+	testing.expect(t, !e.alive, "the plain enemy goes down in one kick")
 	testing.expect(t, e.vel.x > 5, "knocked along the swipe")
 }
 

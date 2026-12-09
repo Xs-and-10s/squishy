@@ -27,6 +27,9 @@ ball_tick :: proc(s: ^State, dt: f32) {
 
 	b.kick_cd = max(b.kick_cd - dt, 0)
 	b.hit_flash = max(b.hit_flash - dt, 0)
+	b.dash_t = max(b.dash_t - dt, 0)
+	b.jump_t += dt
+	if b.jump_finger != 0 && !gestures.finger_down(&s.recognizer, b.jump_finger) do b.jump_finger = 0
 
 	switch b.form {
 	case .Ball:
@@ -55,6 +58,9 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		if c.impact > 1 do look_impact(&s.look, c.normal, c.impact, s.tuning.look)
 		if c.impact > 6 do haptic(s, min(c.impact / 30, 1), 0.4)
 	}
+	if b.grounded || b.wall_side != 0 do refresh_air_moves(s)
+	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
+	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && b.move == f32(b.wall_side)
 
 	// Landing ends a flight; ducking ends when there's room to stand.
 	if b.form == .Disc && b.grounded && !was_grounded {
@@ -74,10 +80,22 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	}
 }
 
+// Super Mario World-style gravity: light while a jump is held (the swipe's
+// finger still down, for kick.hold_max), normal rising, heavy falling.
+gravity_scale :: proc(s: ^State) -> f32 {
+	b := &s.ball
+	if b.dash_t > 0 do return 0
+	if b.vel.y < 0 {
+		if b.jump_finger != 0 && b.jump_t < s.tuning.kick.hold_max do return s.tuning.kick.hold_gravity
+		return 1
+	}
+	return s.tuning.ball.fall_gravity
+}
+
 ball_forces :: proc(s: ^State, dt: f32) {
 	b := &s.ball
 	bt := &s.tuning.ball
-	b.vel.y += bt.gravity * dt
+	b.vel.y += bt.gravity * gravity_scale(s) * dt
 	// The round ball feels a little of an updraft.
 	w := wind_at(s, b.pos)
 	if w != {} {
@@ -85,8 +103,16 @@ ball_forces :: proc(s: ^State, dt: f32) {
 		b.vel -= rel * min(bt.updraft_push * dt * 4, 1) * Vec2{0.2, 1}
 	}
 
-	if b.grounded {
+	if b.dash_t > 0 {
+		// Dashing: no gravity, no control, just go.
+	} else if b.grounded {
 		roll(s, dt, bt.roll_accel, bt.roll_max, bt.ground_friction)
+		// Keep holding at top speed and it keeps building, slowly, to run_max.
+		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < bt.run_max {
+			b.vel.x += b.move * bt.run_accel * dt
+		}
+		// Faster than that (a dash, a kick): ease back down.
+		if abs(b.vel.x) > bt.run_max do b.vel.x -= math.sign(b.vel.x) * min(bt.ground_friction * dt, abs(b.vel.x) - bt.run_max)
 	} else {
 		if b.move != 0 {
 			if b.vel.x * b.move < bt.air_max do b.vel.x += b.move * bt.air_accel * dt
@@ -94,6 +120,7 @@ ball_forces :: proc(s: ^State, dt: f32) {
 		b.vel *= 1 - min(bt.air_drag * dt, 1)
 	}
 	b.vel.y = min(b.vel.y, bt.max_fall)
+	if b.sliding do b.vel.y = min(b.vel.y, bt.wall_slide)
 }
 
 roll :: proc(s: ^State, dt, accel, top, friction: f32) {

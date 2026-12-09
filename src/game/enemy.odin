@@ -34,7 +34,7 @@ spawn_enemy :: proc(s: ^State, e: Enemy) {
 		slot = e
 		slot.alive = true
 		slot.home = e.pos
-		slot.hp = s.tuning.enemy.hp
+		slot.hp = enemy_max_hp(s, &slot)
 		slot.facing = 1
 		return
 	}
@@ -49,7 +49,7 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 			if e.respawn <= 0 {
 				e.alive = true
 				e.pos, e.vel = e.home, {}
-				e.hp = et.hp
+				e.hp = enemy_max_hp(s, &e)
 				e.flash = 0.3
 			}
 			continue
@@ -75,6 +75,10 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 
 		touch_enemy(s, &e)
 	}
+}
+
+enemy_max_hp :: proc(s: ^State, e: ^Enemy) -> int {
+	return max(e.spiked ? s.tuning.enemy.hp_spiked : s.tuning.enemy.hp_plain, 1)
 }
 
 hit_enemy :: proc(s: ^State, i: int, dir: Vec2) {

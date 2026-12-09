@@ -25,7 +25,8 @@
     swipe_min: 28,        // pt: shortest swipe (kick)
     swipe_max_time: 0.35, // s: a slower stroke is a drag, not a swipe
     swipe_early: 70,      // pt: a straight stroke this long kicks before you lift (0 = only on lift)
-    flick_min: 55,        // pt: a held move finger that flicks this far kicks too
+    flick_min: 0,         // pt: a held move finger that flicks this far kicks too (0 = off: sliding
+                          // a held finger between left, neutral and right just moves)
     spin_leg_min: 16,     // pt: each back-and-forth leg of the spin wiggle
     spin_reversals: 2,    // there-back-there
     spin_window: 0.7,     // s: the whole wiggle within this
@@ -38,7 +39,13 @@
     gravity: 38,
     max_fall: 24,
     roll_accel: 28,       // holding left/right on the ground
-    roll_max: 11,         // top rolling speed (kicks can go faster)
+    roll_max: 9,          // top speed from rolling at first...
+    run_accel: 3,         // ...keep holding and it keeps building, slowly...
+    run_max: 14,          // ...up to this
+    critical_speed: 12.5, // rolling this fast: jumps are higher and the goo glows (0 = off)
+    critical_jump: 1.2,   // jump speed times this at critical speed
+    fall_gravity: 1.5,    // gravity times this while falling (SMW: heavier down than up)
+    wall_slide: 3,        // in the air, holding into a wall: stick and slide down this slowly
     brake: 60,            // turning round
     ground_friction: 18,  // slowing down with nothing held
     air_accel: 20,
@@ -46,39 +53,53 @@
     air_drag: 0.15,
     bounce: 0.35,         // 0 = no bounce on hard landings, 1 = superball
     bounce_min: 9,        // impacts slower than this don't bounce
-    speed_hit: 13,        // ramming an enemy this fast hurts it (0 = off); spiked ones are immune
+    speed_hit: 12.5,        // ramming an enemy this fast hurts it (0 = off); spiked ones are immune
     bump: 7,              // knock-back from touching an enemy otherwise
     updraft_push: 0.25,   // how much the round ball feels an updraft (the disc feels all of it)
   },
 
-  // Kick = swipe. The nearest kickable thing in the swipe's direction gets
-  // kicked and you go the other way (src/game/kick.odin).
+  // Kick = swipe, snapped to 8 directions (N, NE, E, SE, S, SW, W, NW).
+  // See src/game/kick.odin for what each direction does where.
   kick: {
-    reach: 0.6,           // u from the ball's surface to a wall/floor/ceiling
+    reach: 0.6,           // u from the ball's surface to a wall/floor/ceiling ("touching")
     enemy_reach: 1.3,     // u from the ball's surface to an enemy's
-    cone: 60,             // deg: targets this far off the swipe still count
-    angle_weight: 0.6,    // scoring: u of distance one radian off-swipe is worth
-    enemy_bias: 0.3,      // scoring: prefer enemies by this many u
+    cone: 50,             // deg: an enemy this far off the swipe still gets kicked
     cooldown: 0.12,
     buffer: 0.12,         // s a swipe with no target waits for one (swipe just before landing)
-    swipe_up_jumps: true, // swipe up on the ground with nothing above: jump anyway
+    swipe_up_jumps: true, // swipe up on the ground: jump too (toward the swipe)
 
-    ground_speed: 15,     // the jump
-    ground_lateral: 5,    // diagonal swipes push sideways, away from the kick
+    // Jumps, Super Mario World style: while the swipe's finger stays down,
+    // the rise is floaty (hold_gravity) for up to hold_max s. A quick flick
+    // is a hop (~2 u); swipe and hold is a full jump (~3.7 u).
+    ground_speed: 12.5,
+    ground_lateral: 5,    // diagonal swipes push sideways
+    hold_gravity: 0.4,
+    hold_max: 0.28,
 
-    wall_up: 30,          // deg above horizontal that still kicks a wall
-    wall_flat: 20,        // deg below horizontal: up to here, bounce off (vertical speed kept)
-    wall_down: 62,        // deg below horizontal: from here, wall-jump; between: ricochet
+    // On a wall: S = same-wall jump (climb it), SE/SW into it = opposite-wall
+    // jump (leap across), E/W into it = bounce off keeping vertical speed.
+    samewall_up: 12,
+    samewall_in: 2,
+    oppo_up: 11,
+    oppo_out: 9,
     wall_bounce: 12,
-    walljump_up: 15,
-    walljump_out: 5,
-    ricochet: 16,         // speed back along the mirror of the swipe
 
-    ceiling_speed: 18,
+    ceiling_speed: 18,    // N under a ceiling, in the air: propelled down
+
+    double_jump_speed: 11, // N/NE/NW in the air (abilities.double_jump)
+    dash_speed: 15,       // E/W (abilities.air_dash / ground_dash)
+    dash_time: 0.2,       // s with no gravity
 
     enemy_knock: 14,
     enemy_recoil: 5,
     enemy_pop: 9,         // airborne hits bounce you up at least this fast
+  },
+
+  // Moves that will become unlocks later; all on here to try them together.
+  abilities: {
+    double_jump: true,
+    air_dash: true,
+    ground_dash: true,
   },
 
   // Disc = spin gesture in the air. A flat plate: air across its face is
@@ -99,7 +120,8 @@
 
   enemy: {
     radius: 0.55,
-    hp: 3,
+    hp_plain: 1,          // kicks to defeat the plain one on the dais
+    hp_spiked: 2,
     speed: 2.5,
     stun: 0.5,
     respawn: 2.0,

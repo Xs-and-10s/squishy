@@ -187,13 +187,16 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 	switch v in k {
 	case Kick_Kind:
 		switch v {
-		case .Ground:        return "KICK ground: jump"
-		case .Wall_Bounce:   return "KICK wall: bounce off"
-		case .Wall_Jump:     return "KICK wall: wall-jump"
-		case .Ricochet:      return "KICK wall: ricochet"
-		case .Ceiling:       return "KICK ceiling: down"
-		case .Enemy:         return "KICK enemy!"
-		case .Jump_Fallback: return "swipe up: jump"
+		case .Ground:         return "KICK ground: jump"
+		case .Jump_Fallback:  return "swipe up: jump"
+		case .Same_Wall_Jump: return "KICK wall: same-wall jump"
+		case .Oppo_Wall_Jump: return "KICK wall: opposite-wall jump"
+		case .Wall_Bounce:    return "KICK wall: bounce off"
+		case .Ceiling:        return "KICK ceiling: down"
+		case .Enemy:          return "KICK enemy!"
+		case .Double_Jump:    return "double jump"
+		case .Air_Dash:       return "air dash"
+		case .Ground_Dash:    return "dash"
 		case .None:          return ""
 		}
 	case gestures.Kind:
@@ -245,7 +248,8 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	line := 10 * ts
 	x, y := 12 * pt, 12 * pt + safe_top(s)
 	form := [Form]string{.Ball = "ball", .Disc = "disc", .Duck = "duck"}
-	state := fmt.ctprintf("%s  tilt %s  speed %.1f  %s", form[b.form], tilt_name(b.tilt), speed(b.vel), b.grounded ? "ground" : "air")
+	at := b.grounded ? "ground" : (b.sliding ? "wall slide" : "air")
+	state := fmt.ctprintf("%s  tilt %s  speed %.1f  %s%s", form[b.form], tilt_name(b.tilt), speed(b.vel), at, is_critical(s) ? "  CRITICAL" : "")
 	text(r, s, x, y, state, {1, 1, 1, 0.8})
 	y += line * 1.4
 	for e, i in s.log {
@@ -263,9 +267,11 @@ tilt_name :: proc(t: f32) -> string {
 	switch t {
 	case 0:   return "flat"
 	case 15:  return "15 dn-right"
+	case 30:  return "30 dn-right"
 	case 45:  return "45 dn-right"
 	case 90:  return "vertical"
 	case 135: return "45 dn-left"
+	case 150: return "30 dn-left"
 	case 165: return "15 dn-left"
 	}
 	return "?"
