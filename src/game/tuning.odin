@@ -24,6 +24,7 @@ Tuning :: struct {
 	camera_follow:    f32, // how quickly the camera catches up (1/s)
 	camera_lookahead: f32, // s of velocity the camera looks ahead
 	camera_ball_max_y: f32, // the ball never sits lower than this fraction of the screen (0 top, 1 bottom)
+	camera_edge_margin: f32, // the ball never sits closer than this fraction of the width to a side (shows solid beyond the room)
 	neutral_pt:       f32, // pt each side of the ball's x: Squishy's own column (no move; hang tap, dash charge)
 	debug_overlay:    bool, // touches, gestures, kick targets (F1 on desktop)
 	haptics:          bool, // iPhone only
@@ -109,7 +110,9 @@ Kick_Tuning :: struct {
 	hang_high:      f32, // after a hang: N = straight-up high jump...
 	hang_oblique:   f32, // ...NE/NW = an oblique jump this fast along the diagonal...
 	hang_dash:      f32, // ...E/W = a dash...
-	hang_drop:      f32, // ...S = a fast drop
+	thump_speed:    f32, // ...S = ground thump: straight down this fast, sideways speed killed
+	thump_radius:   f32, // u: landing a thump hurts enemies this near (0 = only the one you land on)
+	thump_hits_spiked: bool, // spiked enemies are hurt by a thump too (else you bounce off them unhurt)
 
 	samewall_up:    f32, // S on a wall: up the same wall...
 	samewall_in:    f32, // ...pressed into it this fast
@@ -120,9 +123,13 @@ Kick_Tuning :: struct {
 	wall_stick:     f32, // s a wall holds you while you hold away from it (in the air)
 	wall_snap:      bool, // a same-wall jump puts you right against the wall first
 	wall_flicks:    bool, // on a wall, a held thumb can flick S/SE/SW (wall jumps without lifting)
+	wall_hints:     bool, // on a wall, faint arrows show the wall-jump swipes
 	hang_on_wall:   bool, // touching Squishy's column on a wall starts a hang (else it's just a swipe start)
 
 	double_jump_speed: f32,
+	double_jump_side: f32, // NE/NW double jump: sideways speed (at least)
+	dash_hits:      bool, // an air dash hurts plain enemies it hits (any speed)
+	enemy_refresh:  bool, // kicking an enemy in the air gives back double jump, air dash and hang
 	dash_speed:     f32,
 	dash_time:      f32, // s with no gravity
 
@@ -159,6 +166,7 @@ Enemy_Tuning :: struct {
 Look_Tuning :: struct {
 	color_rim:       [4]f32, // goo at its edge (denser, like a meniscus)
 	color_core:      [4]f32, // goo deep inside
+	wall_glow:       f32, // on a wall, the goo glows this much (0 = off)
 	detail:          int, // texels across the blob's texture (sharper edge, more CPU)
 	blobs:           int, // satellite blobs around the core (more = rounder, wobblier)
 	wobble_stiff:    f32, // satellites' spring back to shape
@@ -181,6 +189,7 @@ DEFAULT_TUNING :: Tuning {
 	camera_follow    = 6,
 	camera_lookahead = 0.25,
 	camera_ball_max_y = 0.7,
+	camera_edge_margin = 0.25,
 	neutral_pt       = 30,
 	debug_overlay    = true,
 	haptics          = true,
@@ -189,7 +198,7 @@ DEFAULT_TUNING :: Tuning {
 		radius = 0.45, gravity = 38, max_fall = 18,
 		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
 		critical_speed = 12.5, critical_jump = 1.2,
-		fall_gravity = 1.5, wall_slide = 3,
+		fall_gravity = 1.5, wall_slide = 2,
 		brake = 60, brake_near = 0.3, brake_reach_pt = 120, ground_friction = 18,
 		air_accel = 20, air_max = 9, air_drag = 0.15,
 		bounce = 0.35, bounce_min = 9,
@@ -201,10 +210,11 @@ DEFAULT_TUNING :: Tuning {
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
-		hang_time = 1.0, hang_scale = 0.12, hang_high = 22, hang_oblique = 18, hang_dash = 18, hang_drop = 24,
-		samewall_up = 12, samewall_in = 2, oppo_up = 11, oppo_out = 9, wall_bounce = 12,
-		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, hang_on_wall = false,
-		double_jump_speed = 11, dash_speed = 15, dash_time = 0.2,
+		hang_time = 1.0, hang_scale = 0.12, hang_high = 22, hang_oblique = 18, hang_dash = 18,
+		thump_speed = 24, thump_radius = 1, thump_hits_spiked = false,
+		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
+		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, hang_on_wall = false,
+		double_jump_speed = 11, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
 	},
@@ -215,7 +225,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
 	look = {
-		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45},
+		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5,
 		detail = 96, blobs = 8,
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,

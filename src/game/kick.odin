@@ -18,8 +18,16 @@ Kick: the one swipe. The swipe's direction is first snapped to one of eight
 	air       N/NE/NW: double jump (once per airtime);
 	          E/W: air dash (once per airtime) or, on the ground after a
 	          charge (a finger held on Squishy's column), ground dash.
+	          SE/SW: downward air dash (same one per airtime), unless a floor
+	          or wall is about to come in reach (then it waits for that).
+	          Air dashes hurt plain enemies (kick.dash_hits).
 	hang      after a hang tap (touch Squishy's column in the air: heavy slow
-	          motion): N high jump, NE/NW oblique jump, E/W dash, S drop.
+	          motion): N high jump, NE/NW oblique jump, E/W dash, S ground
+	          thump (sideways speed killed, slams down, hurts what it lands
+	          on and enemies within thump_radius; spiked ones only with
+	          thump_hits_spiked, else you bounce off them unhurt).
+	          Touching a floor or wall, or kicking an enemy in the air,
+	          gives back the hang, double jump and air dash.
 
 Jump height follows the swipe's physical length: a short flick is a hop, a
 swipe of kick.full_jump_in inches a full jump. The jump launches as soon as
@@ -142,6 +150,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 			b.vel = -dir * kt.enemy_recoil + Vec2{b.vel.x * 0.5, 0}
 			if !b.grounded do b.vel.y = min(b.vel.y, -kt.enemy_pop)
 		}
+		if !b.grounded && kt.enemy_refresh do refresh_air_moves(s)
 		finish_kick(s, .Enemy, s.enemies[enemy].pos, -dir, dir)
 		if wall_kind == .None do return true
 	}
@@ -198,7 +207,11 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	if up && !b.grounded && ab.double_jump && !b.used_double {
 		b.used_double = true
 		b.vel.y = min(b.vel.y, -kt.double_jump_speed)
-		b.vel.x += dir.x * kt.ground_lateral
+		if dir.x != 0 {
+			// NE/NW: a real diagonal, even turning round.
+			sx := math.sign(dir.x)
+			b.vel.x = sx * max(kt.double_jump_side, b.vel.x * sx)
+		}
 		start_jump(s)
 		finish_kick(s, .Double_Jump, b.pos + {0, ball_radius(s)}, {0, -1}, dir)
 		return true
@@ -219,6 +232,32 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 			finish_kick(s, .Air_Dash, b.pos - dir * ball_radius(s), -dir, dir)
 			return true
 		}
+	}
+	// SE/SW in the air: a downward air dash, unless a floor or wall is about
+	// to come in reach (then it waits for that: a buffered jump or wall jump).
+	if down && dir.x != 0 && !b.grounded && ab.air_dash && !b.used_dash && !surface_soon(s) {
+		b.used_dash = true
+		b.vel = dir * max(kt.dash_speed, linalg.dot(b.vel, dir))
+		b.dash_t = kt.dash_time
+		finish_kick(s, .Air_Dash, b.pos - dir * ball_radius(s), -dir, dir)
+		return true
+	}
+	return false
+}
+
+// Will a surface not in reach now come in reach within the jump buffer, on
+// the current path?
+surface_soon :: proc(s: ^State) -> bool {
+	b := &s.ball
+	reach := ball_radius(s) + s.tuning.kick.reach
+	// Something already in reach didn't take the kick (a wall behind you):
+	// dash away from it.
+	if overlaps_any(s, b.pos, reach) do return false
+	g := s.tuning.ball.gravity * s.tuning.ball.fall_gravity
+	for k in 1 ..= 4 {
+		t := s.tuning.assist.jump_buffer * f32(k) / 4
+		p := b.pos + b.vel * t + {0, 0.5 * g * t * t}
+		if overlaps_any(s, p, reach) do return true
 	}
 	return false
 }
@@ -306,8 +345,9 @@ hang_move :: proc(s: ^State, dir: Vec2) -> bool {
 		b.dash_t = kt.dash_time
 		kind = .Hang_Dash
 	case dir == {0, 1}:
-		b.vel = {0, kt.hang_drop}
-		kind = .Hang_Drop
+		// Ground thump: all sideways speed gone, straight down hard.
+		b.vel = {0, kt.thump_speed}
+		kind = .Thump
 	case:
 		return false
 	}
@@ -330,6 +370,7 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	b.kick_cd = s.tuning.kick.cooldown
 	b.pending_t = 0
 	b.hang_t = 0
+	b.thump = kind == .Thump
 	s.stats.kicks[kind] += 1
 	log_event(s, kind, point, dir)
 	look_impact(&s.look, normal, 14, s.tuning.look)

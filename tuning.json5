@@ -14,6 +14,9 @@
   camera_lookahead: 0.25, // s of velocity the camera looks ahead
   camera_ball_max_y: 0.7, // the ball never sits lower than this much of the way down the screen
                           // (keeps jump swipes away from the bottom edge: iOS Reachability)
+  camera_edge_margin: 0.25, // the ball never sits closer than this much of the width to either side
+                          // (beyond the room is drawn solid), so the left and right move zones
+                          // are always at least this wide
   neutral_pt: 30,         // pt each side of the ball's x: Squishy's own column. Touching it
                           // doesn't move you; in the air it's a hang tap, on the ground a dash charge
   debug_overlay: true,    // finger rings, move line, gesture/kick log (F1 on desktop)
@@ -31,6 +34,8 @@
     flick_min: 40,        // pt: a held move finger that flicks this far kicks too (0 = off)...
     flick_up_only: true,  // ...upward only: jump while rolling without lifting your thumb;
                           // sliding sideways between the zones just moves
+    spent_slides: true,   // after a swipe fires, keep the finger down and slide it sideways:
+                          // it's a move finger again (steer a jump in the air)
     spin_leg_min: 16,     // pt: each back-and-forth leg of the spin wiggle
     spin_reversals: 2,    // there-back-there
     spin_window: 0.7,     // s: the whole wiggle within this
@@ -49,7 +54,7 @@
     critical_speed: 12.5, // rolling this fast: jumps are higher and the goo glows (0 = off)
     critical_jump: 1.2,   // jump speed times this at critical speed
     fall_gravity: 1.5,    // gravity times this while falling (SMW: heavier down than up)
-    wall_slide: 3,        // in the air, holding into a wall: stick and slide down this slowly
+    wall_slide: 2,        // in the air, holding into a wall: stick and slide down this slowly
     brake: 60,            // turning round (or landing against your motion), finger far away...
     brake_near: 0.3,      // ...times this with the finger just outside Squishy's column
     brake_reach_pt: 120,  // pt beyond the column for full braking
@@ -91,32 +96,38 @@
     // jump (leap across), E/W into it = bounce off keeping vertical speed.
     samewall_up: 12,
     samewall_in: 2,
-    oppo_up: 11,
-    oppo_out: 9,
+    oppo_up: 14,
+    oppo_out: 10,
     wall_bounce: 12,
     wall_coyote: 0.1,     // s after drifting off a wall that a wall jump still works
     wall_stick: 0.15,     // s a wall holds you while you hold away from it
     wall_snap: true,      // a same-wall jump presses you right back against the wall
     wall_flicks: true,    // on a wall, a resting thumb can flick down (S/SE/SW) to wall-jump
+    wall_hints: true,     // on a wall, faint arrows show the wall-jump swipes (climb, leap)
     hang_on_wall: false,  // on a wall, touching Squishy's column doesn't start a hang (it'd turn
-                          // a swipe S into a hang drop)
+                          // a swipe S into a thump)
 
     ceiling_speed: 18,    // N under a ceiling, in the air: propelled down
 
     double_jump_speed: 11, // N/NE/NW in the air (abilities.double_jump)
-    dash_speed: 15,       // E/W in the air (abilities.air_dash), or after a charge on the ground
+    double_jump_side: 8,  // NE/NW: sideways speed (at least)
+    dash_speed: 15,       // E/W/SE/SW in the air (abilities.air_dash), or E/W after a charge on the ground
+    dash_hits: true,      // an air dash hurts plain enemies it runs into
+    enemy_refresh: true,  // kicking an enemy in the air gives back double jump, air dash and hang
     dash_time: 0.2,       // s with no gravity
     dash_charge: 0.2,     // s holding a finger on Squishy's column before a flick E/W dashes
 
     // Hang tap: in the air, touch Squishy's column. Heavy slow motion for
     // hang_time s (once per airtime), then swipe: N high jump, NE/NW oblique
-    // jump, E/W dash, S drop.
+    // jump, E/W dash, S ground thump.
     hang_time: 1.0,
     hang_scale: 0.12,     // Squishy's clock during the hang (0.12 = about 8x slower)
     hang_high: 22,
     hang_oblique: 18,
     hang_dash: 18,
-    hang_drop: 24,
+    thump_speed: 24,      // S after a hang: straight down, sideways speed killed; hurts what it lands on
+    thump_radius: 1,      // u: landing hurts enemies this near
+    thump_hits_spiked: false, // spiked ones too (else you bounce off them unhurt)
 
     enemy_knock: 14,
     enemy_recoil: 5,
@@ -175,6 +186,7 @@
   look: {
     color_rim: [0.55, 0.85, 1.0, 0.9],   // the edge (denser, like a meniscus)
     color_core: [0.1, 0.35, 0.95, 0.45], // deep inside (clearer)
+    wall_glow: 0.5,       // on a wall the goo glows this much (0 = off)
     detail: 96,           // texels across the blob
     blobs: 8,             // satellite blobs round the core
     wobble_stiff: 260,

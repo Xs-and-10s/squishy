@@ -30,6 +30,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_solids(r, s)
 	draw_enemies(r, s)
 	draw_metaball(r, s, s.ball.pos, s.tuning.ball.radius)
+	draw_wall_hints(r, s)
 	if s.tuning.debug_overlay do draw_overlay(r, s)
 	sdl.RenderPresent(r)
 }
@@ -114,9 +115,43 @@ draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 		fill_rect(r, p, size, SOLID)
 		fill_rect(r, p, {size.x, max(k * 0.08, 2)}, SOLID_TOP)
 	}
-	// The camera may show below the room (camera_ball_max_y): it's all floor.
+	// The camera may show below the room (camera_ball_max_y) or beside it
+	// (camera_edge_margin): it's all solid.
 	bottom := world_to_px(s, {0, s.room.size.y}).y
 	if bottom < s.screen.y do fill_rect(r, {0, bottom}, {s.screen.x, s.screen.y - bottom}, SOLID)
+	left := world_to_px(s, {0, 0}).x
+	if left > 0 do fill_rect(r, {0, 0}, {left, s.screen.y}, SOLID)
+	right := world_to_px(s, s.room.size).x
+	if right < s.screen.x do fill_rect(r, {right, 0}, {s.screen.x - right, s.screen.y}, SOLID)
+}
+
+// On a wall: two faint arrows beside Squishy, the swipes that work here.
+// Straight down = climb this wall; down into the wall = leap across.
+draw_wall_hints :: proc(r: ^sdl.Renderer, s: ^State) {
+	if !s.tuning.kick.wall_hints || !on_wall(s) || s.ball.form != .Ball do return
+	side, _ := wall_near(s)
+	if side == 0 do side = s.ball.wall_last
+	sd := f32(side)
+	k := px_per_u(s)
+	c := world_to_px(s, s.ball.pos)
+	col := [4]f32{0.85, 0.95, 1, 0.35}
+	w := max(k * 0.06, 2)
+	arrow :: proc(r: ^sdl.Renderer, a, d: Vec2, len, w: f32, col: [4]f32) {
+		b := a + d * len
+		thick_line(r, a, b, w, col)
+		side := Vec2{-d.y, d.x}
+		thick_line(r, b, b - d * len * 0.35 + side * len * 0.25, w, col)
+		thick_line(r, b, b - d * len * 0.35 - side * len * 0.25, w, col)
+	}
+	// Stacked on the open side, each labelled underneath.
+	ts := text_scale(s) * 8 // px per character
+	base := c + {-sd * 1.3 * k, -1.6 * k}
+	arrow(r, base, {0, 1}, 0.8 * k, w, col)
+	text(r, s, base.x - 2.5 * ts, base.y + 0.9 * k, "climb", col)
+	base2 := base + {0, 1.9 * k}
+	d2 := linalg.normalize(Vec2{sd, 1})
+	arrow(r, base2 - d2 * 0.4 * k, d2, 0.8 * k, w, col)
+	text(r, s, base2.x - 2 * ts, base2.y + 0.7 * k, "leap", col)
 }
 
 draw_updrafts :: proc(r: ^sdl.Renderer, s: ^State) {
@@ -201,7 +236,7 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Hang_High_Jump: return "hang: high jump"
 		case .Hang_Oblique_Jump: return "hang: oblique jump"
 		case .Hang_Dash:      return "hang: dash"
-		case .Hang_Drop:      return "hang: drop"
+		case .Thump:          return "hang: thump"
 		case .Ledge_Pop:      return "ledge pop"
 		case .None:          return ""
 		}

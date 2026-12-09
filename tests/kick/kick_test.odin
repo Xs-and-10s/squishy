@@ -132,7 +132,7 @@ wall_slide :: proc(t: ^testing.T) {
 	run(s, 0.5)
 	testing.expect(t, s.ball.sliding, "sliding")
 	testing.expect(t, s.ball.vel.y <= s.tuning.ball.wall_slide + 0.01, "slowly")
-	run(s, 5)
+	run(s, 7)
 	testing.expect(t, s.ball.grounded, "reached the floor")
 	testing.expect(t, !s.ball.sliding, "rolling into the wall now, not sliding")
 }
@@ -195,7 +195,7 @@ hang_tap_then_moves :: proc(t: ^testing.T) {
 		deg:  f32,
 		kind: game.Kick_Kind,
 	}
-	for c in ([]Case{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {90, .Hang_Drop}}) {
+	for c in ([]Case{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {90, .Thump}}) {
 		s := setup({33, 29.5})
 		s.ball.pos, s.ball.vel = {33, 18}, {6, -3}
 		game.tick(s, DT)
@@ -664,4 +664,144 @@ wall_coyote_and_snap :: proc(t: ^testing.T) {
 	game.swipe(s, dir_deg(90))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Same_Wall_Jump)
 	testing.expectf(t, s.ball.pos.x < 2 + 0.46, "snapped back to the wall (x %v)", s.ball.pos.x)
+}
+
+// [21] Hang tap, then S: ground thump. Sideways speed gone; lands on the
+// plain enemy and defeats it, bouncing up; bounces off a spiked one unhurt.
+@(test)
+hang_thump :: proc(t: ^testing.T) {
+	thump_onto :: proc(spiked: bool) -> (s: ^game.State) {
+		s = setup({20, 29.5})
+		e := &s.enemies[0]
+		e.spiked = spiked
+		e.hp = spiked ? 2 : 1
+		e.pos, e.home = {46, 29.45}, {46, 29.45}
+		e.x0, e.x1 = 46, 46
+		run(s, 0.3)
+		s.ball.pos, s.ball.vel = {e.pos.x, 25}, {6, 0}
+		s.ball.coyote_t = 0
+		game.tick(s, DT)
+		game.start_hang(s)
+		game.swipe(s, dir_deg(90))
+		return
+	}
+	s := thump_onto(false)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Thump)
+	testing.expect(t, s.ball.vel.x == 0 && s.ball.vel.y > 20, "straight down, hard")
+	run(s, 0.3)
+	testing.expect(t, !s.enemies[0].alive, "plain one defeated")
+	testing.expect_value(t, s.stats.ouches, 0)
+	free(s)
+
+	s = thump_onto(true)
+	hit := false
+	for _ in 0 ..< 36 {
+		game.tick(s, DT)
+		if s.ball.vel.y < -5 do hit = true
+	}
+	testing.expect(t, hit, "bounced up off it")
+	testing.expect(t, s.enemies[0].alive && s.enemies[0].hp == 2, "spiked one unhurt")
+	testing.expect_value(t, s.stats.ouches, 0)
+	free(s)
+}
+
+// A thump landing next to an enemy hurts it too (thump_radius).
+@(test)
+thump_shockwave :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {47.4, 29.45}, {47.4, 29.45}, 47.4, 47.4
+	run(s, 0.2)
+	s.ball.pos, s.ball.vel = {46, 27}, {}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(90))
+	run(s, 0.3)
+	testing.expect(t, !s.enemies[0].alive, "hurt by the landing")
+}
+
+// [22] SE/SW in the air: a downward air dash; near the floor it waits to
+// be a jump instead. Air dashes hurt plain enemies at any speed.
+@(test)
+diagonal_air_dash :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {34, 20}, {}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(45))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
+	testing.expect(t, s.ball.vel.x > 10 && s.ball.vel.y > 10, "down-right")
+
+	s.ball.pos, s.ball.vel = {14, 28.6}, {0, 4} // just above the floor
+	s.ball.used_dash, s.ball.kick_cd, s.ball.dash_t, s.ball.coyote_t = false, 0, 0, 0
+	game.swipe(s, dir_deg(135))
+	testing.expect(t, last_kick(s) != .Air_Dash, "no dash into the floor")
+	run(s, 0.15)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground)
+}
+
+@(test)
+air_dash_hurts :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.tuning.ball.speed_hit = 0 // ramming off: only the dash counts
+	s.tuning.kick.dash_speed = 8
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 29.45}, {46, 29.45}, 46, 46
+	run(s, 0.2)
+	s.ball.pos, s.ball.vel = {44.3, 29.4}, {}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	s.tuning.kick.enemy_reach = 0 // a ram, not a kick
+	game.swipe(s, dir_deg(0))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
+	run(s, 0.3)
+	testing.expect(t, !s.enemies[0].alive, "dashed through it")
+}
+
+// [23] NE/NW double jumps go that way, even turning round.
+@(test)
+diagonal_double_jump :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {34, 20}, {-5, 0}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(315)) // NE
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Double_Jump)
+	testing.expect(t, s.ball.vel.x >= s.tuning.kick.double_jump_side - 0.01, "right")
+	testing.expect(t, s.ball.vel.y < -10, "up")
+}
+
+// [25] Kicking an enemy in the air gives back the air moves.
+@(test)
+enemy_kick_refreshes :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 29.45}, {46, 29.45}, 46, 46
+	run(s, 0.2)
+	s.ball.pos, s.ball.vel = {45.2, 28}, {}
+	s.ball.coyote_t = 0
+	s.ball.used_dash, s.ball.used_double, s.ball.used_hang = true, true, true
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(60))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Enemy)
+	testing.expect(t, !s.ball.used_dash && !s.ball.used_double && !s.ball.used_hang, "all back")
+}
+
+// [27] On the left wall the camera leaves the left move zone wide.
+@(test)
+camera_keeps_ball_off_the_edges :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.screen = {1179, 2556}
+	s.px_per_pt = 3
+	s.ball.pos = {2.46, 18}
+	for _ in 0 ..< 240 do game.update(s, f64(DT))
+	x := game.world_to_px(s, s.ball.pos).x / s.screen.x
+	testing.expectf(t, x >= s.tuning.camera_edge_margin - 0.01, "ball at %v of the width", x)
 }

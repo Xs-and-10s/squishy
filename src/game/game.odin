@@ -56,6 +56,7 @@ Ball :: struct {
 	used_double:  bool, // air moves spent this airtime
 	used_dash:    bool,
 	sliding:      bool, // wall slide
+	thump:        bool, // ground thump under way (until it lands or hits an enemy)
 	roll:         f32, // radians rolled, for drawing
 	accel:        Vec2, // last tick's acceleration, for the wobble
 	hit_flash:    f32, // s left of the "ouch" tint
@@ -77,7 +78,7 @@ Kick_Kind :: enum u8 {
 	Hang_High_Jump,
 	Hang_Oblique_Jump,
 	Hang_Dash,
-	Hang_Drop,
+	Thump,
 	Ledge_Pop,
 }
 
@@ -197,6 +198,13 @@ camera_tick :: proc(s: ^State, dt: f32) {
 		// the bottom edge triggers Reachability (the screen drops by half),
 		// and no app can opt out of it; the jump is a swipe down, so keep
 		// the thumb's natural spot well clear of that edge.
+		// Keep the ball off either side too, so the move zone on that side
+		// is never squeezed against the screen's edge (past the room's edge
+		// is drawn solid).
+		if m := s.tuning.camera_edge_margin; m > 0 {
+			reach := (0.5 - min(m, 0.5)) * view_size(s).x
+			s.camera.x = clamp(s.camera.x, b.pos.x - reach, b.pos.x + reach)
+		}
 		lowest := b.pos.y - (s.tuning.camera_ball_max_y - 0.5) * view_size(s).y
 		s.camera.y = max(s.camera.y, lowest)
 	}

@@ -16,6 +16,14 @@ neither (it's still going after `swipe_max_time`, 0.35 s), it's a slide and
 moves the ball again. So landing in the neutral zone and sliding left or
 right, or sliding from one side across to the other, keeps moving you.
 
+**Steer a jump** (`spent_slides`): after a swipe fires, keep the finger
+down and slide it sideways: it's a move finger again, so where it is (left
+or right of Squishy) steers you in the air.
+
+The camera keeps Squishy at least `camera_edge_margin` (25%) of the width
+from either side of the screen (past the room's edge is drawn solid), so
+the move zone on the wall side is never squeezed against the screen edge.
+
 Holding at top rolling speed (`roll_max` 9 u/s) keeps building speed slowly
 (`run_accel`) up to `run_max`. From `critical_speed` (12.5 u/s) on, the goo
 glows and jumps are `critical_jump` (1.2x) higher. The runway from the
@@ -39,12 +47,13 @@ directions** (N, NE, E, SE, S, SW, W, NW) and then:
 | under a ceiling, in the air | N/NE/NW          | propelled down                                                           |
 | on the ground             | S/SE/SW            | jump; a diagonal pushes you sideways, away from the kick                 |
 | on the ground             | N/NE/NW            | jump too, toward the swipe (`swipe_up_jumps`)                            |
-| in the air                | N/NE/NW            | **double jump**, once per airtime                                        |
-| in the air                | E/W                | **air dash**, once per airtime                                           |
+| in the air                | N/NE/NW            | **double jump**, once per airtime; NE/NW really go that way (`double_jump_side`) |
+| in the air                | E/W, SE/SW         | **air dash**, once per airtime; hurts plain enemies (`dash_hits`). SE/SW waits instead if a floor or wall is about to come in reach (it becomes that jump) |
 | on the ground, after a charge | E/W            | **ground dash** (see Squishy's column below)                             |
 
 "On a wall" means within `kick.reach` (0.6 u) of it. Landing or touching a
-wall gives back the double jump, air dash and hang. The abilities can be
+wall, or kicking an enemy in the air (`enemy_refresh`), gives back the
+double jump, air dash and hang. The abilities can be
 switched off in `abilities` (they're meant to be unlocks later).
 
 **Jump height follows the swipe's length on the glass.** A short flick is
@@ -66,7 +75,11 @@ band on the overlay) doesn't move you. Touching it:
 
 - **in the air: hang tap.** Heavy slow motion (`hang_scale`, about 8x
   slower) for `hang_time` (1 s), once per airtime. Then swipe: **N** high
-  jump, **NE/NW** oblique jump, **E/W** dash, **S** drop. Tap and lift
+  jump, **NE/NW** oblique jump, **E/W** dash, **S** ground thump:
+  sideways speed killed, straight down at `thump_speed`; it hurts the enemy
+  it lands on (bouncing you up) and any within `thump_radius` (1 u) of where
+  it lands. Spiked enemies are immune (you bounce off unhurt) unless
+  `thump_hits_spiked`. Tap and lift
   first, or keep the finger down and swipe from it.
 - **on the ground: dash charge.** Hold it for `dash_charge` (0.2 s; the
   ring turns gold), then flick **E/W** to dash. A plain sideways swipe no
@@ -112,7 +125,11 @@ Details:
   (`corner_absorb`; false brings the old bounce back).
 - **Apex hang.** Round the top of a jump (vertical speed under `apex_band`,
   3 u/s), gravity is `apex_gravity` (0.5x): a little time to aim.
-- **Walls are sticky** (`kick.wall_*`). On a wall in the air:
+- **Walls are sticky** (`kick.wall_*`). On a wall in the air the goo
+  glows (`look.wall_glow`) and faint arrows show the two wall jumps:
+  "climb" (swipe S) and "leap" (swipe down into the wall)
+  (`wall_hints`). Opposite-wall jumps go higher and faster (`oppo_up` 14,
+  `oppo_out` 10) and the wall slide is slower (`wall_slide` 2).
   - a swipe that starts on Squishy's column is just a swipe, not a hang tap
     (`hang_on_wall`), so swipe S from right on Squishy and you climb;
   - a thumb resting on the screen can flick down (S/SE/SW) to wall-jump

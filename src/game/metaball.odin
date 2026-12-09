@@ -183,6 +183,11 @@ draw_metaball :: proc(r: ^sdl.Renderer, s: ^State, center: Vec2, radius: f32) {
 		rim = linalg.lerp(rim, [4]f32{1, 0.5, 0.5, rim.a}, k)
 		core = linalg.lerp(core, [4]f32{0.9, 0.15, 0.2, core.a}, k)
 	}
+	if lt.wall_glow > 0 && on_wall(s) {
+		// On a wall: a soft green-white glow, so you can see you're stuck on.
+		rim = linalg.lerp(rim, [4]f32{0.7, 1, 0.85, 1}, lt.wall_glow)
+		core = linalg.lerp(core, [4]f32{0.2, 0.6, 0.7, 0.55}, lt.wall_glow * 0.5)
+	}
 	if is_critical(s) {
 		// Critical speed: the goo glows.
 		glow := 0.6 + 0.2 * math.sin(f32(s.frame_time) * 30)

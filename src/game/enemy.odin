@@ -107,10 +107,26 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 	if e.contact_cd > 0 do return
 	e.contact_cd = s.tuning.enemy.contact_cd
 
-	if !e.spiked && bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit {
-		// Rammed: it takes the hit, you barely slow down.
-		idx := 0
-		for &other, i in s.enemies do if &other == e do idx = i
+	idx := 0
+	for &other, i in s.enemies do if &other == e do idx = i
+	kt := &s.tuning.kick
+
+	// Thumping down onto it: hurt it and bounce up (spiked: bounce off
+	// unhurt, unless thump_hits_spiked).
+	if b.thump {
+		b.thump = false
+		if !e.spiked || kt.thump_hits_spiked {
+			hit_enemy(s, idx, {0, 1})
+			log_event(s, Kick_Kind.Thump, e.pos, {0, 1})
+			haptic(s, 1, 1)
+		}
+		b.vel = {0, -kt.enemy_pop}
+		if kt.enemy_refresh do refresh_air_moves(s)
+		return
+	}
+	dashing := b.dash_t > 0 && !b.grounded && kt.dash_hits
+	if !e.spiked && (dashing || bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit) {
+		// Rammed (or air-dashed into): it takes the hit, you barely slow down.
 		hit_enemy(s, idx, linalg.normalize0(b.vel))
 		b.vel *= 0.8
 		log_event(s, Kick_Kind.Enemy, e.pos, linalg.normalize0(b.vel))
@@ -118,6 +134,22 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		return
 	}
 	bump_off(s, n)
+}
+
+// A thump landed: every enemy within thump_radius of the ball's surface is
+// hurt (spiked ones only with thump_hits_spiked).
+thump_land :: proc(s: ^State) {
+	kt := &s.tuning.kick
+	look_impact(&s.look, {0, -1}, 20, s.tuning.look)
+	haptic(s, 1, 0.3)
+	if kt.thump_radius <= 0 do return
+	for &e, i in s.enemies {
+		if !e.alive || e.spiked && !kt.thump_hits_spiked do continue
+		gap := linalg.length(e.pos - s.ball.pos) - ball_radius(s) - s.tuning.enemy.radius
+		if gap > kt.thump_radius do continue
+		hit_enemy(s, i, linalg.normalize0(e.pos - s.ball.pos + {0, -0.5}))
+		log_event(s, Kick_Kind.Thump, e.pos, {0, 1})
+	}
 }
 
 // Bumped off an enemy, away along n: an "ouch".

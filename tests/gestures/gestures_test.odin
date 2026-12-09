@@ -232,3 +232,18 @@ charge_finger_tap :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(out), 1)
 	if len(out) == 1 do testing.expect_value(t, out[0].kind, g.Kind.Tap)
 }
+
+// [24] An early swipe's finger, still down, slid sideways: a move finger
+// again (steer the jump).
+@(test)
+slide_after_swipe_steers :: proc(t: ^testing.T) {
+	r := new_rec()
+	g.feed(&r, {id = 1, phase = .Down, pos = {200, 500}, time = 0})
+	for i in 1 ..= 8 do g.feed(&r, {id = 1, phase = .Move, pos = {200, 500 - f32(i) * 8}, time = f64(i) * 0.01})
+	out := g.take(&r)
+	testing.expect_value(t, len(out), 1)
+	testing.expect_value(t, r.fingers[0].role, g.Role.Spent)
+	g.feed(&r, {id = 1, phase = .Move, pos = {230, 436}, time = 0.15})
+	testing.expect(t, g.is_move_finger(&r.fingers[0]), "steering now")
+	testing.expect_value(t, len(g.take(&r)), 0)
+}

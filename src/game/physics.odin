@@ -99,6 +99,13 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
 	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && b.move == f32(b.wall_side)
 
+	// A thump lands: sideways speed gone, enemies close by hurt.
+	if b.thump && b.grounded {
+		b.thump = false
+		b.vel.x = 0
+		thump_land(s)
+	}
+
 	// Landing ends a flight; ducking ends when there's room to stand.
 	if b.form == .Disc && b.grounded && !was_grounded {
 		set_form(s, .Ball)
@@ -225,16 +232,16 @@ ball_forces :: proc(s: ^State, dt: f32) {
 	} else {
 		// Wall stick: holding away from a wall you're on, it holds you a
 		// moment first (a thumb resting on the far side doesn't peel you off).
-		away := b.move != 0 && b.wall_side != 0 && b.move == -f32(b.wall_side)
+		away := b.move != 0 && !b.thump && b.wall_side != 0 && b.move == -f32(b.wall_side)
 		if away && b.wall_stick_t < s.tuning.kick.wall_stick {
 			b.wall_stick_t += dt
-		} else if b.move != 0 {
+		} else if b.move != 0 && !b.thump {
 			if b.vel.x * b.move < bt.air_max do b.vel.x += b.move * bt.air_accel * dt
 		}
 		if !away do b.wall_stick_t = 0
 		b.vel *= 1 - min(bt.air_drag * dt, 1)
 	}
-	b.vel.y = min(b.vel.y, bt.max_fall)
+	b.vel.y = min(b.vel.y, b.thump ? max(bt.max_fall, s.tuning.kick.thump_speed) : bt.max_fall)
 	if b.sliding do b.vel.y = min(b.vel.y, bt.wall_slide)
 }
 

@@ -10,7 +10,8 @@ Every finger gets a role as it moves:
 	           move finger. A fast flick of it still fires a swipe.
 	Stroke     left move_slop within move_lock: a swipe or a spin in
 	           progress. It no longer moves the ball.
-	Spent      fired its gesture; ignored until it lifts.
+	Spent      fired its gesture; ignored until it lifts, or (spent_slides)
+	           until it slides sideways: then it's a move finger (steer a jump).
 
 Gestures:
 
@@ -52,6 +53,7 @@ Config :: struct {
 	swipe_early:    f32, // pt: a straight stroke this long fires before the lift (0 = only on lift)
 	flick_min:      f32, // pt: a held move finger that travels this far within swipe_max_time fires a swipe (0 = off)
 	flick_up_only:  bool, // ...only upward flicks (jump while rolling); sideways slides stay moves
+	spent_slides:   bool, // a finger whose swipe already fired, slid sideways, becomes a move finger (steer a jump)
 	spin_leg_min:   f32, // pt: each leg of the wiggle is at least this long
 	spin_reversals: int, // direction reversals that make a spin (2 = there, back, there)
 	spin_window:    f64, // s: the whole wiggle within this
@@ -68,6 +70,7 @@ DEFAULT_CONFIG :: Config {
 	swipe_early    = 40,
 	flick_min      = 40,
 	flick_up_only  = true,
+	spent_slides   = true,
 	spin_leg_min   = 16,
 	spin_reversals = 2,
 	spin_window    = 0.7,
@@ -111,6 +114,8 @@ Finger :: struct {
 	t0:        f64,
 	charge:    bool, // never a move finger: holds still, then swipes (set_charge)
 	held:      f64, // charge finger: s held still before its stroke began
+	spent_at:  Vec2, // where its early swipe fired...
+	can_slide: bool, // ...so a sideways slide can turn it back into a move finger
 	// Direction sampling.
 	sample:    Vec2, // last sample point
 	// Spin legs.
@@ -288,6 +293,13 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 		if f.role == .Stroke do stroke(r, f, p, t)
 	case .Move:
 		if cfg.flick_min > 0 do flick(r, f, t)
+	case .Spent:
+		// Swiped, still down, now sliding sideways: steer with it.
+		if cfg.spent_slides && f.can_slide && abs(p.x - f.spent_at.x) >= cfg.move_slop {
+			f.role, f.charge = .Move, false
+			f.hist_n = 0
+			push_history(f, p, t)
+		}
 	case .Stroke:
 		stroke(r, f, p, t)
 		// Too slow for a swipe and not wiggling: it was a slide, so it's a
@@ -300,7 +312,6 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 				f.role = .Move
 			}
 		}
-	case .Spent:
 	}
 }
 
@@ -353,6 +364,7 @@ stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 		if linalg.length(d) >= cfg.swipe_early {
 			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held})
 			f.role = .Spent
+			f.spent_at, f.can_slide = p, true
 		}
 	}
 }
