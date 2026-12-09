@@ -29,8 +29,8 @@ touch :: proc(s: ^State, e: Touch_Event) {
 		gestures.set_charge(&s.recognizer, e.id)
 		if s.ball.grounded {
 			s.ball.charge_finger, s.ball.charge_t = e.id, 0
-		} else {
-			start_hang(s)
+		} else if s.tuning.kick.hang_on_wall || !on_wall(s) {
+			start_hang(s) // on a wall it's just where a wall-jump swipe starts
 		}
 	}
 	for g in gestures.take(&s.recognizer) do handle_gesture(s, g)

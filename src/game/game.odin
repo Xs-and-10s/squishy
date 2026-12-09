@@ -34,6 +34,10 @@ Ball :: struct {
 	move:         f32, // -1, 0, +1: what the fingers (or keys) ask for
 	move_far:     f32, // 0 to 1: how far from Squishy that finger is (braking strength)
 	coyote_t:     f32, // s left in which a ground jump still works after rolling off an edge
+	wall_coyote_t: f32, // s left in which a wall jump still works after leaving a wall...
+	wall_last:    int,  // ...that wall's side (-1 left, +1 right)...
+	wall_x:       f32,  // ...and its surface's x
+	wall_stick_t: f32,  // s spent holding away from a wall while stuck to it
 	kick_cd:      f32,
 	pending_kick: Vec2, // a swipe waiting for a target (buffer)
 	pending_t:    f32,

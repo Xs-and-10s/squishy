@@ -84,6 +84,18 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	// Coyote time: just rolled off an edge, a ground jump still works.
 	if b.grounded do b.coyote_t = s.tuning.kick.coyote
 	else do b.coyote_t = max(b.coyote_t - dt, 0)
+	// Wall coyote: drifted off a wall, a wall jump still works for a moment.
+	// Not refreshed during a kick's cooldown, so a wall you just jumped off
+	// doesn't count.
+	if b.grounded {
+		b.wall_coyote_t = 0
+	} else if side, w := wall_near(s); side != 0 && b.kick_cd == 0 {
+		b.wall_last, b.wall_x, b.wall_coyote_t = side, w.point.x, s.tuning.kick.wall_coyote
+	} else {
+		b.wall_coyote_t = max(b.wall_coyote_t - dt, 0)
+	}
+	// On a wall a resting thumb may flick down too (a wall jump).
+	s.recognizer.down_flicks = s.tuning.kick.wall_flicks && on_wall(s)
 	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
 	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && b.move == f32(b.wall_side)
 
@@ -148,12 +160,14 @@ ledge_pop :: proc(s: ^State) {
 	if at.ledge_pop <= 0 || b.form != .Ball do return
 	r := ball_radius(s)
 	for rect in s.room.solids[:s.room.solid_n] {
+		// Center just below the top (hitting the side), or a little above it
+		// (clipping the top corner, which would otherwise soak up your speed).
 		below := b.pos.y - rect.y
-		if below <= 0 || below > at.ledge_pop do continue
+		if below <= -r * 0.5 || below > at.ledge_pop do continue
 		for toward in ([2]f32{1, -1}) {
 			edge := toward > 0 ? rect.x : rect.x + rect.w
 			gap := (edge - b.pos.x) * toward // center to the side, outside
-			if gap < 0 || gap > r + 0.05 do continue
+			if gap < 0 || linalg.length(Vec2{gap, min(below, 0)}) > r + 0.05 do continue
 			if b.vel.x * toward <= 0.5 && b.move != toward do continue
 			target := Vec2{edge + toward * 0.1, rect.y - r - 0.001}
 			if overlaps_any(s, target, r - 0.02) do continue
@@ -209,9 +223,15 @@ ball_forces :: proc(s: ^State, dt: f32) {
 		// Faster than that (a dash, a kick): ease back down.
 		if abs(b.vel.x) > bt.run_max do b.vel.x -= math.sign(b.vel.x) * min(bt.ground_friction * dt, abs(b.vel.x) - bt.run_max)
 	} else {
-		if b.move != 0 {
+		// Wall stick: holding away from a wall you're on, it holds you a
+		// moment first (a thumb resting on the far side doesn't peel you off).
+		away := b.move != 0 && b.wall_side != 0 && b.move == -f32(b.wall_side)
+		if away && b.wall_stick_t < s.tuning.kick.wall_stick {
+			b.wall_stick_t += dt
+		} else if b.move != 0 {
 			if b.vel.x * b.move < bt.air_max do b.vel.x += b.move * bt.air_accel * dt
 		}
+		if !away do b.wall_stick_t = 0
 		b.vel *= 1 - min(bt.air_drag * dt, 1)
 	}
 	b.vel.y = min(b.vel.y, bt.max_fall)

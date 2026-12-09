@@ -112,6 +112,17 @@ Details:
   (`corner_absorb`; false brings the old bounce back).
 - **Apex hang.** Round the top of a jump (vertical speed under `apex_band`,
   3 u/s), gravity is `apex_gravity` (0.5x): a little time to aim.
+- **Walls are sticky** (`kick.wall_*`). On a wall in the air:
+  - a swipe that starts on Squishy's column is just a swipe, not a hang tap
+    (`hang_on_wall`), so swipe S from right on Squishy and you climb;
+  - a thumb resting on the screen can flick down (S/SE/SW) to wall-jump
+    without lifting (`wall_flicks`; elsewhere held thumbs only flick up);
+  - holding away from the wall, it holds you `wall_stick` (0.15 s) first;
+  - drift off it and wall jumps still work for `wall_coyote` (0.1 s);
+  - a same-wall jump snaps you back against the wall (`wall_snap`).
+- **Ledge pop also catches top corners**: arriving at a platform's top
+  corner with your center a little above its top rolls you onto it
+  instead of stalling on the corner.
 - **Fall-speed cap.** `ball.max_fall` is 18 u/s (was 24), slow enough to
   steer on the way down.
 

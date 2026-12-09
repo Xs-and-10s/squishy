@@ -570,3 +570,98 @@ kick_buffer_catches_a_wall :: proc(t: ^testing.T) {
 	game.swipe(s, dir_deg(90))
 	testing.expect_value(t, s.ball.pending_t, s.tuning.assist.jump_buffer)
 }
+
+// The shaft at the far left (x 2 to 5, up to y 8), climbed with real
+// touches through the recognizer, 60 fps: same-wall jumps (swipe S at each
+// jump's top) and opposite-wall jumps (swipe down into each wall on
+// arrival). Each with the swipe starting off Squishy's column, on it (was a
+// hang tap: S became a hang drop), after the thumb rests 0.2 s (was locked as
+// a move finger: down swipes ignored, and it peeled Squishy off the wall),
+// and a little late.
+CLIMB_FRAME :: 1.0 / 60.0
+
+Climb_Swipe :: struct { offset, rest: f32 }
+
+ball_pt :: proc(s: ^game.State) -> game.Vec2 {
+	return game.world_to_px(s, s.ball.pos) / s.px_per_pt
+}
+
+climb :: proc(oppo: bool, sw: Climb_Swipe) -> (top: bool) {
+	s := new(game.State)
+	defer free(s)
+	game.init(s, game.DEFAULT_TUNING)
+	s.screen = {1179, 2556}
+	s.px_per_pt = 3
+	s.ball.pos = {2.46, 29.5}
+	for _ in 0 ..< 60 do game.update(s, CLIMB_FRAME)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {2.46, 24}, {}, 0
+	id := u64(1)
+	best := s.ball.pos.y
+	phase := 0 // 0 waiting, 1 resting, 2 stroking
+	t_phase := f32(0)
+	p: game.Vec2
+	jumps := 0
+	last_side := 0
+	for i := 0; i < 60 * 12 && jumps < 30; i += 1 {
+		b := &s.ball
+		side, _ := game.wall_near(s)
+		now := s.frame_time
+		switch phase {
+		case 0:
+			// a player starts the swipe at the apex (same) or on reaching the wall (oppo)
+			ready := (side != 0 && !b.grounded && (oppo ? side != last_side : b.vel.y >= -1)) || (b.grounded && jumps == 0)
+			if ready {
+				p = ball_pt(s) + {sw.offset, 150}
+				if oppo && side > 0 do p.x = ball_pt(s).x - sw.offset
+				game.touch(s, {id, .Down, p, now})
+				phase, t_phase = 1, 0
+				last_side = side
+			}
+		case 1:
+			t_phase += CLIMB_FRAME
+			if t_phase >= sw.rest do phase, t_phase = 2, 0
+		case 2:
+			d := game.Vec2{0, 1}
+			if oppo || jumps == 0 && false {
+				side2 := side != 0 ? side : -1
+				d = {f32(side2) * 0.7071, 0.7071}
+			}
+			p += d * 25
+			t_phase += CLIMB_FRAME
+			if t_phase >= 4 * CLIMB_FRAME {
+				game.touch(s, {id, .Up, p, now})
+				id += 1
+				phase = 0
+				jumps += 1
+			} else {
+				game.touch(s, {id, .Move, p, now})
+			}
+		}
+		game.update(s, CLIMB_FRAME)
+		best = min(best, s.ball.pos.y)
+		if s.ball.pos.y < 7.6 do break
+	}
+	return best < 7.6 // standing on the pillar or the ledge at the shaft's top
+}
+
+@(test)
+climb_the_left_shaft_both_ways :: proc(t: ^testing.T) {
+	for oppo in ([]bool{false, true}) {
+		for sw in ([]Climb_Swipe{{offset = 80}, {offset = 0}, {offset = 80, rest = 0.2}, {offset = 80, rest = 2 * CLIMB_FRAME}, {offset = 80, rest = 8 * CLIMB_FRAME}}) {
+			testing.expectf(t, climb(oppo, sw), "%s, %v: didn't reach the top", oppo ? "opposite-wall" : "same-wall", sw)
+		}
+	}
+}
+
+// Drifted just out of reach of a wall: a wall jump still works for
+// kick.wall_coyote; a same-wall jump snaps back against the wall.
+@(test)
+wall_coyote_and_snap :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	s.ball.pos.x += 0.7 // out of reach (0.6)
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Same_Wall_Jump)
+	testing.expectf(t, s.ball.pos.x < 2 + 0.46, "snapped back to the wall (x %v)", s.ball.pos.x)
+}

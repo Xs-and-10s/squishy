@@ -94,6 +94,12 @@
     oppo_up: 11,
     oppo_out: 9,
     wall_bounce: 12,
+    wall_coyote: 0.1,     // s after drifting off a wall that a wall jump still works
+    wall_stick: 0.15,     // s a wall holds you while you hold away from it
+    wall_snap: true,      // a same-wall jump presses you right back against the wall
+    wall_flicks: true,    // on a wall, a resting thumb can flick down (S/SE/SW) to wall-jump
+    hang_on_wall: false,  // on a wall, touching Squishy's column doesn't start a hang (it'd turn
+                          // a swipe S into a hang drop)
 
     ceiling_speed: 18,    // N under a ceiling, in the air: propelled down
 

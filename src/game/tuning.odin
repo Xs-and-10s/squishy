@@ -116,6 +116,11 @@ Kick_Tuning :: struct {
 	oppo_up:        f32, // SE/SW into a wall: leap up...
 	oppo_out:       f32, // ...and away, to the wall across
 	wall_bounce:    f32, // E/W into a wall: speed away, vertical speed kept
+	wall_coyote:    f32, // s after leaving a wall (not by jumping) that a wall jump still works
+	wall_stick:     f32, // s a wall holds you while you hold away from it (in the air)
+	wall_snap:      bool, // a same-wall jump puts you right against the wall first
+	wall_flicks:    bool, // on a wall, a held thumb can flick S/SE/SW (wall jumps without lifting)
+	hang_on_wall:   bool, // touching Squishy's column on a wall starts a hang (else it's just a swipe start)
 
 	double_jump_speed: f32,
 	dash_speed:     f32,
@@ -198,6 +203,7 @@ DEFAULT_TUNING :: Tuning {
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
 		hang_time = 1.0, hang_scale = 0.12, hang_high = 22, hang_oblique = 18, hang_dash = 18, hang_drop = 24,
 		samewall_up = 12, samewall_in = 2, oppo_up = 11, oppo_out = 9, wall_bounce = 12,
+		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, hang_on_wall = false,
 		double_jump_speed = 11, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,

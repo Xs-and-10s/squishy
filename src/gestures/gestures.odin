@@ -132,6 +132,9 @@ Recognizer :: struct {
 	fingers: [MAX_FINGERS]Finger,
 	out:     [MAX_OUT]Gesture,
 	out_n:   int,
+	// Set by the game each tick: held move fingers may also flick S/SE/SW
+	// (the ball is on a wall, where a down swipe is a wall jump).
+	down_flicks: bool,
 }
 
 init :: proc(r: ^Recognizer, cfg: Config) {
@@ -313,7 +316,7 @@ flick :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
 		d := f.pos - f.hist_pos[i]
 		if linalg.length(d) >= cfg.flick_min {
 			dir := linalg.normalize0(d)
-			if cfg.flick_up_only && dir.y > -0.5 do continue
+			if cfg.flick_up_only && dir.y > -0.5 && !(r.down_flicks && dir.y > 0.5) do continue
 			emit(r, {finger = f.id, kind = .Swipe, pos = f.hist_pos[i], dir = dir, time = t, len = linalg.length(d)})
 			// Still a move finger (keep rolling after the jump); forget the
 			// path so this flick doesn't fire again.

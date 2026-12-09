@@ -93,6 +93,14 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 	return best
 }
 
+// In the air on a wall, or just off one (wall coyote time).
+on_wall :: proc(s: ^State) -> bool {
+	b := &s.ball
+	if b.grounded do return false
+	side, _ := wall_near(s)
+	return side != 0 || b.wall_coyote_t > 0
+}
+
 // The wall the ball is on: -1 left, +1 right, 0 none.
 wall_near :: proc(s: ^State) -> (side: int, surf: Surface) {
 	if l := near_surface(s, {1, 0}); l.found do return -1, l
@@ -112,6 +120,11 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 
 	enemy := find_enemy(s, dir)
 	side, wall := wall_near(s)
+	if side == 0 && b.wall_coyote_t > 0 && !b.grounded {
+		// Just drifted off a wall: it still counts.
+		side = b.wall_last
+		wall = {found = true, point = {b.wall_x, b.pos.y}, normal = {-f32(side), 0}}
+	}
 	into_wall := side != 0 && dir.x * f32(side) > 0.5
 
 	// On the ground next to a wall, S is a plain jump.
@@ -137,6 +150,11 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		nx := wall.normal.x // points away from the wall
 		#partial switch wall_kind {
 		case .Same_Wall_Jump:
+			if kt.wall_snap {
+				// Right back against the wall, so climbing never drifts off it.
+				p := Vec2{wall.point.x + nx * (ball_radius(s) + 0.005), b.pos.y}
+				if !overlaps_any(s, p, ball_radius(s) - 0.02) do b.pos = p
+			}
 			b.vel = {-nx * kt.samewall_in, -jump_speed(s, kt.samewall_up)}
 			start_jump(s)
 		case .Oppo_Wall_Jump:
@@ -146,6 +164,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 			b.vel.x = nx * kt.wall_bounce // vertical speed kept
 		}
 		refresh_air_moves(s)
+		b.wall_coyote_t = 0
 		finish_kick(s, wall_kind, wall.point, wall.normal, dir)
 		return true
 	}
