@@ -35,6 +35,21 @@ Tuning :: struct {
 	enemy:    Enemy_Tuning,
 	look:     Look_Tuning,
 	abilities: Abilities,
+	assist:   Assist_Tuning,
+}
+
+// Platformer forgiveness: small helps you don't notice, only miss when gone.
+Assist_Tuning :: struct {
+	jump_buffer:      f32, // s a swipe S/SE/SW with no floor waits for one (swipe just before landing)
+	kick_buffer:      f32, // s any other swipe with no target waits for a wall/enemy/ceiling
+	apex_band:        f32, // u/s: near the top of a jump (|vertical speed| below this)...
+	apex_gravity:     f32, // ...gravity times this (a little hang time; 1 = off)
+	corner_nudge:     f32, // u: rising into a ledge's corner by at most this, slip round it (0 = off)
+	corner_absorb:    bool, // corners squish and keep only the speed along them, never bounce or fling
+	ledge_pop:        f32, // u: hitting a platform's side with your center at most this below its top
+	                       // (moving toward it) rolls you up onto it (0 = off)
+	ledge_pop_knock:  f32, // a plain enemy at the top gets shoved back this fast...
+	ledge_pop_damage: bool, // ...and, if true, also hurt (a full implicit kick). Spiked ones block the pop.
 }
 
 // Moves that will be unlocks (Mega Man X style); on here to try them together.
@@ -76,7 +91,6 @@ Kick_Tuning :: struct {
 	enemy_reach:    f32, // u from the ball's surface to an enemy's surface
 	cone:           f32, // deg: an enemy must lie within this of the (8-way) swipe
 	cooldown:       f32, // s between kicks
-	buffer:         f32, // s a kick with no target waits for one (swipe just before landing)
 	swipe_up_jumps: bool, // a swipe up with nothing above, while grounded, jumps anyway
 
 	ground_speed:   f32, // kick the ground: upward speed (the jump)
@@ -167,7 +181,7 @@ DEFAULT_TUNING :: Tuning {
 	haptics          = true,
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
-		radius = 0.45, gravity = 38, max_fall = 24,
+		radius = 0.45, gravity = 38, max_fall = 18,
 		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
 		critical_speed = 12.5, critical_jump = 1.2,
 		fall_gravity = 1.5, wall_slide = 3,
@@ -178,7 +192,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	kick = {
 		reach = 0.6, enemy_reach = 1.3, cone = 50,
-		cooldown = 0.12, buffer = 0.12, swipe_up_jumps = true,
+		cooldown = 0.12, swipe_up_jumps = true,
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
@@ -203,6 +217,12 @@ DEFAULT_TUNING :: Tuning {
 		disc_long = 1.6, disc_thin = 0.38, morph = 14,
 	},
 	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true},
+	assist = {
+		jump_buffer = 0.15, kick_buffer = 0.12,
+		apex_band = 3, apex_gravity = 0.5,
+		corner_nudge = 0.3, corner_absorb = true,
+		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false,
+	},
 }
 
 load_tuning :: proc() -> Tuning {

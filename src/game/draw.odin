@@ -202,6 +202,7 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Hang_Oblique_Jump: return "hang: oblique jump"
 		case .Hang_Dash:      return "hang: dash"
 		case .Hang_Drop:      return "hang: drop"
+		case .Ledge_Pop:      return "ledge pop"
 		case .None:          return ""
 		}
 	case gestures.Kind:

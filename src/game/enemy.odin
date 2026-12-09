@@ -117,7 +117,13 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		haptic(s, 1, 1)
 		return
 	}
-	// Bumped off.
+	bump_off(s, n)
+}
+
+// Bumped off an enemy, away along n: an "ouch".
+bump_off :: proc(s: ^State, n: Vec2) {
+	b := &s.ball
+	bt := &s.tuning.ball
 	b.vel = n * bt.bump + Vec2{0, -bt.bump * 0.5}
 	b.hit_flash = 0.3
 	s.stats.ouches += 1

@@ -26,8 +26,9 @@ swipe of kick.full_jump_in inches a full jump. The jump launches as soon as
 the swipe is recognized and keeps growing while the finger keeps going.
 Falling is heavier than rising (SMW). Rolling at critical speed jumps higher.
 
-A swipe with nothing to do waits kick.buffer seconds for a target, so a swipe
-down just before landing still jumps.
+A swipe with nothing to do waits for a target: S/SE/SW assist.jump_buffer
+seconds (a swipe down just before landing still jumps), anything else
+assist.kick_buffer (a swipe just before a wall or enemy is in reach).
 */
 package game
 
@@ -56,7 +57,7 @@ swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 	if b.kick_cd > 0 || !try_kick(s, dir, true) {
 		log_event(s, gestures.Kind.Swipe, {}, dir)
 		b.pending_kick = dir
-		b.pending_t = s.tuning.kick.buffer
+		b.pending_t = dir.y > 0.5 ? s.tuning.assist.jump_buffer : s.tuning.assist.kick_buffer
 	}
 }
 

@@ -82,8 +82,10 @@ Squishy's column, full `brake` at `brake_reach_pt` (120 pt) beyond it.
 
 Details:
 
-- **Buffer.** A swipe with nothing to do waits `kick.buffer` (0.12 s) for
-  a target, so swiping down just before landing still jumps.
+- **Buffer.** A swipe with nothing to do waits for a target: a swipe
+  S/SE/SW waits `assist.jump_buffer` (0.15 s), so swiping down just before
+  landing still jumps; anything else waits `assist.kick_buffer` (0.12 s), so
+  a swipe just before a wall or enemy is in reach still counts.
 - **Fast swipes fire early.** A swipe fires when you lift, or as soon as a
   straight stroke is `swipe_early` (70 pt) long, whichever comes first.
 - **Speed is an attack** (no charge move): touching an enemy at
@@ -92,6 +94,26 @@ Details:
   health yet; bumps count as "ouch" on the overlay.
 - The plain enemy on the dais goes down in one kick, the spiked one in two.
 - Kicking while a disc turns you back into a ball first.
+
+## Forgiveness (`assist` in tuning.json5)
+
+- **Corner correction.** Rising into the underside corner of a ledge by at
+  most `corner_nudge` (0.3 u), Squishy slips round it instead of bonking.
+  Speed is kept.
+- **Ledge pop.** Hitting a platform's side with Squishy's center at most
+  `ledge_pop` (0.5 u) below its top, moving toward it (or holding toward
+  it), rolls Squishy up onto it. The 1 u dais is just too tall to pop from
+  the floor, but falling or jumping short onto it pops. A plain enemy at
+  the top is shoved back (`ledge_pop_knock` 8) and stunned, unhurt; set
+  `ledge_pop_damage` to make the pop a full kick. A spiked enemy blocks the
+  pop and bumps you off.
+- **Corners absorb.** Hitting a corner (not a flat face) never bounces and
+  never flings sideways: the goo keeps only its speed along the corner
+  (`corner_absorb`; false brings the old bounce back).
+- **Apex hang.** Round the top of a jump (vertical speed under `apex_band`,
+  3 u/s), gravity is `apex_gravity` (0.5x): a little time to aim.
+- **Fall-speed cap.** `ball.max_fall` is 18 u/s (was 24), slow enough to
+  steer on the way down.
 
 ## Disc: spin (the pizza-dough wiggle)
 

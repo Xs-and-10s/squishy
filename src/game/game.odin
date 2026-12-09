@@ -74,6 +74,7 @@ Kick_Kind :: enum u8 {
 	Hang_Oblique_Jump,
 	Hang_Dash,
 	Hang_Drop,
+	Ledge_Pop,
 }
 
 // What a swipe was: where its finger started, which way, how far, and which

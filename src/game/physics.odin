@@ -62,8 +62,10 @@ ball_tick :: proc(s: ^State, dt: f32) {
 
 	// Move and collide.
 	b.pos += b.vel * sdt
+	corner_nudge(s)
+	ledge_pop(s)
 	contacts: [MAX_CONTACTS]Contact
-	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min)
+	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb)
 
 	b.grounded, b.ceiling, b.wall_side = false, false, 0
 	for c in contacts[:n] {
@@ -103,13 +105,84 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	}
 }
 
-// Super Mario World-style gravity: heavier falling than rising. None while
-// dashing or hanging.
+// Super Mario World-style gravity: heavier falling than rising, lighter
+// round the top of a jump (apex hang). None while dashing.
 gravity_scale :: proc(s: ^State) -> f32 {
 	b := &s.ball
+	at := &s.tuning.assist
 	if b.dash_t > 0 do return 0
-	if b.vel.y < 0 do return 1
-	return s.tuning.ball.fall_gravity
+	apex := !b.grounded && !b.sliding && b.coyote_t == 0 && abs(b.vel.y) < at.apex_band
+	g := b.vel.y < 0 ? 1 : s.tuning.ball.fall_gravity
+	return apex ? min(g, at.apex_gravity) : g
+}
+
+// Corner correction: rising past a ledge's underside corner by a hair, slip
+// round it instead of bonking. Moves x only; speed is kept.
+corner_nudge :: proc(s: ^State) {
+	b := &s.ball
+	most := s.tuning.assist.corner_nudge
+	if most <= 0 || b.vel.y >= 0 do return
+	r := ball_radius(s)
+	for rect in s.room.solids[:s.room.solid_n] {
+		if b.pos.y <= rect.y + rect.h do continue // not below it
+		if b.pos.x >= rect.x && b.pos.x <= rect.x + rect.w do continue // head-on: a real bonk
+		q := closest_point(rect, b.pos)
+		if linalg.length(b.pos - q) >= r do continue
+		side := b.pos.x < rect.x ? f32(-1) : 1 // which way is out
+		nudge := r - abs(b.pos.x - q.x) + 0.01
+		if nudge > most do continue
+		p := b.pos + {side * nudge, 0}
+		if overlaps_any(s, p, r - 0.02) do continue
+		b.pos = p
+		return
+	}
+}
+
+// Ledge pop: hitting a platform's side with your center just below its top,
+// moving toward it, rolls you up onto it. A plain enemy standing there is
+// shoved back (hurt too with assist.ledge_pop_damage); a spiked one blocks
+// the pop and bumps you off.
+ledge_pop :: proc(s: ^State) {
+	b := &s.ball
+	at := &s.tuning.assist
+	if at.ledge_pop <= 0 || b.form != .Ball do return
+	r := ball_radius(s)
+	for rect in s.room.solids[:s.room.solid_n] {
+		below := b.pos.y - rect.y
+		if below <= 0 || below > at.ledge_pop do continue
+		for toward in ([2]f32{1, -1}) {
+			edge := toward > 0 ? rect.x : rect.x + rect.w
+			gap := (edge - b.pos.x) * toward // center to the side, outside
+			if gap < 0 || gap > r + 0.05 do continue
+			if b.vel.x * toward <= 0.5 && b.move != toward do continue
+			target := Vec2{edge + toward * 0.1, rect.y - r - 0.001}
+			if overlaps_any(s, target, r - 0.02) do continue
+			for &e, i in s.enemies {
+				if !e.alive || linalg.length(e.pos - target) > r + s.tuning.enemy.radius + 0.2 do continue
+				if e.spiked {
+					if e.contact_cd == 0 {
+						e.contact_cd = s.tuning.enemy.contact_cd
+						bump_off(s, {-toward, 0})
+					}
+					return
+				}
+				if at.ledge_pop_damage {
+					hit_enemy(s, i, {toward, 0})
+				} else {
+					e.stun = s.tuning.enemy.stun
+					e.contact_cd = s.tuning.enemy.contact_cd
+					e.flash = 0.1
+				}
+				e.vel = {toward * at.ledge_pop_knock, -3}
+			}
+			b.pos = target
+			b.vel.y = min(b.vel.y, 0)
+			log_event(s, Kick_Kind.Ledge_Pop, {edge, rect.y}, {toward, -1})
+			look_impact(&s.look, {0, -1}, 4, s.tuning.look)
+			haptic(s, 0.4, 0.6)
+			return
+		}
+	}
 }
 
 ball_forces :: proc(s: ^State, dt: f32) {
@@ -247,7 +320,11 @@ overlaps_any :: proc(s: ^State, p: Vec2, r: f32) -> bool {
 // Pushes a circle out of every solid it overlaps and takes the velocity
 // into each surface away (with a little bounce on hard hits). Returns the
 // contacts, including surfaces it is resting against.
-collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounce, bounce_min: f32) -> int {
+//
+// absorb: a corner (not a flat face) never bounces, and taking the speed into
+// it away may not turn or grow either axis: the goo squishes onto the corner
+// and keeps only what it had along it.
+collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounce, bounce_min: f32, absorb := false) -> int {
 	n := 0
 	SKIN :: 0.02 // count surfaces this close as touching (resting contact)
 	for _ in 0 ..< 3 {
@@ -281,8 +358,18 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 			impact := f32(0)
 			if vn < 0 {
 				impact = -vn
-				e := impact > bounce_min ? bounce : 0
-				vel^ -= (1 + e) * vn * normal
+				corner := abs(normal.x) > 0.05 && abs(normal.y) > 0.05
+				if absorb && corner {
+					before := vel^
+					vel^ -= vn * normal
+					for i in 0 ..< 2 {
+						if vel[i] * before[i] <= 0 do vel[i] = 0 // turned round (or pushed from rest)
+						else if abs(vel[i]) > abs(before[i]) do vel[i] = before[i]
+					}
+				} else {
+					e := impact > bounce_min ? bounce : 0
+					vel^ -= (1 + e) * vn * normal
+				}
 			}
 			// Record once per surface direction.
 			dup := false

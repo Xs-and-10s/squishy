@@ -12,10 +12,10 @@
   view_short: 12,         // u across the screen's short side (smaller = closer)
   camera_follow: 6,       // how fast the camera catches up
   camera_lookahead: 0.25, // s of velocity the camera looks ahead
-  camera_ball_max_y: 0.7,
-  neutral_pt: 30,         // pt each side of the ball's x: Squishy's own column. Touching it
-                          // doesn't move you; in the air it's a hang tap, on the ground a dash charge // the ball never sits lower than this much of the way down the screen
+  camera_ball_max_y: 0.7, // the ball never sits lower than this much of the way down the screen
                           // (keeps jump swipes away from the bottom edge: iOS Reachability)
+  neutral_pt: 30,         // pt each side of the ball's x: Squishy's own column. Touching it
+                          // doesn't move you; in the air it's a hang tap, on the ground a dash charge
   debug_overlay: true,    // finger rings, move line, gesture/kick log (F1 on desktop)
   haptics: true,          // iPhone only
 
@@ -41,7 +41,7 @@
   ball: {
     radius: 0.45,
     gravity: 38,
-    max_fall: 24,
+    max_fall: 18,         // never fall faster than this (slow enough to steer)
     roll_accel: 28,       // holding left/right on the ground
     roll_max: 9,          // top speed from rolling at first...
     run_accel: 3,         // ...keep holding and it keeps building, slowly...
@@ -71,7 +71,6 @@
     enemy_reach: 1.3,     // u from the ball's surface to an enemy's
     cone: 50,             // deg: an enemy this far off the swipe still gets kicked
     cooldown: 0.12,
-    buffer: 0.12,         // s a swipe with no target waits for one (swipe just before landing)
     swipe_up_jumps: true, // swipe up on the ground: jump too (toward the swipe)
 
     // Jump height follows the swipe's length on the glass: a short flick is a
@@ -124,6 +123,20 @@
     air_dash: true,
     ground_dash: true,    // hold on Squishy's column, then flick E/W
     hang: true,           // hang tap
+  },
+
+  // Forgiveness: small helps you only notice when they're gone.
+  assist: {
+    jump_buffer: 0.15,    // s a swipe S/SE/SW in the air waits for the floor (swipe just before landing)
+    kick_buffer: 0.12,    // s any other swipe waits for a wall/enemy/ceiling to come in reach
+    apex_band: 3,         // u/s: near the top of a jump (vertical speed under this)...
+    apex_gravity: 0.5,    // ...gravity times this: a little hang time (1 = off)
+    corner_nudge: 0.3,    // u: rising into a ledge's underside corner by this little, slip round it (0 = off)
+    corner_absorb: true,  // corners squish and keep only the speed along them: no bounce, no fling
+    ledge_pop: 0.5,       // u: hit a platform's side with your center this close below its top,
+                          // moving toward it, and you roll up onto it (0 = off)
+    ledge_pop_knock: 8,   // a plain enemy standing there gets shoved back this fast...
+    ledge_pop_damage: false, // ...and hurt too if true (a full implicit kick). A spiked one blocks the pop.
   },
 
   // Disc = spin gesture in the air. A flat plate: air across its face is

@@ -163,7 +163,7 @@ jump_height_follows_the_swipe :: proc(t: ^testing.T) {
 	}
 	full := s_full_pt()
 	hop, half, max_ := peak(30), peak(full * 0.5), peak(full)
-	testing.expectf(t, hop < 2.6, "hop %v", hop)
+	testing.expectf(t, hop < 2.9, "hop %v (must not clear a 3 u step)", hop)
 	testing.expectf(t, half > hop + 0.5 && half < max_ - 0.5, "half %v", half)
 	testing.expectf(t, max_ > 4.5, "full %v", max_)
 	testing.expectf(t, peak(full * 3) == max_, "longer than full doesn't go higher")
@@ -386,6 +386,8 @@ tuning_file_matches_defaults :: proc(t: ^testing.T) {
 	testing.expect_value(t, loaded.enemy, d.enemy)
 	testing.expect_value(t, loaded.look, d.look)
 	testing.expect_value(t, loaded.gestures, d.gestures)
+	testing.expect_value(t, loaded.abilities, d.abilities)
+	testing.expect_value(t, loaded.assist, d.assist)
 	testing.expect_value(t, loaded.view_short, d.view_short)
 }
 
@@ -423,4 +425,148 @@ braking_scales_with_finger_distance :: proc(t: ^testing.T) {
 	}
 	near, far := after(40), after(200)
 	testing.expectf(t, far < near - 2, "far %v should brake harder than near %v", far, near)
+}
+
+// Rising past the underside corner of a step (x 14 to 18, bottom y 25) by
+// 0.2 u: slip round it, no bonk, no sideways fling.
+@(test)
+corner_correction_slips_round :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {14 - 0.45 + 0.2, 26.5}, {0, -18}
+	s.ball.coyote_t = 0
+	for i := 0; i < 60 && s.ball.pos.y > 23.5; i += 1 {
+		game.tick(s, DT)
+		testing.expect(t, !s.ball.ceiling, "no bonk")
+	}
+	testing.expectf(t, s.ball.pos.y <= 23.5, "went on up past it (y %v)", s.ball.pos.y)
+	testing.expectf(t, abs(s.ball.vel.x) < 0.01, "no fling (vx %v)", s.ball.vel.x)
+	testing.expect(t, s.ball.pos.x <= 14 - 0.45, "nudged out")
+}
+
+// Dropping onto a step's top corner (x 19, top 21): the goo squishes onto
+// it, never bounces up or flies sideways. Without corner_absorb it did.
+@(test)
+corner_absorbs_instead_of_bouncing :: proc(t: ^testing.T) {
+	worst :: proc(absorb: bool) -> (up, side: f32) {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.tuning.assist.corner_absorb = absorb
+		s.ball.pos, s.ball.vel = {18.85, 19}, {0, 15}
+		s.ball.coyote_t = 0
+		for _ in 0 ..< 30 {
+			game.tick(s, DT)
+			up = max(up, -s.ball.vel.y)
+			side = max(side, abs(s.ball.vel.x))
+		}
+		return
+	}
+	up, side := worst(true)
+	testing.expectf(t, up < 0.5 && side < 0.5, "absorbed: up %v side %v", up, side)
+	up, side = worst(false)
+	testing.expectf(t, up > 2, "(the old bounce, for comparison: up %v)", up)
+}
+
+// Falling past a step's side (x 14, top 24) with the center 0.3 u below its
+// top, moving toward it: roll up onto it.
+@(test)
+ledge_pop_onto_a_step :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {14 - 0.46, 24.3}, {6, 2}
+	s.ball.coyote_t = 0
+	run(s, 0.1)
+	testing.expect(t, s.stats.kicks[.Ledge_Pop] == 0, "not a kick") // logged only
+	popped := false
+	for e in s.log do if k, ok := e.kind.(game.Kick_Kind); ok && k == .Ledge_Pop do popped = true
+	testing.expect(t, popped, "popped")
+	testing.expect(t, s.ball.grounded && s.ball.pos.y < 24, "standing on top")
+	testing.expect(t, s.ball.vel.x > 3, "kept its speed")
+}
+
+// The same pop onto the dais (x 25 to 31, top 29) with the plain enemy at
+// its edge: it's shoved back, unhurt; with ledge_pop_damage, hurt. A spiked
+// one blocks the pop and bumps you.
+@(test)
+ledge_pop_with_an_enemy :: proc(t: ^testing.T) {
+	pop :: proc(spiked, damage: bool) -> (s: ^game.State, popped: bool) {
+		s = setup({20, 29.5})
+		s.tuning.assist.ledge_pop_damage = damage
+		e := &s.enemies[0]
+		e.spiked = spiked
+		e.hp = spiked ? 2 : 1
+		e.pos, e.vel = {25.6, 28.45}, {}
+		s.ball.pos, s.ball.vel = {25 - 0.46, 29.3}, {5, 0}
+		s.ball.coyote_t = 0
+		for _ in 0 ..< 3 do game.tick(s, DT)
+		for l in s.log do if k, ok := l.kind.(game.Kick_Kind); ok && k == .Ledge_Pop do popped = true
+		return
+	}
+	s, popped := pop(false, false)
+	testing.expect(t, popped, "popped")
+	testing.expect(t, s.enemies[0].alive && s.enemies[0].vel.x > 4, "shoved back, unhurt")
+	testing.expect_value(t, s.stats.ouches, 0)
+	free(s)
+
+	s, popped = pop(false, true)
+	testing.expect(t, popped && !s.enemies[0].alive, "implicit kick defeats it")
+	free(s)
+
+	s, popped = pop(true, false)
+	testing.expect(t, !popped, "spiked blocks the pop")
+	testing.expect_value(t, s.stats.ouches, 1)
+	testing.expect(t, s.ball.vel.x < 0, "bumped off")
+	free(s)
+}
+
+// Apex hang: lighter gravity round the top of a jump.
+@(test)
+apex_gravity_is_lighter :: proc(t: ^testing.T) {
+	dv :: proc(vy: f32) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel = {34, 20}, {0, vy}
+		s.ball.coyote_t = 0
+		s.ball.grounded = false
+		game.tick(s, DT)
+		return s.ball.vel.y - vy
+	}
+	testing.expectf(t, dv(-1) < dv(-10) * 0.7, "apex %v vs rising %v", dv(-1), dv(-10))
+}
+
+@(test)
+fall_speed_is_capped :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {58, 3}, {0, 0}
+	s.tuning.kick.coyote = 0
+	top := f32(0)
+	for _ in 0 ..< 60 {
+		game.tick(s, DT)
+		top = max(top, s.ball.vel.y)
+	}
+	testing.expectf(t, top <= s.tuning.ball.max_fall + 0.01, "fell at %v", top)
+}
+
+// A swipe W just before the wall is in reach still bounces off it
+// (kick_buffer); a swipe down waits jump_buffer.
+@(test)
+kick_buffer_catches_a_wall :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.tuning.abilities.air_dash = false
+	s.ball.pos, s.ball.vel = {3.6, 18}, {-6, 0}
+	s.ball.coyote_t, s.ball.kick_cd = 0, 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(180))
+	testing.expect_value(t, s.ball.pending_t, s.tuning.assist.kick_buffer)
+	run(s, 0.12)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Wall_Bounce)
+	testing.expect(t, s.ball.vel.x > 5, "bounced away")
+
+	s.ball.pos, s.ball.vel = {34, 20}, {0, 0} // nothing near
+	s.ball.kick_cd, s.ball.coyote_t = 0, 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, s.ball.pending_t, s.tuning.assist.jump_buffer)
 }
