@@ -248,6 +248,11 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		if _, ok := on_semi(s); ok {
 			b.drop_t = kt.semi_drop
 			b.vel.y = max(b.vel.y, kt.semi_drop_speed)
+			if dir.x != 0 {
+				// SE/SW: drop and drift that way (swipes point where you go).
+				sx := math.sign(dir.x)
+				b.vel.x = sx * max(kt.semi_drop_side, b.vel.x * sx)
+			}
 			b.grounded, b.coyote_t = false, 0
 			b.pos.y += 0.05
 			finish_kick(s, .Drop, b.pos + {0, ball_radius(s)}, {0, -1}, dir)

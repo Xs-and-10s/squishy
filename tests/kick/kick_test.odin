@@ -2125,3 +2125,16 @@ phone_semi_drop :: proc(t: ^testing.T) {
 	testing.expectf(t, s.ball.pos.y > 29, "dropped through (%v)", s.ball.pos)
 	testing.expect_value(t, s.stats.kicks[.Drop], 1)
 }
+
+// [semisolids] SE/SW on a semisolid drops through drifting that way.
+@(test)
+semi_diagonal_drop_drifts :: proc(t: ^testing.T) {
+	s := setup({35, 26.5})
+	defer free(s)
+	run(s, 0.2)
+	game.swipe(s, dir_deg(45)) // SE
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Drop)
+	testing.expectf(t, s.ball.vel.x >= 2.9, "drifts right (%v)", s.ball.vel)
+	run(s, 0.6)
+	testing.expectf(t, s.ball.pos.y > 27, "below the semisolid (%v)", s.ball.pos)
+}

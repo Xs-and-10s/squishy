@@ -96,7 +96,7 @@ build_room :: proc(s: ^State) {
 	// The right: a wall to bounce or wall-jump between, and an updraft past
 	// it for the disc.
 	add_solid(r, {48, 18, 4, 1})
-	add_spikes(r, {48.3, 19, 3.4, 0.45}, {0, 1}) // ceiling spikes under it
+	add_spikes(r, {48.5, 19, 3, 0.45}, {0, 1}) // ceiling spikes under it
 	add_solid(r, {52, 6, 1, 18})
 	// It runs floor to ceiling, so a flat disc riding it up is pressed onto
 	// the ceiling and stays a disc.
@@ -117,7 +117,8 @@ build_room :: proc(s: ^State) {
 	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
 }
 
-// A strip of spikes: area, and the way they point (away from the floor,
+// A strip of spikes, in whole 1 u tiles (a block's size), two teeth each:
+// area, and the way they point (away from the floor,
 // ceiling or wall they sit on: {0,-1} on a floor, {0,1} under a ceiling,
 // {±1,0} on a wall).
 Spikes :: struct {

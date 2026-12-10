@@ -285,8 +285,9 @@ like a sail. The round ball barely feels the updraft.
 
 The thin, lighter planks with a dashed underside are semisolid
 (jump-through): you rise up through them from below and land on their top.
-Standing on one, swipe **S** (or SE/SW) to drop through it (`kick.semi_drop`
-0.25 s ignoring semisolids, starting down at `semi_drop_speed`). An up-swipe
+Standing on one, swipe **S** to drop straight through it, or **SE/SW** to
+drop through drifting that way (`semi_drop_side`) (`kick.semi_drop` 0.25 s
+ignoring semisolids, starting down at `semi_drop_speed`). An up-swipe
 on one is an ordinary jump. Enemies stand on them like floors. The sandbox
 has two over the runway, a full jump apart.
 
@@ -303,7 +304,7 @@ has two over the runway, a full jump apart.
   last checkpoint, healed, with Hang Tap ready. No lives, no game over.
   Touches during the splat are ignored.
 - **Spikes** (floors, ceilings, walls; they point away from what they sit
-  on) kill in one hit, Mega Man X style (`spikes_kill`; false makes them an
+  on; steel, in 1 u tiles of two teeth, the size of a block) kill in one hit, Mega Man X style (`spikes_kill`; false makes them an
   ordinary hit that throws you off). Mercy protects you from them. The
   sandbox has a strip on top of the low overhang and one under the high
   platform on the right.

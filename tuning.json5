@@ -109,7 +109,8 @@
                           // Off: swipes point where Squishy goes, and S on the ground is saved
                           // for dropping through semisolid platforms (semi_drop)
     semi_drop: 0.25,      // s a swipe S on a semisolid (jump-through) platform drops you through it
-    semi_drop_speed: 3,   // ...starting down at least this fast
+    semi_drop_speed: 3,   // ...starting down at least this fast...
+    semi_drop_side: 3,    // ...and for SE/SW, drifting that way at least this fast
 
     // Jump height follows the swipe's length on the glass: a short flick is a
     // hop (ground_speed, ~2 u), full_jump_in inches or more is a full jump
