@@ -103,7 +103,9 @@
     wall_stick: 0.15,     // s a wall holds you while you hold away from it
     wall_snap: true,      // a same-wall jump presses you right back against the wall
     wall_flicks: true,    // on a wall, a resting thumb can flick down (S/SE/SW) to wall-jump
-    wall_hints: true,     // on a wall, faint arrows show the wall-jump swipes (climb, leap)
+    wall_hints: true,     // on a wall, faint arrows show the wall-jump swipes (climb, leap), in rooms
+                          // that turn the aids on (the sandbox does; early levels only later)
+    wall_aid_height: 3,   // u: the glow and arrows only beside walls this tall, not platform edges
     hang_on_wall: false,  // on a wall, touching Squishy's column doesn't start a hang (it'd turn
                           // a swipe S into a thump)
 
@@ -125,9 +127,13 @@
     hang_high: 22,
     hang_oblique: 18,
     hang_dash: 18,
-    thump_speed: 24,      // S after a hang: straight down, sideways speed killed; hurts what it lands on
-    thump_radius: 1,      // u: landing hurts enemies this near
+    thump_speed: 32,      // S after a hang: straight down, sideways speed killed; hurts what it lands on
+    thump_radius: 1.5,    // u: landing hurts enemies this near
     thump_hits_spiked: false, // spiked ones too (else you bounce off them unhurt)
+    attack_pop: 20,       // thumping or down-dashing onto an enemy pops you up this fast (about a full jump)
+    dash_pop_side: 7,     // ...a down-dash's pop goes this fast sideways too
+    plow_refreshes_hang: true, // a sideways air dash plows through an enemy and gives back the hang
+    double_jump_attacks: true, // a double jump rising into an enemy hurts it, gives back hang + double jump
 
     enemy_knock: 14,
     enemy_recoil: 5,

@@ -128,9 +128,9 @@ draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 // On a wall: two faint arrows beside Squishy, the swipes that work here.
 // Straight down = climb this wall; down into the wall = leap across.
 draw_wall_hints :: proc(r: ^sdl.Renderer, s: ^State) {
-	if !s.tuning.kick.wall_hints || !on_wall(s) || s.ball.form != .Ball do return
-	side, _ := wall_near(s)
-	if side == 0 do side = s.ball.wall_last
+	if !s.tuning.kick.wall_hints do return
+	side := wall_aid_side(s)
+	if side == 0 do return
 	sd := f32(side)
 	k := px_per_u(s)
 	c := world_to_px(s, s.ball.pos)

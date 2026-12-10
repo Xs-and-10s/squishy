@@ -112,6 +112,10 @@ Kick_Tuning :: struct {
 	hang_dash:      f32, // ...E/W = a dash...
 	thump_speed:    f32, // ...S = ground thump: straight down this fast, sideways speed killed
 	thump_radius:   f32, // u: landing a thump hurts enemies this near (0 = only the one you land on)
+	attack_pop:     f32, // thumping or down-dashing onto an enemy pops you up this fast (about a full jump)
+	dash_pop_side:  f32, // ...a down-dash's pop also goes this fast sideways
+	plow_refreshes_hang: bool, // a sideways air dash through an enemy gives back the hang
+	double_jump_attacks: bool, // a double jump rising into an enemy hurts it (and gives back hang + double jump)
 	thump_hits_spiked: bool, // spiked enemies are hurt by a thump too (else you bounce off them unhurt)
 
 	samewall_up:    f32, // S on a wall: up the same wall...
@@ -123,7 +127,8 @@ Kick_Tuning :: struct {
 	wall_stick:     f32, // s a wall holds you while you hold away from it (in the air)
 	wall_snap:      bool, // a same-wall jump puts you right against the wall first
 	wall_flicks:    bool, // on a wall, a held thumb can flick S/SE/SW (wall jumps without lifting)
-	wall_hints:     bool, // on a wall, faint arrows show the wall-jump swipes
+	wall_hints:     bool, // on a wall, faint arrows show the wall-jump swipes (rooms that allow it)
+	wall_aid_height: f32, // u: the glow and arrows only beside walls at least this tall (not platform edges)
 	hang_on_wall:   bool, // touching Squishy's column on a wall starts a hang (else it's just a swipe start)
 
 	double_jump_speed: f32,
@@ -211,9 +216,10 @@ DEFAULT_TUNING :: Tuning {
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
 		hang_time = 1.0, hang_scale = 0.12, hang_high = 22, hang_oblique = 18, hang_dash = 18,
-		thump_speed = 24, thump_radius = 1, thump_hits_spiked = false,
+		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
+		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true,
 		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
-		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, hang_on_wall = false,
+		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false,
 		double_jump_speed = 11, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,

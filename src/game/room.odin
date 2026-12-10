@@ -28,6 +28,7 @@ Room :: struct {
 	solid_n:    int,
 	updrafts:   [MAX_UPDRAFTS]Updraft,
 	updraft_n:  int,
+	wall_aids:  bool, // show the wall learning aids (glow, climb/leap arrows): early levels only
 }
 
 build_room :: proc(s: ^State) {
@@ -35,6 +36,7 @@ build_room :: proc(s: ^State) {
 	r^ = {}
 	r.size = {64, 32}
 	r.start = {20, 29.5}
+	r.wall_aids = true // the sandbox teaches wall jumps
 
 	// Shell. The floor's top is at y = 30.
 	add_solid(r, {0, 30, 64, 2})  // floor

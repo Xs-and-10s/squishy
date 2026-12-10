@@ -79,7 +79,8 @@ band on the overlay) doesn't move you. Touching it:
   sideways speed killed, straight down at `thump_speed`; it hurts the enemy
   it lands on (bouncing you up) and any within `thump_radius` (1 u) of where
   it lands. Spiked enemies are immune (you bounce off unhurt) unless
-  `thump_hits_spiked`. Tap and lift
+  `thump_hits_spiked`. Thumping onto an enemy pops you up `attack_pop`
+  (20, a full jump). Tap and lift
   first, or keep the finger down and swipe from it.
 - **on the ground: dash charge.** Hold it for `dash_charge` (0.2 s; the
   ring turns gold), then flick **E/W** to dash. A plain sideways swipe no
@@ -128,7 +129,9 @@ Details:
 - **Walls are sticky** (`kick.wall_*`). On a wall in the air the goo
   glows (`look.wall_glow`) and faint arrows show the two wall jumps:
   "climb" (swipe S) and "leap" (swipe down into the wall)
-  (`wall_hints`). Opposite-wall jumps go higher and faster (`oppo_up` 14,
+  (`wall_hints`). Only beside true walls (`wall_aid_height` 3 u, not
+  platform edges) and only in rooms that turn them on (`room.wall_aids`:
+  the sandbox does; later, only the first levels). Opposite-wall jumps go higher and faster (`oppo_up` 14,
   `oppo_out` 10) and the wall slide is slower (`wall_slide` 2).
   - a swipe that starts on Squishy's column is just a swipe, not a hang tap
     (`hang_on_wall`), so swipe S from right on Squishy and you climb;
@@ -142,6 +145,17 @@ Details:
   instead of stalling on the corner.
 - **Fall-speed cap.** `ball.max_fall` is 18 u/s (was 24), slow enough to
   steer on the way down.
+
+## Attacks in the air (enemy ladders)
+
+- **Thump** onto an enemy: hurt it, pop up a full jump (`attack_pop`).
+- **Downward air dash** (SE/SW) into one: hurt it, pop off diagonally
+  (`attack_pop` up, `dash_pop_side` sideways).
+- **Sideways air dash** into one: plow straight through at full speed, and
+  the hang comes back (`plow_refreshes_hang`).
+- **Double jump** rising into one: hurt it and keep climbing; the double
+  jump and hang come back (`double_jump_attacks`).
+- Spiked enemies only take kicks (two); everything else bumps you off.
 
 ## Disc: spin (the pizza-dough wiggle)
 

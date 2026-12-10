@@ -688,8 +688,13 @@ hang_thump :: proc(t: ^testing.T) {
 	s := thump_onto(false)
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Thump)
 	testing.expect(t, s.ball.vel.x == 0 && s.ball.vel.y > 20, "straight down, hard")
-	run(s, 0.3)
+	pop := f32(0)
+	for _ in 0 ..< 36 {
+		game.tick(s, DT)
+		pop = min(pop, s.ball.vel.y)
+	}
 	testing.expect(t, !s.enemies[0].alive, "plain one defeated")
+	testing.expectf(t, pop <= -s.tuning.kick.attack_pop + 0.5, "popped up like a full jump (%v)", pop)
 	testing.expect_value(t, s.stats.ouches, 0)
 	free(s)
 
@@ -758,8 +763,11 @@ air_dash_hurts :: proc(t: ^testing.T) {
 	s.tuning.kick.enemy_reach = 0 // a ram, not a kick
 	game.swipe(s, dir_deg(0))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
-	run(s, 0.3)
+	s.ball.used_hang = true
+	for i := 0; i < 36 && s.enemies[0].alive; i += 1 do game.tick(s, DT)
 	testing.expect(t, !s.enemies[0].alive, "dashed through it")
+	testing.expectf(t, s.ball.vel.x >= 7.9, "plowed on at full speed (%v)", s.ball.vel.x)
+	testing.expect(t, !s.ball.used_hang, "hang back")
 }
 
 // [23] NE/NW double jumps go that way, even turning round.
@@ -804,4 +812,63 @@ camera_keeps_ball_off_the_edges :: proc(t: ^testing.T) {
 	for _ in 0 ..< 240 do game.update(s, f64(DT))
 	x := game.world_to_px(s, s.ball.pos).x / s.screen.x
 	testing.expectf(t, x >= s.tuning.camera_edge_margin - 0.01, "ball at %v of the width", x)
+}
+
+// [28] A downward air dash onto an enemy pops you off diagonally, about a
+// full jump high.
+@(test)
+down_dash_pops_off :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 29.45}, {46, 29.45}, 46, 46
+	run(s, 0.2)
+	s.ball.pos, s.ball.vel = {44.4, 27.2}, {}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(45))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
+	for i := 0; i < 36 && s.enemies[0].alive; i += 1 do game.tick(s, DT)
+	testing.expect(t, !s.enemies[0].alive, "hit")
+	testing.expectf(t, s.ball.vel.y < -s.tuning.kick.attack_pop + 1 && s.ball.vel.x > 3, "popped up and on (%v)", s.ball.vel)
+}
+
+// [28] A double jump rising into an enemy hurts it and gives back the
+// double jump and hang (enemy ladders).
+@(test)
+double_jump_attacks :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 25.5}, {46, 29.45}, 46, 46
+	s.ball.pos, s.ball.vel = {45.8, 28.1}, {} // out of kick reach: the jump itself hits
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	s.ball.used_hang = true
+	game.swipe(s, dir_deg(270))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Double_Jump)
+	for i := 0; i < 24 && s.enemies[0].alive; i += 1 do game.tick(s, DT)
+	testing.expect(t, !s.enemies[0].alive, "hit on the way up")
+	testing.expect(t, !s.ball.used_double && !s.ball.used_hang, "double jump and hang back")
+	testing.expect(t, s.ball.vel.y < -5, "still climbing")
+}
+
+// [29] The wall aids show beside a true wall, not a platform's side, and
+// not in a room that doesn't turn them on.
+@(test)
+wall_aids_only_at_true_walls :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	testing.expect(t, game.wall_aid_side(s) != 0, "the shaft's wall")
+	s.room.wall_aids = false
+	testing.expect_value(t, game.wall_aid_side(s), 0)
+	s.room.wall_aids = true
+	// Beside the first step's side (x 9, top 27, 1 u tall), in the air.
+	s.ball.pos, s.ball.vel = {9 - 0.46, 27.5}, {}
+	s.ball.coyote_t = 0
+	s.tuning.assist.ledge_pop = 0
+	game.tick(s, DT)
+	side, _ := game.wall_near(s)
+	testing.expect(t, side != 0, "it is a wall for kicks")
+	testing.expect_value(t, game.wall_aid_side(s), 0)
 }

@@ -74,6 +74,7 @@ Surface :: struct {
 	point:  Vec2,
 	normal: Vec2, // toward the ball
 	gap:    f32,
+	rect:   Rect, // the solid it's on
 }
 
 // The nearest surface of the room within kick.reach whose normal faces the
@@ -95,7 +96,7 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 		if facing.y == 0 && (q.y <= rect.y + 0.01 || q.y >= rect.y + rect.h - 0.01) do continue
 		gap := d - r
 		if gap <= s.tuning.kick.reach && gap < best.gap {
-			best = {true, q, n, gap}
+			best = {true, q, n, gap, rect}
 		}
 	}
 	return best
@@ -107,6 +108,16 @@ on_wall :: proc(s: ^State) -> bool {
 	if b.grounded do return false
 	side, _ := wall_near(s)
 	return side != 0 || b.wall_coyote_t > 0
+}
+
+// On a true wall (in the air, beside a solid at least kick.wall_aid_height
+// tall, not a platform's edge) in a room that turns the learning aids on:
+// the glow and the climb/leap arrows. Returns its side.
+wall_aid_side :: proc(s: ^State) -> int {
+	if !s.room.wall_aids || s.ball.grounded || s.ball.form != .Ball do return 0
+	side, w := wall_near(s)
+	if side == 0 || w.rect.h < s.tuning.kick.wall_aid_height do return 0
+	return side
 }
 
 // The wall the ball is on: -1 left, +1 right, 0 none.
@@ -371,6 +382,11 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	b.pending_t = 0
 	b.hang_t = 0
 	b.thump = kind == .Thump
+	b.double_attack = kind == .Double_Jump
+	#partial switch kind {
+	case .Air_Dash, .Ground_Dash, .Hang_Dash:
+		b.dash_dir = snap8(dir)
+	}
 	s.stats.kicks[kind] += 1
 	log_event(s, kind, point, dir)
 	look_impact(&s.look, normal, 14, s.tuning.look)

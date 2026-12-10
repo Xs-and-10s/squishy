@@ -120,13 +120,45 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 			log_event(s, Kick_Kind.Thump, e.pos, {0, 1})
 			haptic(s, 1, 1)
 		}
-		b.vel = {0, -kt.enemy_pop}
+		b.vel = {0, -kt.attack_pop} // about a full jump
+		start_jump(s)
 		if kt.enemy_refresh do refresh_air_moves(s)
 		return
 	}
+	// A double jump rising into it: hurt it and keep climbing (an enemy
+	// ladder); the hang and double jump come back.
+	if b.double_attack && b.vel.y < 0 && !e.spiked && kt.double_jump_attacks {
+		hit_enemy(s, idx, {0, -1})
+		b.vel.y = min(b.vel.y, -kt.double_jump_speed)
+		b.used_double, b.used_hang = false, false
+		log_event(s, Kick_Kind.Enemy, e.pos, {0, -1})
+		haptic(s, 1, 1)
+		return
+	}
 	dashing := b.dash_t > 0 && !b.grounded && kt.dash_hits
-	if !e.spiked && (dashing || bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit) {
-		// Rammed (or air-dashed into): it takes the hit, you barely slow down.
+	if !e.spiked && dashing && b.dash_dir.y > 0.5 {
+		// A downward air dash: hurt it and pop off diagonally, about as high
+		// as a full jump.
+		hit_enemy(s, idx, b.dash_dir)
+		b.dash_t = 0
+		b.vel = {math.sign(b.dash_dir.x) * kt.dash_pop_side, -kt.attack_pop}
+		start_jump(s)
+		if kt.enemy_refresh do refresh_air_moves(s)
+		log_event(s, Kick_Kind.Enemy, e.pos, b.dash_dir)
+		haptic(s, 1, 1)
+		return
+	}
+	if !e.spiked && dashing {
+		// A sideways air dash plows straight through it, and the hang comes
+		// back.
+		hit_enemy(s, idx, b.dash_dir)
+		if kt.plow_refreshes_hang do b.used_hang = false
+		log_event(s, Kick_Kind.Enemy, e.pos, b.dash_dir)
+		haptic(s, 1, 1)
+		return
+	}
+	if !e.spiked && bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit {
+		// Rammed: it takes the hit, you barely slow down.
 		hit_enemy(s, idx, linalg.normalize0(b.vel))
 		b.vel *= 0.8
 		log_event(s, Kick_Kind.Enemy, e.pos, linalg.normalize0(b.vel))

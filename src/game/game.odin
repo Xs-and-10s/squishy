@@ -57,6 +57,8 @@ Ball :: struct {
 	used_dash:    bool,
 	sliding:      bool, // wall slide
 	thump:        bool, // ground thump under way (until it lands or hits an enemy)
+	double_attack: bool, // rising from a double jump: hurts enemies it meets
+	dash_dir:     Vec2, // the last dash's direction
 	roll:         f32, // radians rolled, for drawing
 	accel:        Vec2, // last tick's acceleration, for the wobble
 	hit_flash:    f32, // s left of the "ouch" tint
