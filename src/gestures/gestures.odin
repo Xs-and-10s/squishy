@@ -1,0 +1,455 @@
+/*
+The gesture recognizer: touches in, named gestures out. No SDL, no game
+state, so tests drive it with synthetic touch sequences.
+
+Every finger gets a role as it moves:
+
+	Undecided  just landed. It already counts as a move finger (no delay
+	           before rolling), and it can still turn into a stroke.
+	Move       stayed within move_slop for move_lock seconds: a held
+	           move finger. A fast flick of it still fires a swipe.
+	Stroke     left move_slop within move_lock: a swipe or a spin in
+	           progress. It no longer moves the ball.
+	Spent      fired its gesture; ignored until it lifts, or (spent_slides)
+	           until it slides sideways: then it's a move finger (steer a jump).
+
+Gestures:
+
+	Tap    lifted quickly without moving (cancels the disc).
+	Swipe  a quick straight stroke: fires on lift, or mid-stroke once it is
+	       swipe_early long. dir is the stroke's unit direction (y down).
+	Spin   a quick back-and-forth (the pizza-dough wiggle): spin_reversals
+	       reversals of legs at least spin_leg_min long, within spin_window.
+	       With spin_band_only, only a charge finger (one that landed on
+	       Squishy's column, set_charge) can spin: a wiggle anywhere else is
+	       nothing, so it's never mistaken for a swipe or a move.
+	       angle is the wiggle's axis in degrees, 0 to 180, y down
+	       (0 horizontal, 90 vertical, 15 = right end lower).
+*/
+package gestures
+
+import "core:math"
+import "core:math/linalg"
+
+Vec2 :: [2]f32
+
+Touch_Phase :: enum u8 {
+	Down,
+	Move,
+	Up,
+	Cancel,
+}
+
+Touch :: struct {
+	id:    u64,
+	phase: Touch_Phase,
+	pos:   Vec2, // points
+	time:  f64,  // seconds
+}
+
+Config :: struct {
+	move_slop:      f32, // pt: drifting less than this keeps a finger a move finger
+	move_lock:      f64, // s: after this a finger that hasn't left the slop is a move finger for good
+	tap_max:        f64, // s
+	swipe_min:      f32, // pt: shortest swipe
+	swipe_max_time: f64, // s from landing to lifting; slower is a drag, not a swipe
+	swipe_early:    f32, // pt: a straight stroke this long fires before the lift (0 = only on lift)
+	band_swipe_early: f32, // pt: the same for a charge finger: longer, leaving room for a wiggle
+	flick_min:      f32, // pt: a held move finger that travels this far within swipe_max_time fires a swipe (0 = off)
+	flick_up_only:  bool, // ...only upward flicks (jump while rolling); sideways slides stay moves
+	spent_slides:   bool, // a finger whose swipe already fired, slid sideways, becomes a move finger (steer a jump)
+	spin_leg_min:   f32, // pt: each leg of the wiggle is at least this long
+	spin_reversals: int, // direction reversals that make a spin (2 = there, back, there)
+	spin_window:    f64, // s: the whole wiggle within this
+	reversal_deg:   f32, // a turn sharper than this many degrees is a reversal
+	spin_band_only: bool, // only charge fingers (landed on Squishy's column) can spin
+	sample_step:    f32, // pt between direction samples
+}
+
+DEFAULT_CONFIG :: Config {
+	move_slop      = 14,
+	move_lock      = 0.14,
+	tap_max        = 0.22,
+	swipe_min      = 28,
+	swipe_max_time = 0.35,
+	swipe_early    = 40,
+	band_swipe_early = 70,
+	flick_min      = 40,
+	flick_up_only  = true,
+	spent_slides   = true,
+	spin_leg_min   = 12,
+	spin_reversals = 1,
+	spin_window    = 0.8,
+	reversal_deg   = 110,
+	spin_band_only = true,
+	sample_step    = 4,
+}
+
+Kind :: enum u8 {
+	None,
+	Tap,
+	Swipe,
+	Spin,
+}
+
+Gesture :: struct {
+	kind:  Kind,
+	pos:   Vec2, // where the finger landed
+	dir:   Vec2, // Swipe: unit direction, y down
+	angle: f32,  // Spin: axis in degrees, [0, 180), y down
+	time:  f64,
+	finger: u64, // the touch id; finger_down says if it's still on the screen
+	len:   f32, // Swipe: pt from where the stroke started to where it fired
+	hold:  f64, // Swipe: s a charge finger was held still before the stroke
+	charge: bool, // the finger landed on Squishy's column (set_charge)
+}
+
+Role :: enum u8 {
+	Undecided,
+	Move,
+	Stroke,
+	Spent,
+}
+
+HISTORY :: 32 // recent samples, for flicks from a held finger
+
+Finger :: struct {
+	active:    bool,
+	id:        u64,
+	role:      Role,
+	start:     Vec2,
+	pos:       Vec2,
+	t0:        f64,
+	charge:    bool, // never a move finger: holds still, then swipes (set_charge)
+	held:      f64, // charge finger: s held still before its stroke began
+	travel:    f32, // pt moved in all since the stroke (or touch) began...
+	far:       Vec2, // ...and the point farthest from its start (a there-and-back on lift)
+	spent_at:  Vec2, // where its early swipe fired...
+	can_slide: bool, // ...so a sideways slide can turn it back into a move finger
+	// Direction sampling.
+	sample:    Vec2, // last sample point
+	// Spin legs.
+	leg_start: Vec2,
+	leg_dir:   Vec2, // unit, zero until the leg has a direction
+	reversals: int,
+	axis:      Vec2, // legs folded onto one half-plane and summed
+	// Recent positions (ring), for flicks.
+	hist_pos:  [HISTORY]Vec2,
+	hist_t:    [HISTORY]f64,
+	hist_n:    int,
+}
+
+MAX_FINGERS :: 10
+MAX_OUT :: 16
+
+Recognizer :: struct {
+	cfg:     Config,
+	fingers: [MAX_FINGERS]Finger,
+	out:     [MAX_OUT]Gesture,
+	out_n:   int,
+	// Set by the game each tick: held move fingers may also flick S/SE/SW
+	// (the ball is on a wall, where a down swipe is a wall jump).
+	down_flicks: bool,
+	// Set by the game each tick: a charge finger's swipe waits for its lift
+	// (on the ground, where a column wiggle is a duck slide and an early
+	// swipe would jump before the wiggle could come back).
+	hold_band_swipes: bool,
+}
+
+init :: proc(r: ^Recognizer, cfg: Config) {
+	r^ = {}
+	r.cfg = cfg
+}
+
+// The gestures recognized since the last call.
+take :: proc(r: ^Recognizer) -> []Gesture {
+	n := r.out_n
+	r.out_n = 0
+	return r.out[:n]
+}
+
+// Lift every finger without firing anything (app went to the background).
+cancel_all :: proc(r: ^Recognizer) {
+	for &f in r.fingers do f.active = false
+}
+
+// Is this touch still on the screen?
+finger_down :: proc(r: ^Recognizer, id: u64) -> bool {
+	return find(r, id) != nil
+}
+
+// Fingers that move the ball: just landed, or held still (not charge fingers).
+is_move_finger :: proc(f: ^Finger) -> bool {
+	return f.active && !f.charge && (f.role == .Undecided || f.role == .Move)
+}
+
+// Marks a finger (just landed) as a charge finger: it never moves the ball
+// and never locks into a move finger, so after holding still for as long as
+// it likes it can still swipe. The game uses this for fingers that land on
+// Squishy's own column (hang tap, ground-dash charge).
+set_charge :: proc(r: ^Recognizer, id: u64) {
+	if f := find(r, id); f != nil do f.charge = true
+}
+
+// Where a finger is now, and whether it's down.
+finger_pos :: proc(r: ^Recognizer, id: u64) -> (pos: Vec2, start: Vec2, ok: bool) {
+	f := find(r, id)
+	if f == nil do return
+	return f.pos, f.start, true
+}
+
+feed :: proc(r: ^Recognizer, t: Touch) {
+	switch t.phase {
+	case .Down:
+		f := find(r, t.id)
+		if f == nil do f = free_slot(r)
+		if f == nil do return
+		f^ = {
+			far       = t.pos,
+			active    = true,
+			id        = t.id,
+			start     = t.pos,
+			pos       = t.pos,
+			t0        = t.time,
+			sample    = t.pos,
+			leg_start = t.pos,
+		}
+		push_history(f, t.pos, t.time)
+	case .Move:
+		f := find(r, t.id)
+		if f == nil do return
+		moved(r, f, t.pos, t.time)
+	case .Up:
+		f := find(r, t.id)
+		if f == nil do return
+		moved(r, f, t.pos, t.time)
+		lifted(r, f, t.time)
+		f.active = false
+	case .Cancel:
+		f := find(r, t.id)
+		if f != nil do f.active = false
+	}
+}
+
+// Snaps a spin axis (degrees, [0, 180), y down) to the four disc tilts:
+// flat, 45 down-right, vertical, 45 down-left. Each owns a 45° sector, so a
+// wiggle within 22.5° of level is flat.
+DISC_TILTS :: [4]f32{0, 45, 90, 135}
+
+snap_tilt :: proc(angle: f32) -> f32 {
+	a := math.mod(angle, 180)
+	if a < 0 do a += 180
+	best, best_d := f32(0), f32(1e9)
+	for tilt in DISC_TILTS {
+		d := abs(a - tilt)
+		d = min(d, 180 - d) // 179 is next to 0
+		if d < best_d {
+			best, best_d = tilt, d
+		}
+	}
+	return best
+}
+
+@(private)
+find :: proc(r: ^Recognizer, id: u64) -> ^Finger {
+	for &f in r.fingers do if f.active && f.id == id do return &f
+	return nil
+}
+
+@(private)
+free_slot :: proc(r: ^Recognizer) -> ^Finger {
+	for &f in r.fingers do if !f.active do return &f
+	return nil
+}
+
+@(private)
+emit :: proc(r: ^Recognizer, g: Gesture) {
+	if r.out_n < MAX_OUT {
+		r.out[r.out_n] = g
+		r.out_n += 1
+	}
+}
+
+@(private)
+push_history :: proc(f: ^Finger, p: Vec2, t: f64) {
+	i := f.hist_n % HISTORY
+	f.hist_pos[i] = p
+	f.hist_t[i] = t
+	f.hist_n += 1
+}
+
+@(private)
+moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
+	cfg := &r.cfg
+	f.travel += linalg.length(p - f.pos)
+	if linalg.length(p - f.start) > linalg.length(f.far - f.start) do f.far = p
+	f.pos = p
+	push_history(f, p, t)
+
+	switch f.role {
+	case .Undecided:
+		if f.charge {
+			if linalg.length(p - f.start) > cfg.move_slop {
+				// The stroke starts now, however long it was held first.
+				f.held = t - f.t0
+				f.t0 = t
+				f.role = .Stroke
+				stroke(r, f, p, t)
+			}
+			return
+		}
+		if linalg.length(p - f.start) > cfg.move_slop {
+			if t - f.t0 <= cfg.move_lock {
+				f.role = .Stroke
+			} else {
+				// Slow drift after the lock: still a move finger.
+				f.role = .Move
+			}
+		} else if t - f.t0 > cfg.move_lock {
+			f.role = .Move
+		}
+		if f.role == .Stroke do stroke(r, f, p, t)
+	case .Move:
+		if cfg.flick_min > 0 do flick(r, f, t)
+	case .Spent:
+		// Swiped, still down, now sliding sideways: steer with it.
+		if cfg.spent_slides && f.can_slide && abs(p.x - f.spent_at.x) >= cfg.move_slop {
+			f.role, f.charge = .Move, false
+			f.hist_n = 0
+			push_history(f, p, t)
+		}
+	case .Stroke:
+		stroke(r, f, p, t)
+		// Too slow for a swipe and not wiggling: it was a slide, so it's a
+		// move finger again (sliding between left, neutral and right works).
+		if f.role == .Stroke && t - f.t0 > cfg.swipe_max_time && f.reversals == 0 {
+			if f.charge {
+				// A charge finger that drifted: start over from here.
+				f.role, f.start, f.t0, f.sample, f.leg_start, f.leg_dir = .Undecided, p, t, p, p, {}
+				f.travel, f.far = 0, p
+			} else {
+				f.role = .Move
+			}
+		}
+	}
+}
+
+// A held move finger that suddenly travels flick_min within swipe_max_time
+// fires a swipe, so one thumb can roll and then kick.
+@(private)
+flick :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
+	cfg := &r.cfg
+	n := min(f.hist_n, HISTORY)
+	for k in 1 ..< n {
+		i := (f.hist_n - 1 - k) % HISTORY
+		if t - f.hist_t[i] > cfg.swipe_max_time do break
+		d := f.pos - f.hist_pos[i]
+		if linalg.length(d) >= cfg.flick_min {
+			dir := linalg.normalize0(d)
+			if cfg.flick_up_only && dir.y > -0.5 && !(r.down_flicks && dir.y > 0.5) do continue
+			emit(r, {finger = f.id, kind = .Swipe, pos = f.hist_pos[i], dir = dir, time = t, len = linalg.length(d)})
+			// Still a move finger (keep rolling after the jump); forget the
+			// path so this flick doesn't fire again.
+			f.hist_n = 0
+			push_history(f, f.pos, t)
+			return
+		}
+	}
+}
+
+@(private)
+stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
+	cfg := &r.cfg
+	// Sample the path every sample_step points.
+	for linalg.length(p - f.sample) >= cfg.sample_step {
+		seg := p - f.sample
+		step := linalg.normalize0(seg) * cfg.sample_step
+		next := f.sample + step
+		if linalg.length(seg) < cfg.sample_step * 2 do next = p
+		sample_segment(r, f, next, t)
+		f.sample = next
+		if f.role != .Stroke do return
+	}
+
+	if f.role != .Stroke do return
+	if t - f.t0 > cfg.spin_window && f.reversals > 0 {
+		// Too slow for a spin: forget the wiggle so far, keep the last leg.
+		f.reversals = 0
+		f.axis = {}
+	}
+	// Early swipe: a long straight stroke fires without waiting for the lift.
+	early := f.charge ? (r.hold_band_swipes ? 0 : cfg.band_swipe_early) : cfg.swipe_early
+	if early > 0 && f.reversals == 0 && t - f.t0 <= cfg.swipe_max_time {
+		d := p - f.start
+		if linalg.length(d) >= early {
+			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held, charge = f.charge})
+			f.role = .Spent
+			f.spent_at, f.can_slide = p, true
+		}
+	}
+}
+
+@(private)
+sample_segment :: proc(r: ^Recognizer, f: ^Finger, next: Vec2, t: f64) {
+	cfg := &r.cfg
+	seg := linalg.normalize0(next - f.sample)
+	leg := f.sample - f.leg_start
+	leg_len := linalg.length(leg)
+	if f.leg_dir == {} {
+		if leg_len >= cfg.sample_step * 2 do f.leg_dir = linalg.normalize0(leg)
+		return
+	}
+	f.leg_dir = linalg.normalize0(leg) if leg_len > 0 else f.leg_dir
+	cos_rev := math.cos(cfg.reversal_deg * math.RAD_PER_DEG)
+	if linalg.dot(seg, f.leg_dir) < cos_rev && leg_len >= cfg.spin_leg_min {
+		// The finger doubled back: a leg ends here.
+		add_axis(f, leg)
+		f.reversals += 1
+		f.leg_start = f.sample
+		f.leg_dir = seg
+		quick := t - f.t0 <= cfg.spin_window
+		if f.reversals >= cfg.spin_reversals && quick && (f.charge || !cfg.spin_band_only) {
+			a := math.atan2(f.axis.y, f.axis.x) * math.DEG_PER_RAD
+			if a < 0 do a += 180
+			if a >= 180 do a -= 180
+			emit(r, {finger = f.id, kind = .Spin, pos = f.start, angle = a, time = f.t0, charge = f.charge})
+			f.role = .Spent
+		}
+	}
+}
+
+@(private)
+add_axis :: proc(f: ^Finger, leg: Vec2) {
+	l := leg
+	ref := f.axis if f.axis != {} else leg
+	if linalg.dot(l, ref) < 0 do l = -l
+	f.axis += l
+}
+
+@(private)
+lifted :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
+	cfg := &r.cfg
+	dur := t - f.t0
+	switch f.role {
+	case .Undecided:
+		if dur <= cfg.tap_max do emit(r, {finger = f.id, kind = .Tap, pos = f.start, time = t})
+	case .Stroke:
+		d := f.pos - f.start
+		// A charge finger that went out and came most of the way back, even
+		// with round ends the sampler didn't call a reversal: a wiggle.
+		reach := f.far - f.start
+		out := linalg.length(reach)
+		if f.charge && f.reversals == 0 && dur <= cfg.spin_window && out >= cfg.spin_leg_min &&
+		   f.travel >= out * 1.6 && linalg.length(d) <= out * 0.6 {
+			a := math.atan2(reach.y, reach.x) * math.DEG_PER_RAD
+			for a < 0 do a += 180
+			for a >= 180 do a -= 180
+			emit(r, {finger = f.id, kind = .Spin, pos = f.start, angle = a, time = t, charge = true})
+			return
+		}
+		if f.reversals == 0 && dur <= cfg.swipe_max_time && linalg.length(d) >= cfg.swipe_min {
+			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held, charge = f.charge})
+		}
+	case .Move, .Spent:
+	}
+}

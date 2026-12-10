@@ -1,0 +1,442 @@
+/*
+The ball's movement: rolling, air control, gravity, the disc's frisbee
+flight, the ducked slide, and collision against the room's rectangles.
+
+The collider is always a circle (smaller while ducked). The disc's shape is
+only drawn; flying it through a gap narrower than the ball doesn't work yet.
+*/
+package game
+
+import "core:math"
+import "core:math/linalg"
+
+import "../gestures"
+
+Contact :: struct {
+	normal: Vec2, // from the surface toward the circle
+	impact: f32,  // closing speed along the normal before the hit
+}
+
+MAX_CONTACTS :: 8
+
+ball_tick :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	bt := &s.tuning.ball
+	prev_vel := b.vel
+	was_grounded := b.grounded
+
+	b.kick_cd = max(b.kick_cd - dt, 0)
+	b.hit_flash = max(b.hit_flash - dt, 0)
+	b.dash_t = max(b.dash_t - dt, 0)
+	b.jump_t += dt
+	if b.move != 0 && abs(b.vel.x) >= s.tuning.ball.roll_max * 0.95 {
+		b.coast_t = s.tuning.kick.coast // only at speed: small moves stop crisply
+	} else if b.move == 0 {
+		b.coast_t = max(b.coast_t - dt, 0)
+	} else {
+		b.coast_t = 0
+	}
+	// A charge finger held on Squishy's column, on the ground.
+	if b.charge_finger != 0 {
+		_, _, down := gestures.finger_pos(&s.recognizer, b.charge_finger)
+		if down && b.grounded do b.charge_t += dt
+		else do b.charge_finger, b.charge_t = 0, 0
+	}
+	grow_jump(s)
+
+	// Hang tap: heavy slow motion. The ball's own clock runs at hang_scale.
+	sdt := dt
+	if b.hang_t > 0 {
+		b.hang_t = max(b.hang_t - dt, 0)
+		sdt *= s.tuning.kick.hang_scale
+	}
+
+	switch b.form {
+	case .Ball:
+		ball_forces(s, sdt)
+	case .Disc:
+		disc_forces(s, sdt)
+	case .Duck:
+		duck_forces(s, sdt)
+	}
+
+	// Move and collide.
+	b.pos += b.vel * sdt
+	corner_nudge(s)
+	ledge_pop(s)
+	contacts: [MAX_CONTACTS]Contact
+	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb)
+
+	b.grounded, b.ceiling, b.wall_side = false, false, 0
+	for c in contacts[:n] {
+		if c.normal.y < -0.6 {
+			b.grounded = true
+			b.ground_n = c.normal
+		} else if c.normal.y > 0.6 {
+			b.ceiling = true
+		} else if abs(c.normal.x) > 0.6 {
+			b.wall_side = c.normal.x > 0 ? -1 : 1 // wall on the left pushes right
+		}
+		if c.impact > 1 do look_impact(&s.look, c.normal, c.impact, s.tuning.look)
+		if c.impact > 6 do haptic(s, min(c.impact / 30, 1), 0.4)
+	}
+	if b.grounded || b.wall_side != 0 do refresh_air_moves(s)
+	// Coyote time: just rolled off an edge, a ground jump still works.
+	if b.grounded do b.coyote_t = s.tuning.kick.coyote
+	else do b.coyote_t = max(b.coyote_t - dt, 0)
+	// Wall coyote: drifted off a wall, a wall jump still works for a moment.
+	// Not refreshed during a kick's cooldown, so a wall you just jumped off
+	// doesn't count.
+	if b.grounded {
+		b.wall_coyote_t = 0
+	} else if side, w := wall_near(s); side != 0 && b.kick_cd == 0 {
+		b.wall_last, b.wall_x, b.wall_coyote_t = side, w.point.x, s.tuning.kick.wall_coyote
+	} else {
+		b.wall_coyote_t = max(b.wall_coyote_t - dt, 0)
+	}
+	// On a wall a resting thumb may flick down too (a wall jump).
+	s.recognizer.down_flicks = s.tuning.kick.wall_flicks && on_wall(s)
+	// On the ground a column swipe waits for its lift, so a slide wiggle
+	// can't be cut short by a jump.
+	s.recognizer.hold_band_swipes = s.tuning.kick.ground_band_waits && b.grounded
+	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
+	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && b.move == f32(b.wall_side)
+
+	if b.grounded || b.vel.y >= 0 do b.double_attack = false
+	// A thump lands: sideways speed gone, enemies close by hurt.
+	if b.thump && b.grounded {
+		b.thump = false
+		b.vel.x = 0
+		thump_land(s)
+	}
+
+	// A duck in the air (jumped or fell from a slide) stands up as soon as
+	// there's room.
+	// (Not the first instant: ducking itself leaves a hair of air below.)
+	if b.form == .Duck && !b.grounded && b.coyote_t == 0 do set_form(s, .Ball)
+
+	// Landing ends a flight; ducking ends when there's room to stand.
+	if b.form == .Disc && b.grounded && !was_grounded {
+		set_form(s, .Ball)
+	}
+
+	// Roll angle, for drawing: rolling without slipping on the ground.
+	if b.grounded do b.roll += b.vel.x / ball_radius(s) * dt
+	else do b.roll += b.vel.x * 0.3 * dt
+
+	b.accel = (b.vel - prev_vel) / dt
+
+	// A buffered kick fires once a target comes in reach.
+	if b.pending_t > 0 {
+		b.pending_t -= dt
+		if b.kick_cd == 0 && try_kick(s, b.pending_kick, false) do b.pending_t = 0
+	}
+}
+
+// Super Mario World-style gravity: heavier falling than rising, lighter
+// round the top of a jump (apex hang). None while dashing.
+gravity_scale :: proc(s: ^State) -> f32 {
+	b := &s.ball
+	at := &s.tuning.assist
+	if b.dash_t > 0 do return 0
+	apex := !b.grounded && !b.sliding && b.coyote_t == 0 && abs(b.vel.y) < at.apex_band
+	g := b.vel.y < 0 ? 1 : s.tuning.ball.fall_gravity
+	return apex ? min(g, at.apex_gravity) : g
+}
+
+// Corner correction: rising past a ledge's underside corner by a hair, slip
+// round it instead of bonking. Moves x only; speed is kept.
+corner_nudge :: proc(s: ^State) {
+	b := &s.ball
+	most := s.tuning.assist.corner_nudge
+	if most <= 0 || b.vel.y >= 0 do return
+	r := ball_radius(s)
+	for rect in s.room.solids[:s.room.solid_n] {
+		if b.pos.y <= rect.y + rect.h do continue // not below it
+		if b.pos.x >= rect.x && b.pos.x <= rect.x + rect.w do continue // head-on: a real bonk
+		q := closest_point(rect, b.pos)
+		if linalg.length(b.pos - q) >= r do continue
+		side := b.pos.x < rect.x ? f32(-1) : 1 // which way is out
+		nudge := r - abs(b.pos.x - q.x) + 0.01
+		if nudge > most do continue
+		p := b.pos + {side * nudge, 0}
+		if overlaps_any(s, p, r - 0.02) do continue
+		b.pos = p
+		return
+	}
+}
+
+// Ledge pop: hitting a platform's side with your center just below its top,
+// moving toward it, rolls you up onto it. A plain enemy standing there is
+// shoved back (hurt too with assist.ledge_pop_damage); a spiked one blocks
+// the pop and bumps you off.
+ledge_pop :: proc(s: ^State) {
+	b := &s.ball
+	at := &s.tuning.assist
+	if at.ledge_pop <= 0 || b.form != .Ball do return
+	r := ball_radius(s)
+	for rect in s.room.solids[:s.room.solid_n] {
+		// Center just below the top (hitting the side), or a little above it
+		// (clipping the top corner, which would otherwise soak up your speed).
+		below := b.pos.y - rect.y
+		if below <= -r * 0.5 || below > at.ledge_pop do continue
+		for toward in ([2]f32{1, -1}) {
+			edge := toward > 0 ? rect.x : rect.x + rect.w
+			gap := (edge - b.pos.x) * toward // center to the side, outside
+			if gap < 0 || linalg.length(Vec2{gap, min(below, 0)}) > r + 0.05 do continue
+			if b.vel.x * toward <= 0.5 && b.move != toward do continue
+			target := Vec2{edge + toward * 0.1, rect.y - r - 0.001}
+			if overlaps_any(s, target, r - 0.02) do continue
+			for &e, i in s.enemies {
+				if !e.alive || linalg.length(e.pos - target) > r + s.tuning.enemy.radius + 0.2 do continue
+				if e.spiked {
+					if e.contact_cd == 0 {
+						e.contact_cd = s.tuning.enemy.contact_cd
+						bump_off(s, {-toward, 0})
+					}
+					return
+				}
+				if at.ledge_pop_damage {
+					hit_enemy(s, i, {toward, 0})
+				} else {
+					e.stun = s.tuning.enemy.stun
+					e.contact_cd = s.tuning.enemy.contact_cd
+					e.flash = 0.1
+				}
+				e.vel = {toward * at.ledge_pop_knock, -3}
+			}
+			b.pos = target
+			b.vel.y = min(b.vel.y, 0)
+			log_event(s, Kick_Kind.Ledge_Pop, {edge, rect.y}, {toward, -1})
+			look_impact(&s.look, {0, -1}, 4, s.tuning.look)
+			haptic(s, 0.4, 0.6)
+			return
+		}
+	}
+}
+
+ball_forces :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	bt := &s.tuning.ball
+	b.vel.y += bt.gravity * gravity_scale(s) * dt
+	// The round ball feels a little of an updraft.
+	w := wind_at(s, b.pos)
+	if w != {} {
+		rel := b.vel - w
+		b.vel -= rel * min(bt.updraft_push * dt * 4, 1) * Vec2{0.2, 1}
+	}
+
+	if b.dash_t > 0 {
+		// Dashing: no gravity, no control, just go.
+	} else if b.grounded {
+		// Let go of a direction: a short coast before friction, so lifting the
+		// move thumb to swipe doesn't lose critical speed.
+		roll(s, dt, bt.roll_accel, bt.roll_max, b.coast_t > 0 ? 0 : bt.ground_friction)
+		// Keep holding at top speed and it keeps building, slowly, to run_max.
+		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < bt.run_max {
+			b.vel.x += b.move * bt.run_accel * dt
+		}
+		// Faster than that (a dash, a kick): ease back down.
+		if abs(b.vel.x) > bt.run_max do b.vel.x -= math.sign(b.vel.x) * min(bt.ground_friction * dt, abs(b.vel.x) - bt.run_max)
+	} else {
+		// Wall stick: holding away from a wall you're on, it holds you a
+		// moment first (a thumb resting on the far side doesn't peel you off).
+		away := b.move != 0 && !b.thump && b.wall_side != 0 && b.move == -f32(b.wall_side)
+		if away && b.wall_stick_t < s.tuning.kick.wall_stick {
+			b.wall_stick_t += dt
+		} else if b.move != 0 && !b.thump {
+			if b.vel.x * b.move < bt.air_max do b.vel.x += b.move * bt.air_accel * dt
+		}
+		if !away do b.wall_stick_t = 0
+		b.vel *= 1 - min(bt.air_drag * dt, 1)
+	}
+	b.vel.y = min(b.vel.y, b.thump ? max(bt.max_fall, s.tuning.kick.thump_speed) : bt.max_fall)
+	if b.sliding do b.vel.y = min(b.vel.y, bt.wall_slide)
+}
+
+roll :: proc(s: ^State, dt, accel, top, friction: f32) {
+	b := &s.ball
+	bt := &s.tuning.ball
+	if b.move != 0 {
+		if b.vel.x * b.move < 0 {
+			// Turning round: harder the farther from Squishy the finger is.
+			b.vel.x += b.move * bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far) * dt
+		} else if abs(b.vel.x) < top {
+			b.vel.x = clamp(b.vel.x + b.move * accel * dt, -top, top)
+		}
+	} else {
+		dv := friction * dt
+		b.vel.x = abs(b.vel.x) <= dv ? 0 : b.vel.x - math.sign(b.vel.x) * dv
+	}
+}
+
+// The frisbee: a flat plate at the tilt. Air moving across its face is
+// resisted hard (normal_drag), along its edge barely (plane_drag), and some
+// of the across-face speed it loses turns into along-edge speed downhill
+// (lift, strongest at 45°). So: flat floats and keeps its speed, 45° dives
+// along its slope, vertical drops like a knife and kills sideways drift.
+// Updrafts push on its face, so it sails up them.
+disc_forces :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	dc := &s.tuning.disc
+	b.vel.y += s.tuning.ball.gravity * dc.gravity_scale * dt
+	b.vel.x += b.move * dc.air_control * dt
+
+	a := b.tilt * math.RAD_PER_DEG
+	t := Vec2{math.cos(a), math.sin(a)} // along the plate; y down, so 45° has its right end lower
+	n := Vec2{-t.y, t.x}               // across it
+	rel := b.vel - wind_at(s, b.pos)
+	vn := linalg.dot(rel, n)
+	vt := linalg.dot(rel, t)
+	dvn := -vn * min(dc.normal_drag * dt, 1)
+	dvt := -vt * min(dc.plane_drag * dt, 1)
+
+	// Lift comes from the slope: none flat (it just floats) or upright (it
+	// just drops), most at 45°.
+	downhill := t if t.y >= 0 else -t
+	slope := abs(math.sin(2 * a))
+	b.vel += n * dvn + t * dvt + downhill * abs(dvn) * dc.lift * slope
+
+	if sp := speed(b.vel); sp > dc.max_speed do b.vel *= dc.max_speed / sp
+}
+
+duck_forces :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	b.vel.y += s.tuning.ball.gravity * dt
+	if b.grounded {
+		// A slide: hardly any grip, so holding a direction barely steers.
+		roll(s, dt, s.tuning.disc.air_control, s.tuning.ball.roll_max, s.tuning.disc.duck_friction)
+	}
+	b.vel.y = min(b.vel.y, s.tuning.ball.max_fall)
+}
+
+set_form :: proc(s: ^State, f: Form) {
+	b := &s.ball
+	if b.form == f do return
+	if b.form == .Duck && f != .Duck {
+		// Stand up only where there's room: a full-size ball must fit, its
+		// bottom staying where the ducked one's is.
+		// Pressed against a wall (slid into a step's side), move out from it
+		// just enough to fit.
+		R := s.tuning.ball.radius
+		rise := R - ball_radius(s)
+		p := b.pos - {0, rise}
+		found := false
+		for dx in ([]f32{0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, rise + 0.02, -rise - 0.02}) {
+			q := p + {dx, 0}
+			if !overlaps_any(s, q, R - 0.02) {
+				p, found = q, true
+				break
+			}
+		}
+		if !found do return
+		b.pos = p
+	}
+	if f == .Duck && b.grounded {
+		// Duck down onto the floor: the bottom stays put.
+		b.pos.y += s.tuning.ball.radius * (1 - s.tuning.disc.duck_radius)
+	}
+	b.form = f
+}
+
+// Spin gesture: in the air, become a disc at the snapped tilt (again: retilt).
+// On the ground, duck.
+spin :: proc(s: ^State, angle: f32) {
+	b := &s.ball
+	tilt := gestures.snap_tilt(angle)
+	s.last_tilt = tilt
+	if b.grounded && b.form != .Disc {
+		if s.tuning.disc.duck_on_ground do set_form(s, .Duck)
+	} else {
+		// The band touch began a hang; the wiggle wins: normal time, and the
+		// hang is still there for later.
+		if b.hang_t > 0 do b.hang_t, b.used_hang = 0, false
+		if b.form != .Disc do b.vel *= s.tuning.disc.enter_keep
+		set_form(s, .Disc)
+		b.tilt = tilt
+	}
+	haptic(s, 0.6, 0.8)
+}
+
+// Tap: back to a ball.
+cancel_form :: proc(s: ^State) {
+	set_form(s, .Ball)
+}
+
+overlaps_any :: proc(s: ^State, p: Vec2, r: f32) -> bool {
+	for rect in s.room.solids[:s.room.solid_n] {
+		if linalg.length(closest_point(rect, p) - p) < r do return true
+	}
+	return false
+}
+
+// Pushes a circle out of every solid it overlaps and takes the velocity
+// into each surface away (with a little bounce on hard hits). Returns the
+// contacts, including surfaces it is resting against.
+//
+// absorb: a corner (not a flat face) never bounces, and taking the speed into
+// it away may not turn or grow either axis: the goo squishes onto the corner
+// and keeps only what it had along it.
+collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounce, bounce_min: f32, absorb := false) -> int {
+	n := 0
+	SKIN :: 0.02 // count surfaces this close as touching (resting contact)
+	for _ in 0 ..< 3 {
+		for rect in s.room.solids[:s.room.solid_n] {
+			q := closest_point(rect, pos^)
+			d := pos^ - q
+			dist := linalg.length(d)
+			normal: Vec2
+			pen: f32
+			if dist > 1e-5 {
+				if dist >= r + SKIN do continue
+				normal = d / dist
+				pen = r - dist
+			} else {
+				// Center inside the rect: out the nearest side.
+				left := pos.x - rect.x
+				right := rect.x + rect.w - pos.x
+				top := pos.y - rect.y
+				bottom := rect.y + rect.h - pos.y
+				m := min(left, right, top, bottom)
+				switch m {
+				case left:   normal = {-1, 0}
+				case right:  normal = {1, 0}
+				case top:    normal = {0, -1}
+				case:        normal = {0, 1}
+				}
+				pen = m + r
+			}
+			if pen > 0 do pos^ += normal * pen
+			vn := linalg.dot(vel^, normal)
+			impact := f32(0)
+			if vn < 0 {
+				impact = -vn
+				corner := abs(normal.x) > 0.05 && abs(normal.y) > 0.05
+				if absorb && corner {
+					before := vel^
+					vel^ -= vn * normal
+					for i in 0 ..< 2 {
+						if vel[i] * before[i] <= 0 do vel[i] = 0 // turned round (or pushed from rest)
+						else if abs(vel[i]) > abs(before[i]) do vel[i] = before[i]
+					}
+				} else {
+					e := impact > bounce_min ? bounce : 0
+					vel^ -= (1 + e) * vn * normal
+				}
+			}
+			// Record once per surface direction.
+			dup := false
+			for &c in out[:n] {
+				if linalg.dot(c.normal, normal) > 0.95 {
+					c.impact = max(c.impact, impact)
+					dup = true
+				}
+			}
+			if !dup && n < len(out) {
+				out[n] = {normal, impact}
+				n += 1
+			}
+		}
+	}
+	return n
+}

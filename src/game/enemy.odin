@@ -1,0 +1,195 @@
+/*
+Dummy enemies: they pace between two x positions, take kicks, flash, fly,
+and come back a moment after they're defeated. A spiked one can't be rammed
+(touching it bumps you off); kicking still works.
+
+Touching a plain enemy at ball.speed_hit or faster hurts it ("speed is an
+attack", without a charge move); slower, it just bumps you away. There is no
+player health yet: a bad bump counts an "ouch" on the debug overlay.
+*/
+package game
+
+import "core:math"
+import "core:math/linalg"
+
+MAX_ENEMIES :: 4
+
+Enemy :: struct {
+	alive:      bool,
+	spiked:     bool,
+	pos, vel:   Vec2,
+	home:       Vec2,
+	x0, x1:     f32, // patrol range
+	facing:     f32,
+	hp:         int,
+	stun:       f32, // s
+	flash:      f32, // s of hit flash
+	respawn:    f32, // s until it comes back
+	contact_cd: f32,
+}
+
+spawn_enemy :: proc(s: ^State, e: Enemy) {
+	for &slot in s.enemies {
+		if slot.alive || slot.home != {} do continue
+		slot = e
+		slot.alive = true
+		slot.home = e.pos
+		slot.hp = enemy_max_hp(s, &slot)
+		slot.facing = 1
+		return
+	}
+}
+
+enemies_tick :: proc(s: ^State, dt: f32) {
+	et := &s.tuning.enemy
+	for &e in s.enemies {
+		if e.home == {} do continue
+		if !e.alive {
+			e.respawn -= dt
+			if e.respawn <= 0 {
+				e.alive = true
+				e.pos, e.vel = e.home, {}
+				e.hp = enemy_max_hp(s, &e)
+				e.flash = 0.3
+			}
+			continue
+		}
+		e.stun = max(e.stun - dt, 0)
+		e.flash = max(e.flash - dt, 0)
+		e.contact_cd = max(e.contact_cd - dt, 0)
+
+		e.vel.y += s.tuning.ball.gravity * dt
+		if e.stun == 0 {
+			if e.pos.x < e.x0 do e.facing = 1
+			if e.pos.x > e.x1 do e.facing = -1
+			e.vel.x += (e.facing * et.speed - e.vel.x) * min(8 * dt, 1)
+		} else {
+			e.vel.x *= 1 - min(2 * dt, 1)
+		}
+		e.pos += e.vel * dt
+		contacts: [MAX_CONTACTS]Contact
+		n := collide_circle(s, &e.pos, &e.vel, et.radius, contacts[:], 0.3, 6)
+		for c in contacts[:n] {
+			if abs(c.normal.x) > 0.6 && e.stun == 0 do e.facing = math.sign(c.normal.x)
+		}
+
+		touch_enemy(s, &e)
+	}
+}
+
+enemy_max_hp :: proc(s: ^State, e: ^Enemy) -> int {
+	return max(e.spiked ? s.tuning.enemy.hp_spiked : s.tuning.enemy.hp_plain, 1)
+}
+
+hit_enemy :: proc(s: ^State, i: int, dir: Vec2) {
+	e := &s.enemies[i]
+	et := &s.tuning.enemy
+	e.hp -= 1
+	e.vel = dir * s.tuning.kick.enemy_knock + Vec2{0, -4}
+	e.stun = et.stun
+	e.flash = 0.15
+	e.contact_cd = et.contact_cd
+	if e.hp <= 0 {
+		e.alive = false
+		e.respawn = et.respawn
+		s.stats.defeated += 1
+	}
+}
+
+// The ball touching an enemy's body (not a kick).
+touch_enemy :: proc(s: ^State, e: ^Enemy) {
+	b := &s.ball
+	bt := &s.tuning.ball
+	v := b.pos - e.pos
+	d := linalg.length(v)
+	if d >= ball_radius(s) + s.tuning.enemy.radius || d < 1e-5 do return
+	n := v / d
+	if e.contact_cd > 0 do return
+	e.contact_cd = s.tuning.enemy.contact_cd
+
+	idx := 0
+	for &other, i in s.enemies do if &other == e do idx = i
+	kt := &s.tuning.kick
+
+	// Thumping down onto it: hurt it and bounce up (spiked: bounce off
+	// unhurt, unless thump_hits_spiked).
+	if b.thump {
+		b.thump = false
+		if !e.spiked || kt.thump_hits_spiked {
+			hit_enemy(s, idx, {0, 1})
+			log_event(s, Kick_Kind.Thump, e.pos, {0, 1})
+			haptic(s, 1, 1)
+		}
+		b.vel = {0, -kt.attack_pop} // about a full jump
+		start_jump(s)
+		if kt.enemy_refresh do refresh_air_moves(s)
+		return
+	}
+	// A double jump rising into it: hurt it and keep climbing (an enemy
+	// ladder); the hang and double jump come back.
+	if b.double_attack && b.vel.y < 0 && !e.spiked && kt.double_jump_attacks {
+		hit_enemy(s, idx, {0, -1})
+		b.vel.y = min(b.vel.y, -kt.double_jump_speed)
+		b.used_double, b.used_hang = false, false
+		log_event(s, Kick_Kind.Enemy, e.pos, {0, -1})
+		haptic(s, 1, 1)
+		return
+	}
+	dashing := b.dash_t > 0 && !b.grounded && kt.dash_hits
+	if !e.spiked && dashing && b.dash_dir.y > 0.5 {
+		// A downward air dash: hurt it and pop off diagonally, about as high
+		// as a full jump.
+		hit_enemy(s, idx, b.dash_dir)
+		b.dash_t = 0
+		b.vel = {math.sign(b.dash_dir.x) * kt.dash_pop_side, -kt.attack_pop}
+		start_jump(s)
+		if kt.enemy_refresh do refresh_air_moves(s)
+		log_event(s, Kick_Kind.Enemy, e.pos, b.dash_dir)
+		haptic(s, 1, 1)
+		return
+	}
+	if !e.spiked && dashing {
+		// A sideways air dash plows straight through it, and the hang comes
+		// back.
+		hit_enemy(s, idx, b.dash_dir)
+		if kt.plow_refreshes_hang do b.used_hang = false
+		log_event(s, Kick_Kind.Enemy, e.pos, b.dash_dir)
+		haptic(s, 1, 1)
+		return
+	}
+	if !e.spiked && bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit {
+		// Rammed: it takes the hit, you barely slow down.
+		hit_enemy(s, idx, linalg.normalize0(b.vel))
+		b.vel *= 0.8
+		log_event(s, Kick_Kind.Enemy, e.pos, linalg.normalize0(b.vel))
+		haptic(s, 1, 1)
+		return
+	}
+	bump_off(s, n)
+}
+
+// A thump landed: every enemy within thump_radius of the ball's surface is
+// hurt (spiked ones only with thump_hits_spiked).
+thump_land :: proc(s: ^State) {
+	kt := &s.tuning.kick
+	look_impact(&s.look, {0, -1}, 20, s.tuning.look)
+	haptic(s, 1, 0.3)
+	if kt.thump_radius <= 0 do return
+	for &e, i in s.enemies {
+		if !e.alive || e.spiked && !kt.thump_hits_spiked do continue
+		gap := linalg.length(e.pos - s.ball.pos) - ball_radius(s) - s.tuning.enemy.radius
+		if gap > kt.thump_radius do continue
+		hit_enemy(s, i, linalg.normalize0(e.pos - s.ball.pos + {0, -0.5}))
+		log_event(s, Kick_Kind.Thump, e.pos, {0, 1})
+	}
+}
+
+// Bumped off an enemy, away along n: an "ouch".
+bump_off :: proc(s: ^State, n: Vec2) {
+	b := &s.ball
+	bt := &s.tuning.ball
+	b.vel = n * bt.bump + Vec2{0, -bt.bump * 0.5}
+	b.hit_flash = 0.3
+	s.stats.ouches += 1
+	haptic(s, 0.9, 0.2)
+}

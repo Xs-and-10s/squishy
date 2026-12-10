@@ -1,0 +1,125 @@
+/*
+Touches to actions.
+
+	Move   hold anywhere left of the ball (on screen) to roll left, right of
+	       it to roll right. Every finger that is still a move finger
+	       (gestures.is_move_finger) votes; a finger right on top of the ball
+	       doesn't.
+	Swipe  kick (kick.odin).
+	Spin   disc in the air, duck on the ground (physics.odin).
+	Tap    back to a ball.
+
+A finger counts as a move finger the moment it lands, so rolling has no
+delay; if it turns into a swipe or spin in its first move_lock seconds it
+stops moving the ball. The cost is a nudge of a few frames toward wherever
+a swipe started.
+*/
+package game
+
+import "../gestures"
+
+Touch_Phase :: gestures.Touch_Phase
+Touch_Event :: gestures.Touch
+
+touch :: proc(s: ^State, e: Touch_Event) {
+	gestures.feed(&s.recognizer, e)
+	if e.phase == .Down && in_neutral(s, e.pos) {
+		// Squishy's own column: never moves the ball. In the air it's a
+		// hang tap; on the ground it charges a dash.
+		gestures.set_charge(&s.recognizer, e.id)
+		if s.ball.grounded {
+			s.ball.charge_finger, s.ball.charge_t = e.id, 0
+			note_input(s, "col touch: charge")
+		} else if s.ball.used_hang {
+			note_input(s, "col touch: hang used up")
+		} else if !s.tuning.kick.hang_on_wall && on_wall(s) {
+			note_input(s, "col touch: wall, no hang")
+		} else if s.tuning.kick.hang_on_wall || !on_wall(s) {
+			// (On a wall it's just where a wall-jump swipe starts.) Only the
+			// touch that actually begins a hang is its finger: a later touch
+			// on the column during the hang is a hang move's swipe.
+			if start_hang(s) {
+				s.ball.hang_finger = e.id
+				note_input(s, "col touch: HANG")
+			}
+		}
+	}
+	for g in gestures.take(&s.recognizer) do handle_gesture(s, g)
+}
+
+// Is a point (pt) in Squishy's column, for a touch landing there? At speed
+// the column is wider (neutral_speed_pt per u/s) and centered a moment
+// ahead of the ball (neutral_lead s), where a thumb aiming at a moving
+// Squishy actually lands.
+in_neutral :: proc(s: ^State, p: Vec2) -> bool {
+	if s.screen.x <= 0 do return false
+	c, half := column_pt(s)
+	return abs(p.x - c) <= half
+}
+
+// The column a touch can land in: center x and half width, in pt.
+column_pt :: proc(s: ^State) -> (center, half: f32) {
+	// The span from the ball to where it will be, padded each side.
+	b := &s.ball
+	now := world_to_px(s, b.pos).x / s.px_per_pt
+	ahead := world_to_px(s, b.pos + {b.vel.x * s.tuning.neutral_lead, 0}).x / s.px_per_pt
+	pad := neutral_half(s) + abs(b.vel.x) * s.tuning.neutral_speed_pt * 0.5
+	return (now + ahead) * 0.5, abs(ahead - now) * 0.5 + pad
+}
+
+neutral_half :: proc(s: ^State) -> f32 {
+	return max(s.tuning.neutral_pt, s.tuning.ball.radius * px_per_u(s) / s.px_per_pt)
+}
+
+cancel_touches :: proc(s: ^State) {
+	gestures.cancel_all(&s.recognizer)
+}
+
+handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
+	switch g.kind {
+	case .Swipe:
+		swipe(s, g.dir, {finger = g.finger, from = g.pos, len = g.len, hold = g.hold, charge = g.charge}) // logs the kick, or "swipe" when nothing was in reach
+	case .Spin:
+		log_event(s, g.kind)
+		note_input(s, "wiggle %.0f: %s", g.angle, tilt_name(gestures.snap_tilt(g.angle)))
+		spin(s, g.angle)
+	case .Tap:
+		if s.ball.form != .Ball {
+			log_event(s, g.kind)
+			cancel_form(s)
+			haptic(s, 0.4, 0.6)
+		}
+	case .None:
+	}
+}
+
+// -1, 0 or +1 from the fingers and (desktop) the keys.
+// Also sets ball.move_far: how far (0 to 1, over brake_reach_pt) beyond
+// Squishy's column the farthest finger pushing that way is. Braking scales
+// with it. Keys count as all the way.
+move_intent :: proc(s: ^State) -> f32 {
+	sum := s.key_move
+	far: [2]f32 // left, right
+	if s.key_move < 0 do far[0] = 1
+	if s.key_move > 0 do far[1] = 1
+	if s.screen.x > 0 {
+		ball_pt := world_to_px(s, s.ball.pos).x / s.px_per_pt
+		dead := neutral_half(s)
+		reach := max(s.tuning.ball.brake_reach_pt, 1)
+		for &f in s.recognizer.fingers {
+			if !gestures.is_move_finger(&f) do continue
+			dx := f.pos.x - ball_pt
+			k := clamp((abs(dx) - dead) / reach, 0, 1)
+			if dx > dead {
+				sum += 1
+				far[1] = max(far[1], k)
+			} else if dx < -dead {
+				sum -= 1
+				far[0] = max(far[0], k)
+			}
+		}
+	}
+	m := clamp(sum, -1, 1)
+	s.ball.move_far = m < 0 ? far[0] : (m > 0 ? far[1] : 0)
+	return m
+}

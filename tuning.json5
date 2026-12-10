@@ -1,0 +1,227 @@
+// Squishy tuning: every feel number lives here. It is compiled into the game
+// (src/game/tuning.odin, which also has the defaults), so edit it and rebuild:
+// scripts/run_desktop.sh on a computer, or press Run in Xcode for the phone.
+// Leave a value out to get its default. A typo is logged and the defaults
+// are used, so the game always starts.
+//
+// Units: u = world units (the ball is 0.9 u across), seconds, degrees.
+// Gesture distances are in points (pt; an iPhone is ~393 pt wide upright).
+// Everything is a first guess until it's been felt on a phone.
+{
+  sim_hz: 120,            // physics ticks per second
+  view_short: 12,         // u across the screen's short side (smaller = closer)
+  camera_follow: 6,       // how fast the camera catches up
+  camera_lookahead: 0.25, // s of velocity the camera looks ahead
+  camera_ball_max_y: 0.7, // the ball never sits lower than this much of the way down the screen
+                          // (keeps jump swipes away from the bottom edge: iOS Reachability)
+  camera_edge_margin: 0.25, // the ball never sits closer than this much of the width to either side
+                          // (beyond the room is drawn solid), so the left and right move zones
+                          // are always at least this wide
+  neutral_pt: 30,         // pt each side of the ball's x: Squishy's own column. Touching it
+                          // doesn't move you; in the air it's a hang tap, on the ground a dash charge
+  neutral_speed_pt: 3,    // at speed, the column for touches landing there is wider by this per u/s...
+  neutral_lead: 0.15,     // ...and stretches this many s ahead of Squishy (where a thumb aiming at a
+                          // moving Squishy lands)
+  debug_overlay: true,    // finger rings, move line, gesture/kick log (F1 on desktop)
+  haptics: true,          // iPhone only
+
+  // Touch gestures (docs/controls.md).
+  gestures: {
+    move_slop: 14,        // pt: a finger that stays within this is holding to move...
+    move_lock: 0.14,      // ...and once held this long, it's a move finger for good
+    tap_max: 0.22,        // s: a quick touch-and-lift (cancels the disc)
+    swipe_min: 28,        // pt: shortest swipe (kick)
+    swipe_max_time: 0.35, // s: a slower stroke is a drag, not a swipe
+    band_swipe_early: 70, // pt: the same for a finger that landed on Squishy's column: longer, so
+                          // a wiggle there has room before a swipe would fire
+    swipe_early: 40,      // pt: a straight stroke this long kicks before you lift (0 = only on lift);
+                          // a jump then keeps growing as the stroke goes on
+    flick_min: 40,        // pt: a held move finger that flicks this far kicks too (0 = off)...
+    flick_up_only: true,  // ...upward only: jump while rolling without lifting your thumb;
+                          // sliding sideways between the zones just moves
+    spent_slides: true,   // after a swipe fires, keep the finger down and slide it sideways:
+                          // it's a move finger again (steer a jump in the air)
+    // Disc = the pizza-dough wiggle, starting on Squishy's column (neutral band).
+    spin_leg_min: 12,     // pt: each back-and-forth leg of the wiggle
+    spin_reversals: 1,    // 1 = there and back is enough (2 = there, back, there)
+    spin_window: 0.8,     // s: the whole wiggle within this
+    reversal_deg: 110,    // a turn sharper than this is "back"
+    spin_band_only: true, // only a finger that landed on Squishy's column can wiggle into a disc
+    sample_step: 4,       // pt between direction samples
+  },
+
+  ball: {
+    radius: 0.45,
+    gravity: 38,
+    max_fall: 18,         // never fall faster than this (slow enough to steer)
+    roll_accel: 28,       // holding left/right on the ground
+    roll_max: 9,          // top speed from rolling at first...
+    run_accel: 3,         // ...keep holding and it keeps building, slowly...
+    run_max: 14,          // ...up to this
+    critical_speed: 12.5, // rolling this fast: jumps are higher and the goo glows (0 = off)
+    critical_jump: 1.2,   // jump speed times this at critical speed
+    fall_gravity: 1.5,    // gravity times this while falling (SMW: heavier down than up)
+    wall_slide: 2,        // in the air, holding into a wall: stick and slide down this slowly
+    brake: 60,            // turning round (or landing against your motion), finger far away...
+    brake_near: 0.3,      // ...times this with the finger just outside Squishy's column
+    brake_reach_pt: 120,  // pt beyond the column for full braking
+    ground_friction: 18,  // slowing down with nothing held
+    air_accel: 20,
+    air_max: 9,
+    air_drag: 0.15,
+    bounce: 0.35,         // 0 = no bounce on hard landings, 1 = superball
+    bounce_min: 9,        // impacts slower than this don't bounce
+    speed_hit: 12.5,        // ramming an enemy this fast hurts it (0 = off); spiked ones are immune
+    bump: 7,              // knock-back from touching an enemy otherwise
+    updraft_push: 0.25,   // how much the round ball feels an updraft (the disc feels all of it)
+  },
+
+  // Kick = swipe, snapped to 8 directions (N, NE, E, SE, S, SW, W, NW).
+  // See src/game/kick.odin for what each direction does where.
+  kick: {
+    reach: 0.6,           // u from the ball's surface to a wall/floor/ceiling ("touching")
+    enemy_reach: 1.3,     // u from the ball's surface to an enemy's
+    cone: 50,             // deg: an enemy this far off the swipe still gets kicked
+    cooldown: 0.12,
+    swipe_up_jumps: true, // swipe up on the ground: jump too (toward the swipe)
+
+    // Jump height follows the swipe's length on the glass: a short flick is a
+    // hop (ground_speed, ~2 u), full_jump_in inches or more is a full jump
+    // (full_jump_speed, ~5.3 u). The jump launches as soon as the swipe is
+    // recognized and keeps growing while the finger keeps going.
+    ground_speed: 12.5,
+    full_jump_speed: 20,
+    full_jump_in: 0.75,
+    pt_per_inch: 160,     // iPhones are about 153 to 163 pt per inch
+    jump_grow_time: 0.25, // s after launch the swipe can still grow the jump
+    ground_lateral: 5,    // diagonal swipes push sideways
+    coyote: 0.1,          // s after rolling off an edge that a ground jump still works
+    coast: 0.3,           // s at speed after letting go of a direction before friction (lift the
+                          // thumb to swipe without losing critical speed)
+
+    // On a wall: S = same-wall jump (climb it), SE/SW into it = opposite-wall
+    // jump (leap across), E/W into it = bounce off keeping vertical speed.
+    samewall_up: 12,
+    samewall_in: 2,
+    oppo_up: 14,
+    oppo_out: 10,
+    wall_bounce: 12,
+    wall_coyote: 0.1,     // s after drifting off a wall that a wall jump still works
+    wall_stick: 0.15,     // s a wall holds you while you hold away from it
+    wall_snap: true,      // a same-wall jump presses you right back against the wall
+    wall_flicks: true,    // on a wall, a resting thumb can flick down (S/SE/SW) to wall-jump
+    wall_hints: true,     // on a wall, faint arrows show the wall-jump swipes (climb, leap), in rooms
+                          // that turn the aids on (the sandbox does; early levels only later)
+    wall_aid_height: 3,   // u: the glow and arrows only beside walls this tall, not platform edges
+    ground_band_waits: true, // on the ground, a swipe from Squishy's column fires on lift, so the
+                          // slide wiggle can't turn into a jump halfway
+    hang_on_wall: false,  // on a wall, touching Squishy's column doesn't start a hang (it'd turn
+                          // a swipe S into a thump)
+
+    ceiling_speed: 18,    // N under a ceiling, in the air: propelled down
+
+    double_jump_speed: 11, // N/NE/NW in the air (abilities.double_jump)
+    double_jump_side: 8,  // NE/NW: sideways speed (at least)
+    dash_speed: 15,       // E/W/SE/SW in the air (abilities.air_dash), or E/W after a charge on the ground
+    dash_hits: true,      // an air dash hurts plain enemies it runs into
+    enemy_refresh: true,  // kicking an enemy in the air gives back double jump, air dash and hang
+    dash_time: 0.2,       // s with no gravity
+    dash_charge: 0.2,     // s holding a finger on Squishy's column before a flick E/W dashes
+
+    // Hang tap: in the air, touch Squishy's column. Heavy slow motion for
+    // hang_time s (once per airtime), then swipe: N high jump, NE/NW oblique
+    // jump, E/W dash, S ground thump.
+    hang_time: 1.0,
+    hang_scale: 0.12,     // Squishy's clock during the hang (0.12 = about 8x slower)
+    hang_arm: 0,          // s the touch must rest on the column before its own swipe is a hang move;
+                          // quicker, it's a plain swipe. 0 = touch the column and swipe in one
+                          // motion is a hang move, any direction (a second finger always counts)
+    hang_quick_up: true,  // with hang_arm > 0: N/NE/NW in one motion still count
+    hang_high: 22,
+    hang_oblique: 18,
+    hang_dash: 18,
+    thump_speed: 32,      // S after a hang: straight down, sideways speed killed; hurts what it lands on
+    thump_radius: 1.5,    // u: landing hurts enemies this near
+    thump_hits_spiked: false, // spiked ones too (else you bounce off them unhurt)
+    attack_pop: 20,       // thumping or down-dashing onto an enemy pops you up this fast (about a full jump)
+    dash_pop_side: 7,     // ...a down-dash's pop goes this fast sideways too
+    plow_refreshes_hang: true, // a sideways air dash plows through an enemy and gives back the hang
+    double_jump_attacks: true, // a double jump rising into an enemy hurts it, gives back hang + double jump
+    double_jump_attacks_need_hang: true, // ...only a hang's jump (N/NE/NW after a hang tap) attacks
+    air_dash_needs_hang: true, // air dashes (E/W/SE/SW) only during a hang tap; a plain sideways swipe
+                          // in the air does nothing
+
+    enemy_knock: 14,
+    enemy_recoil: 5,
+    enemy_pop: 9,         // airborne hits bounce you up at least this fast
+  },
+
+  // Moves that will become unlocks later; all on here to try them together.
+  abilities: {
+    double_jump: true,
+    air_dash: true,
+    ground_dash: true,    // hold on Squishy's column, then flick E/W
+    hang: true,           // hang tap
+  },
+
+  // Forgiveness: small helps you only notice when they're gone.
+  assist: {
+    jump_buffer: 0.15,    // s a swipe S/SE/SW in the air waits for the floor (swipe just before landing)
+    kick_buffer: 0.12,    // s any other swipe waits for a wall/enemy/ceiling to come in reach
+    apex_band: 3,         // u/s: near the top of a jump (vertical speed under this)...
+    apex_gravity: 0.5,    // ...gravity times this: a little hang time (1 = off)
+    corner_nudge: 0.3,    // u: rising into a ledge's underside corner by this little, slip round it (0 = off)
+    corner_absorb: true,  // corners squish and keep only the speed along them: no bounce, no fling
+    ledge_pop: 0.5,       // u: hit a platform's side with your center this close below its top,
+                          // moving toward it, and you roll up onto it (0 = off)
+    ledge_pop_knock: 8,   // a plain enemy standing there gets shoved back this fast...
+    ledge_pop_damage: false, // ...and hurt too if true (a full implicit kick). A spiked one blocks the pop.
+  },
+
+  // Disc = spin gesture in the air. A flat plate: air across its face is
+  // resisted hard, along its edge barely, and some of the across-face speed
+  // becomes along-edge speed downhill (strongest at 45°).
+  disc: {
+    gravity_scale: 1,
+    normal_drag: 7,
+    plane_drag: 0.25,
+    lift: 0.55,
+    max_speed: 22,
+    air_control: 6,       // holding left/right in disc form
+    enter_keep: 1,        // velocity kept on turning into a disc
+    duck_on_ground: true, // spin on the ground: duck into a flat slide
+    duck_radius: 0.6,     // ducked collider, times the ball's (slides under low gaps)
+    duck_friction: 4,
+  },
+
+  enemy: {
+    radius: 0.55,
+    hp_plain: 1,          // kicks to defeat the plain one on the dais
+    hp_spiked: 2,
+    speed: 2.5,
+    stun: 0.5,
+    respawn: 2.0,
+    contact_cd: 0.4,
+  },
+
+  // The goo (src/game/metaball.odin). Colours are [r, g, b, a], 0 to 1.
+  look: {
+    color_rim: [0.55, 0.85, 1.0, 0.9],   // the edge (denser, like a meniscus)
+    color_core: [0.1, 0.35, 0.95, 0.45], // deep inside (clearer)
+    wall_glow: 0.5,       // on a wall the goo glows this much (0 = off)
+    detail: 96,           // texels across the blob
+    blobs: 8,             // satellite blobs round the core
+    wobble_stiff: 260,
+    wobble_damp: 14,
+    wobble_inertia: 0.012,
+    squash_stiff: 220,
+    squash_damp: 13,
+    squash_impact: 0.022, // squash per u/s of impact
+    squash_max: 0.45,
+    stretch: 0.012,       // stretch per u/s of speed in the air
+    stretch_max: 0.25,
+    disc_long: 1.6,       // disc size, times the ball's diameter
+    disc_thin: 0.38,
+    morph: 14,            // ball <-> disc morph speed
+  },
+}

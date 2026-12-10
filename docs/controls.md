@@ -1,0 +1,230 @@
+# Controls (sandbox)
+
+Three touch controls, all relative to Squishy, anywhere on the screen.
+Every number below is in `tuning.json5`.
+
+## Move: hold left or right of the ball
+
+Hold a finger anywhere on the screen left of the ball (its x on screen) to
+roll left, right of it to roll right. A finger right on top of the ball
+(within its radius) does nothing, and a finger on each side cancels out.
+
+A finger moves the ball **the moment it lands**: no delay before rolling.
+If, within `move_lock` (0.14 s), it leaves `move_slop` (14 pt), it may be the
+start of a swipe or spin and stops moving the ball; if it turns out to be
+neither (it's still going after `swipe_max_time`, 0.35 s), it's a slide and
+moves the ball again. So landing in the neutral zone and sliding left or
+right, or sliding from one side across to the other, keeps moving you.
+
+**Steer a jump** (`spent_slides`): after a swipe fires, keep the finger
+down and slide it sideways: it's a move finger again, so where it is (left
+or right of Squishy) steers you in the air.
+
+The camera keeps Squishy at least `camera_edge_margin` (25%) of the width
+from either side of the screen (past the room's edge is drawn solid), so
+the move zone on the wall side is never squeezed against the screen edge.
+
+Holding at top rolling speed (`roll_max` 9 u/s) keeps building speed slowly
+(`run_accel`) up to `run_max`. From `critical_speed` (12.5 u/s) on, the goo
+glows and jumps are `critical_jump` (1.2x) higher. The runway from the
+middle of the room to the updraft is long enough to get there.
+
+In the air, holding into a wall is a **wall slide**: you stick and slide
+down it slowly (`ball.wall_slide`), and roll into it once you reach the
+floor.
+
+## Kick: swipe
+
+One gesture for every kick. The swipe is snapped to one of **eight
+directions** (N, NE, E, SE, S, SW, W, NW) and then:
+
+| Where                     | Swipe              | Result                                                                   |
+|---------------------------|--------------------|--------------------------------------------------------------------------|
+| an enemy in reach that way| toward it          | the attack. On a wall with a wall move (below), you do that too; otherwise you recoil (and pop up if airborne) |
+| on a wall, in the air     | S                  | **same-wall jump**: pressed into the wall and up it; repeat to climb (Mega Man X) |
+| on a wall                 | SE/SW into the wall| **opposite-wall jump**: leap up and away, to the wall or platform across |
+| on a wall                 | E/W into the wall  | bounce off, vertical speed kept                                          |
+| under a ceiling, in the air | N/NE/NW          | propelled down                                                           |
+| on the ground             | S/SE/SW            | jump; a diagonal pushes you sideways, away from the kick                 |
+| on the ground             | N/NE/NW            | the same jump (as high as a swipe down), toward the swipe (`swipe_up_jumps`) |
+| in the air                | N/NE/NW            | **double jump**, once per airtime; NE/NW really go that way (`double_jump_side`). It doesn't attack; a hang tap's N/NE/NW jumps do (`double_jump_attacks_need_hang`) |
+| in a hang tap             | E/W, SE/SW         | **air dash**, only during a hang tap (`air_dash_needs_hang`; without one, a sideways swipe in the air does nothing); hurts plain enemies (`dash_hits`). SE/SW waits instead if a floor or wall is about to come in reach (it becomes that jump) |
+| on the ground, after a charge | E/W            | **ground dash** (see Squishy's column below)                             |
+
+"On a wall" means within `kick.reach` (0.6 u) of it. Landing or touching a
+wall, or kicking an enemy in the air (`enemy_refresh`), gives back the
+double jump, air dash and hang. The abilities can be
+switched off in `abilities` (they're meant to be unlocks later).
+
+**Jump height follows the swipe's length on the glass.** A short flick is
+a hop (about 2 u); a swipe of `full_jump_in` (0.75 in, about 120 pt) or
+longer is a full jump (about 5.3 u), plenty for each 3 u step of the
+staircase. The jump launches as soon as the swipe is recognized
+(`swipe_early`, 40 pt) and keeps growing for `jump_grow_time` while your
+finger keeps going, so there's no waiting for the lift. Falling is heavier
+than rising (`fall_gravity`), like Super Mario World.
+
+**Jumping at critical speed.** Two ways that keep your speed: flick your
+rolling thumb upward without lifting it (`flick_up_only`: only upward
+flicks of a held thumb count, sideways slides stay movement), or lift it
+and swipe: for `coast` (0.3 s) after letting go at speed there's no
+friction.
+
+**Squishy's column** (`neutral_pt`, 30 pt each side of the ball; for a touch
+landing there, wider at speed by `neutral_speed_pt` per u/s and stretched
+`neutral_lead` s ahead of a moving Squishy, the faint
+band on the overlay) doesn't move you. Touching it:
+
+- **in the air: hang tap.** Touch the column and swipe in one motion, or
+  tap first and then swipe, or rest and swipe: all are hang moves, every
+  direction. (`hang_arm` > 0 makes one-motion swipes plain swipes, except
+  upward ones with `hang_quick_up`.) Heavy slow motion (`hang_scale`, about 8x
+  slower) for `hang_time` (1 s), once per airtime. Then swipe: **N** high
+  jump, **NE/NW** oblique jump, **E/W** dash, **S** ground thump:
+  sideways speed killed, straight down at `thump_speed`; it hurts the enemy
+  it lands on (bouncing you up) and any within `thump_radius` (1 u) of where
+  it lands. Spiked enemies are immune (you bounce off unhurt) unless
+  `thump_hits_spiked`. Thumping onto an enemy pops you up `attack_pop`
+  (20, a full jump). Tap and lift
+  first, or keep the finger down and swipe from it.
+- **on the ground: dash charge.** Hold it for `dash_charge` (0.2 s; the
+  ring turns gold), then flick **E/W** to dash. A plain sideways swipe no
+  longer dashes, so small moves stay small.
+
+**Coyote time.** For `coyote` (0.1 s) after rolling off an edge, a swipe
+down still jumps off the ground you just left (it beats a same-wall jump off
+the ledge's side).
+
+**Braking** (turning round, or landing against your motion) scales with
+how far from Squishy your finger is: `brake_near` (0.3x) just outside
+Squishy's column, full `brake` at `brake_reach_pt` (120 pt) beyond it.
+
+Details:
+
+- **Buffer.** A swipe with nothing to do waits for a target: a swipe
+  S/SE/SW waits `assist.jump_buffer` (0.15 s), so swiping down just before
+  landing still jumps; anything else waits `assist.kick_buffer` (0.12 s), so
+  a swipe just before a wall or enemy is in reach still counts.
+- **Fast swipes fire early.** A swipe fires when you lift, or as soon as a
+  straight stroke is `swipe_early` (70 pt) long, whichever comes first.
+- **Speed is an attack** (no charge move): touching an enemy at
+  `ball.speed_hit` (12.5 u/s, critical speed) or faster hurts it, unless
+  it's spiked. Slower, or spiked, you're bumped off. There's no player
+  health yet; bumps count as "ouch" on the overlay.
+- The plain enemy on the dais goes down in one kick, the spiked one in two.
+- Kicking while a disc turns you back into a ball first.
+
+## Forgiveness (`assist` in tuning.json5)
+
+- **Corner correction.** Rising into the underside corner of a ledge by at
+  most `corner_nudge` (0.3 u), Squishy slips round it instead of bonking.
+  Speed is kept.
+- **Ledge pop.** Hitting a platform's side with Squishy's center at most
+  `ledge_pop` (0.5 u) below its top, moving toward it (or holding toward
+  it), rolls Squishy up onto it. The 1 u dais is just too tall to pop from
+  the floor, but falling or jumping short onto it pops. A plain enemy at
+  the top is shoved back (`ledge_pop_knock` 8) and stunned, unhurt; set
+  `ledge_pop_damage` to make the pop a full kick. A spiked enemy blocks the
+  pop and bumps you off.
+- **Corners absorb.** Hitting a corner (not a flat face) never bounces and
+  never flings sideways: the goo keeps only its speed along the corner
+  (`corner_absorb`; false brings the old bounce back).
+- **Apex hang.** Round the top of a jump (vertical speed under `apex_band`,
+  3 u/s), gravity is `apex_gravity` (0.5x): a little time to aim.
+- **Walls are sticky** (`kick.wall_*`). On a wall in the air the goo
+  glows (`look.wall_glow`) and faint arrows show the two wall jumps:
+  "climb" (swipe S) and "leap" (swipe down into the wall)
+  (`wall_hints`). Only beside true walls (`wall_aid_height` 3 u, not
+  platform edges) and only in rooms that turn them on (`room.wall_aids`:
+  the sandbox does; later, only the first levels). Opposite-wall jumps go higher and faster (`oppo_up` 14,
+  `oppo_out` 10) and the wall slide is slower (`wall_slide` 2).
+  - a swipe that starts on Squishy's column is just a swipe, not a hang tap
+    (`hang_on_wall`), so swipe S from right on Squishy and you climb;
+  - a thumb resting on the screen can flick down (S/SE/SW) to wall-jump
+    without lifting (`wall_flicks`; elsewhere held thumbs only flick up);
+  - holding away from the wall, it holds you `wall_stick` (0.15 s) first;
+  - drift off it and wall jumps still work for `wall_coyote` (0.1 s);
+  - a same-wall jump snaps you back against the wall (`wall_snap`).
+- **Ledge pop also catches top corners**: arriving at a platform's top
+  corner with your center a little above its top rolls you onto it
+  instead of stalling on the corner.
+- **Fall-speed cap.** `ball.max_fall` is 18 u/s (was 24), slow enough to
+  steer on the way down.
+
+## Attacks in the air (enemy ladders)
+
+- **Thump** onto an enemy: hurt it, pop up a full jump (`attack_pop`).
+- **Downward air dash** (SE/SW, from a hang) into one: hurt it, pop off diagonally
+  (`attack_pop` up, `dash_pop_side` sideways).
+- **Sideways air dash** (E/W, from a hang) into one: plow straight through at full speed, and
+  the hang comes back (`plow_refreshes_hang`).
+- **A hang tap's jump** (N/NE/NW) rising into one: hurt it and keep climbing; the double
+  jump and hang come back (`double_jump_attacks`).
+- Spiked enemies only take kicks (two); everything else bumps you off.
+
+## Disc: spin (the pizza-dough wiggle)
+
+Put a finger on **Squishy's column** (the neutral band), then wiggle it
+quickly there and back, an ellipse that's almost a line: one reversal
+(`spin_reversals` 1) of legs at least `spin_leg_min` (12 pt) within
+`spin_window` (0.8 s). The finger may rest on the column first for as long
+as you like. A wiggle that starts anywhere else does nothing
+(`spin_band_only`), so it's never mistaken for a swipe or a move.
+
+In the air the band touch starts a hang tap at once; the wiggle cancels it
+(normal time again, and the hang is still yours for later). On the ground a swipe from the column fires on lift (`ground_band_waits`),
+so a big first wiggle leg can't jump before the finger comes back; and a
+there-and-back the sampler didn't call (round ends, long legs) still counts
+as a wiggle on lift. A single flick
+from the band, with no wiggle back, stays a swipe (the hang moves, or the
+ground dash). So that a wiggle has room, a swipe from the band fires early
+only after `band_swipe_early` (70 pt), or on lift.
+
+The wiggle's angle locks the disc's tilt to the nearest of four, each
+owning a 45° sector (so anything within 22.5° of level is flat):
+
+| Wiggle along (within 22.5°) | Tilt               | Flies like                                   |
+|------------------------|--------------------|----------------------------------------------------|
+| level                  | flat               | floats, keeps its speed; sails up an updraft       |
+| diagonal down-right    | 45° down-right     | a fast dive along the slope, to the right          |
+| diagonal down-left     | 45° down-left      | the same, to the left                              |
+| vertical               | vertical (on edge) | drops like a knife, sideways drift killed          |
+
+The disc is a flat plate: air across its face is resisted hard
+(`disc.normal_drag`), along its edge barely (`disc.plane_drag`), and some of
+the across-face speed it loses becomes along-edge speed downhill
+(`disc.lift`, strongest at 45°, none flat or on edge). Because it pushes
+against the *air*, an **updraft** (the green column on the right) lifts it
+like a sail. The round ball barely feels the updraft.
+
+- **Spin again** (from the band) in the air to change the tilt.
+- Measured headless: dropped into the updraft, the flat disc rises about
+  11 u in 2 s and is still climbing (about 6 u/s); 45° dives out of it
+  sideways; on edge it just drops.
+- **Tap** (a quick touch-and-lift anywhere) turns it back into a ball.
+  Landing does too. So does kicking.
+- **On the ground**, a spin **ducks**: a flat, low slide (`disc.duck_radius`
+  shrinks the collider, so you can slide under low gaps). Tap to stand up
+  (only where there's room).
+- Holding left/right steers the disc a little (`disc.air_control`).
+
+## Debug overlay: what your touches were read as
+
+Under the state line, the last four touches as the game read them, newest
+first: `N 85pt col 0.04s quick!: double jump` means a swipe N, 85 pt long,
+starting on Squishy's column (`col`), held 0.04 s first; `hang` means it
+came during a hang tap, `quick!` that it started moving too soon after
+the touch that began the hang (`hang_arm`), so the hang was dropped and it
+was a plain swipe. `col touch: HANG` / `charge` / `hang used up` say what a
+touch on the column did; `wiggle 12: flat` a disc wiggle.
+
+## Not tested yet
+
+- Everything here was tuned headless (unit tests and rendered frames), not
+  by hand. Feel on a real phone is unknown.
+- The disc collides as a circle; flying it edge-on through a gap narrower
+  than the ball doesn't work yet.
+- Water, health, camera polish and orientation-based secrets are out of
+  scope for the sandbox. Portrait and landscape both work: the screen's
+  short side always shows `view_short` (12 u), so upright shows more height
+  and sideways more width.

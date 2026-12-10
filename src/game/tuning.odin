@@ -1,0 +1,273 @@
+/*
+Every feel number, in one struct. Systems read s.tuning and never hardcode a
+value. Defaults live here; tuning.json5 at the repo root overrides them and
+is compiled in (#load), so on a phone you edit it and press Run again.
+
+Units: distances in u (world units; the ball is a little under 1 u across),
+speeds in u/s, accelerations in u/s², times in seconds, angles in degrees.
+Gesture distances are in points (pt) on the screen.
+
+All values are first guesses until they've been felt on a phone.
+*/
+package game
+
+import "core:encoding/json"
+import "core:log"
+
+import "../gestures"
+
+TUNING_FILE :: #load("../../tuning.json5")
+
+Tuning :: struct {
+	sim_hz:           int, // fixed physics ticks per second
+	view_short:       f32, // u of world across the screen's short side
+	camera_follow:    f32, // how quickly the camera catches up (1/s)
+	camera_lookahead: f32, // s of velocity the camera looks ahead
+	camera_ball_max_y: f32, // the ball never sits lower than this fraction of the screen (0 top, 1 bottom)
+	camera_edge_margin: f32, // the ball never sits closer than this fraction of the width to a side (shows solid beyond the room)
+	neutral_pt:       f32, // pt each side of the ball's x: Squishy's own column (no move; hang tap, dash charge)
+	neutral_speed_pt: f32, // ...wider by this many pt per u/s of speed, for touches landing there...
+	neutral_lead:     f32, // ...and stretched this many s ahead of a moving ball
+	debug_overlay:    bool, // touches, gestures, kick targets (F1 on desktop)
+	haptics:          bool, // iPhone only
+
+	gestures: gestures.Config,
+	ball:     Ball_Tuning,
+	kick:     Kick_Tuning,
+	disc:     Disc_Tuning,
+	enemy:    Enemy_Tuning,
+	look:     Look_Tuning,
+	abilities: Abilities,
+	assist:   Assist_Tuning,
+}
+
+// Platformer forgiveness: small helps you don't notice, only miss when gone.
+Assist_Tuning :: struct {
+	jump_buffer:      f32, // s a swipe S/SE/SW with no floor waits for one (swipe just before landing)
+	kick_buffer:      f32, // s any other swipe with no target waits for a wall/enemy/ceiling
+	apex_band:        f32, // u/s: near the top of a jump (|vertical speed| below this)...
+	apex_gravity:     f32, // ...gravity times this (a little hang time; 1 = off)
+	corner_nudge:     f32, // u: rising into a ledge's corner by at most this, slip round it (0 = off)
+	corner_absorb:    bool, // corners squish and keep only the speed along them, never bounce or fling
+	ledge_pop:        f32, // u: hitting a platform's side with your center at most this below its top
+	                       // (moving toward it) rolls you up onto it (0 = off)
+	ledge_pop_knock:  f32, // a plain enemy at the top gets shoved back this fast...
+	ledge_pop_damage: bool, // ...and, if true, also hurt (a full implicit kick). Spiked ones block the pop.
+}
+
+// Moves that will be unlocks (Mega Man X style); on here to try them together.
+Abilities :: struct {
+	double_jump: bool, // swipe N/NE/NW in the air
+	air_dash:    bool, // swipe E/W in the air
+	ground_dash: bool, // hold a finger on Squishy's column, then flick E/W
+	hang:        bool, // touch Squishy's column in the air: hang, then N / NE / NW / E / W / S
+}
+
+Ball_Tuning :: struct {
+	radius:          f32,
+	gravity:         f32,
+	max_fall:        f32,
+	roll_accel:      f32, // holding left/right on the ground
+	roll_max:        f32, // top speed from rolling at first...
+	run_accel:       f32, // ...then keep holding and it builds slowly...
+	run_max:         f32, // ...up to this
+	critical_speed:  f32, // rolling this fast, jumps are higher (and you glow); 0 = off
+	critical_jump:   f32, // jump speed times this at critical speed
+	fall_gravity:    f32, // gravity times this while falling (SMW: heavier down than up)
+	wall_slide:      f32, // in the air, holding into a wall: slide down it no faster than this
+	brake:           f32, // decel when holding against your motion, finger far from Squishy...
+	brake_near:      f32, // ...times this with the finger just outside Squishy's column
+	brake_reach_pt:  f32, // pt beyond the column at which braking is full
+	ground_friction: f32, // decel with nothing held
+	air_accel:       f32,
+	air_max:         f32, // air control won't push past this (kicks can)
+	air_drag:        f32, // fraction of speed lost per second in the air
+	bounce:          f32, // restitution on hard impacts (0 = none, 1 = perfect)
+	bounce_min:      f32, // impacts slower than this don't bounce
+	speed_hit:       f32, // ramming an enemy at least this fast hurts it (0 = off)
+	bump:            f32, // knock-back from touching an enemy without hurting it
+	updraft_push:    f32, // fraction of the updraft the round ball feels (the disc feels all of it)
+}
+
+Kick_Tuning :: struct {
+	reach:          f32, // u from the ball's surface to a kickable surface
+	enemy_reach:    f32, // u from the ball's surface to an enemy's surface
+	cone:           f32, // deg: an enemy must lie within this of the (8-way) swipe
+	cooldown:       f32, // s between kicks
+	swipe_up_jumps: bool, // a swipe up with nothing above, while grounded, jumps anyway
+
+	ground_speed:   f32, // kick the ground: upward speed (the jump)
+	ground_lateral: f32, // ...plus sideways push away from a diagonal swipe
+
+	full_jump_speed: f32, // launch speed when the swipe is full length (ground_speed is a short flick's)
+	full_jump_in:   f32, // inches of swipe for a full jump (physical, on the glass)
+	pt_per_inch:    f32, // screen points per inch (iPhones: about 153 to 163)
+	jump_grow_time: f32, // s after launch the jump keeps growing while the swipe goes on
+	coyote:         f32, // s after rolling off an edge that a ground jump still works
+	coast:          f32, // s after letting go of a direction before friction starts (keeps speed for a swipe)
+	dash_charge:    f32, // s to hold a finger on Squishy's column (on the ground) before a flick E/W dashes
+
+	hang_time:      f32, // s (real time) the hang tap lasts
+	hang_scale:     f32, // how fast time runs for Squishy meanwhile (heavy slow motion)
+	hang_arm:       f32, // s the finger that began the hang must rest before its swipe is a hang move
+	                     // (quicker, it was just a swipe that started on Squishy's column)
+	hang_quick_up:  bool, // with hang_arm > 0: N/NE/NW in one motion still count (the hang's big jump)
+	hang_high:      f32, // after a hang: N = straight-up high jump...
+	hang_oblique:   f32, // ...NE/NW = an oblique jump this fast along the diagonal...
+	hang_dash:      f32, // ...E/W = a dash...
+	thump_speed:    f32, // ...S = ground thump: straight down this fast, sideways speed killed
+	thump_radius:   f32, // u: landing a thump hurts enemies this near (0 = only the one you land on)
+	attack_pop:     f32, // thumping or down-dashing onto an enemy pops you up this fast (about a full jump)
+	dash_pop_side:  f32, // ...a down-dash's pop also goes this fast sideways
+	plow_refreshes_hang: bool, // a sideways air dash through an enemy gives back the hang
+	double_jump_attacks: bool, // a double jump rising into an enemy hurts it (and gives back hang + double jump)
+	double_jump_attacks_need_hang: bool, // ...only the hang's jumps (N/NE/NW after a hang tap), not a plain double jump
+	air_dash_needs_hang: bool, // air dashes (E/W/SE/SW) only during a hang tap; a plain sideways swipe in the air does nothing
+	thump_hits_spiked: bool, // spiked enemies are hurt by a thump too (else you bounce off them unhurt)
+
+	samewall_up:    f32, // S on a wall: up the same wall...
+	samewall_in:    f32, // ...pressed into it this fast
+	oppo_up:        f32, // SE/SW into a wall: leap up...
+	oppo_out:       f32, // ...and away, to the wall across
+	wall_bounce:    f32, // E/W into a wall: speed away, vertical speed kept
+	wall_coyote:    f32, // s after leaving a wall (not by jumping) that a wall jump still works
+	wall_stick:     f32, // s a wall holds you while you hold away from it (in the air)
+	wall_snap:      bool, // a same-wall jump puts you right against the wall first
+	wall_flicks:    bool, // on a wall, a held thumb can flick S/SE/SW (wall jumps without lifting)
+	wall_hints:     bool, // on a wall, faint arrows show the wall-jump swipes (rooms that allow it)
+	wall_aid_height: f32, // u: the glow and arrows only beside walls at least this tall (not platform edges)
+	ground_band_waits: bool, // on the ground, a swipe from Squishy's column fires on lift (room for the slide wiggle)
+	hang_on_wall:   bool, // touching Squishy's column on a wall starts a hang (else it's just a swipe start)
+
+	double_jump_speed: f32,
+	double_jump_side: f32, // NE/NW double jump: sideways speed (at least)
+	dash_hits:      bool, // an air dash hurts plain enemies it hits (any speed)
+	enemy_refresh:  bool, // kicking an enemy in the air gives back double jump, air dash and hang
+	dash_speed:     f32,
+	dash_time:      f32, // s with no gravity
+
+	ceiling_speed:  f32, // kick the ceiling: downward speed
+
+	enemy_knock:    f32, // speed the enemy flies along the swipe
+	enemy_recoil:   f32, // speed back toward you
+	enemy_pop:      f32, // in the air, at least this much upward speed after a hit
+}
+
+Disc_Tuning :: struct {
+	gravity_scale:   f32, // gravity in disc form, times the ball's
+	normal_drag:     f32, // 1/s: how hard the disc resists moving across its face
+	plane_drag:      f32, // 1/s: ...and along its edge
+	lift:            f32, // fraction of the across-face speed it loses that becomes along-edge speed
+	max_speed:       f32,
+	air_control:     f32, // accel from holding left/right in disc form
+	enter_keep:      f32, // fraction of velocity kept on turning into a disc
+	duck_on_ground:  bool, // spin on the ground: duck into a flat slide
+	duck_radius:     f32, // collider radius while ducked, times the ball's
+	duck_friction:   f32, // decel while sliding ducked
+}
+
+Enemy_Tuning :: struct {
+	radius:     f32,
+	hp_plain:   int, // kicks to defeat the plain (ground) enemy
+	hp_spiked:  int,
+	speed:      f32,
+	stun:       f32, // s after a hit
+	respawn:    f32, // s after defeat
+	contact_cd: f32, // s between bumps
+}
+
+Look_Tuning :: struct {
+	color_rim:       [4]f32, // goo at its edge (denser, like a meniscus)
+	color_core:      [4]f32, // goo deep inside
+	wall_glow:       f32, // on a wall, the goo glows this much (0 = off)
+	detail:          int, // texels across the blob's texture (sharper edge, more CPU)
+	blobs:           int, // satellite blobs around the core (more = rounder, wobblier)
+	wobble_stiff:    f32, // satellites' spring back to shape
+	wobble_damp:     f32,
+	wobble_inertia:  f32, // how much the body's acceleration shoves the satellites
+	squash_stiff:    f32, // squash spring
+	squash_damp:     f32,
+	squash_impact:   f32, // squash per u/s of impact
+	squash_max:      f32,
+	stretch:         f32, // stretch per u/s of speed in the air
+	stretch_max:     f32,
+	disc_long:       f32, // disc length, times the ball's diameter
+	disc_thin:       f32, // disc thickness, times the ball's diameter
+	morph:           f32, // 1/s: ball <-> disc morph speed
+}
+
+DEFAULT_TUNING :: Tuning {
+	sim_hz           = 120,
+	view_short       = 12,
+	camera_follow    = 6,
+	camera_lookahead = 0.25,
+	camera_ball_max_y = 0.7,
+	camera_edge_margin = 0.25,
+	neutral_pt       = 30,
+	neutral_speed_pt = 3,
+	neutral_lead     = 0.15,
+	debug_overlay    = true,
+	haptics          = true,
+	gestures         = gestures.DEFAULT_CONFIG,
+	ball = {
+		radius = 0.45, gravity = 38, max_fall = 18,
+		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
+		critical_speed = 12.5, critical_jump = 1.2,
+		fall_gravity = 1.5, wall_slide = 2,
+		brake = 60, brake_near = 0.3, brake_reach_pt = 120, ground_friction = 18,
+		air_accel = 20, air_max = 9, air_drag = 0.15,
+		bounce = 0.35, bounce_min = 9,
+		speed_hit = 12.5, bump = 7, updraft_push = 0.25,
+	},
+	kick = {
+		reach = 0.6, enemy_reach = 1.3, cone = 50,
+		cooldown = 0.12, swipe_up_jumps = true,
+		ground_speed = 12.5, ground_lateral = 5,
+		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
+		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
+		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_quick_up = true, hang_high = 22, hang_oblique = 18, hang_dash = 18,
+		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
+		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
+		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
+		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false, ground_band_waits = true,
+		double_jump_speed = 11, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
+		ceiling_speed = 18,
+		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
+	},
+	disc = {
+		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55,
+		max_speed = 22, air_control = 6, enter_keep = 1,
+		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
+	},
+	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
+	look = {
+		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5,
+		detail = 96, blobs = 8,
+		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
+		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
+		stretch = 0.012, stretch_max = 0.25,
+		disc_long = 1.6, disc_thin = 0.38, morph = 14,
+	},
+	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true},
+	assist = {
+		jump_buffer = 0.15, kick_buffer = 0.12,
+		apex_band = 3, apex_gravity = 0.5,
+		corner_nudge = 0.3, corner_absorb = true,
+		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false,
+	},
+}
+
+load_tuning :: proc() -> Tuning {
+	t := DEFAULT_TUNING
+	from_file := t
+	if err := json.unmarshal(TUNING_FILE, &from_file, .JSON5); err != nil {
+		log.errorf("tuning.json5: %v; using defaults", err)
+	} else {
+		t = from_file
+	}
+	t.sim_hz = clamp(t.sim_hz, 30, 480)
+	t.view_short = max(t.view_short, 4)
+	t.look.detail = clamp(t.look.detail, 16, 256)
+	t.look.blobs = clamp(t.look.blobs, 3, MAX_BLOBS)
+	return t
+}

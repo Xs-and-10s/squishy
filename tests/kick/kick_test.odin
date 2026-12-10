@@ -1,0 +1,1232 @@
+// Kicks, the disc and the duck, on the real test room with default tuning.
+package kick_test
+
+import "core:math"
+import "core:testing"
+
+import game "../../src/game"
+
+DT :: f32(1.0 / 120.0)
+
+setup :: proc(pos: game.Vec2) -> ^game.State {
+	s := new(game.State)
+	game.init(s, game.DEFAULT_TUNING)
+	s.ball.pos = pos
+	run(s, 0.1) // settle: contacts are known after a tick
+	return s
+}
+
+run :: proc(s: ^game.State, secs: f32) {
+	for t := f32(0); t < secs; t += DT do game.tick(s, DT)
+}
+
+dir_deg :: proc(deg: f32) -> game.Vec2 {
+	a := deg * math.RAD_PER_DEG
+	return {math.cos(a), math.sin(a)}
+}
+
+last_kick :: proc(s: ^game.State) -> game.Kick_Kind {
+	k, _ := s.log[0].kind.(game.Kick_Kind)
+	return k
+}
+
+@(test)
+swipe_down_on_ground_jumps :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	testing.expect(t, s.ball.grounded, "starts on the floor")
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground)
+	testing.expect(t, s.ball.vel.y < -10, "going up")
+}
+
+@(test)
+diagonal_ground_kick_pushes_away :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	game.swipe(s, dir_deg(60)) // down-right
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground)
+	testing.expect(t, s.ball.vel.x < 0, "pushed left, away from the kick")
+}
+
+@(test)
+swipe_up_on_ground_jumps_anyway :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	game.swipe(s, dir_deg(270))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Jump_Fallback)
+	testing.expect(t, s.ball.vel.y < -10, "going up")
+}
+
+@(test)
+ceiling_kick_goes_down :: proc(t: ^testing.T) {
+	// Just under the low overhang (its underside is at y = 26).
+	s := setup({25, 29.5})
+	defer free(s)
+	s.ball.pos = {41, 26.8}
+	s.ball.vel = {}
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(270))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ceiling)
+	testing.expect(t, s.ball.vel.y > 10, "propelled down")
+}
+
+// In the shaft, against the left room wall (its face is at x = 2), high up.
+wall_setup :: proc() -> ^game.State {
+	s := setup({14, 29.5})
+	s.ball.pos = {2.5, 18}
+	s.ball.vel = {0, 3}
+	s.ball.coyote_t = 0 // teleported, not rolled off
+	run(s, 0.02)
+	return s
+}
+
+@(test)
+straight_into_wall_bounces_keeping_vertical :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	vy := s.ball.vel.y
+	game.swipe(s, dir_deg(180)) // W, into the wall
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Wall_Bounce)
+	testing.expect(t, s.ball.vel.x > 10, "bounced right")
+	testing.expect_value(t, s.ball.vel.y, vy) // vertical kept
+}
+
+@(test)
+down_on_wall_climbs_the_same_wall :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	y0 := s.ball.pos.y
+	for _ in 0 ..< 4 {
+		game.swipe(s, dir_deg(92)) // S (snapped)
+		testing.expect_value(t, last_kick(s), game.Kick_Kind.Same_Wall_Jump)
+		s.key_move = -1 // hold into the wall between jumps
+		run(s, 0.45)
+		testing.expect(t, s.ball.pos.x < 3, "stays on the wall")
+	}
+	testing.expectf(t, s.ball.pos.y < y0 - 3, "climbed: %v -> %v", y0, s.ball.pos.y)
+}
+
+@(test)
+down_into_wall_leaps_to_the_opposite_wall :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	game.swipe(s, dir_deg(130)) // SW, into the left wall
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Oppo_Wall_Jump)
+	testing.expect(t, s.ball.vel.x > 5 && s.ball.vel.y < -5, "up and away")
+	// The pillar across the shaft (face at x = 5) is reached while still rising-ish.
+	run(s, 0.3)
+	side, _ := game.wall_near(s)
+	testing.expectf(t, side == 1, "on the pillar: %v", s.ball.pos)
+	// ...and leap back.
+	game.swipe(s, dir_deg(45)) // SE, into the right-hand wall
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Oppo_Wall_Jump)
+	testing.expect(t, s.ball.vel.x < -5, "back left")
+}
+
+@(test)
+wall_slide :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	s.key_move = -1 // hold into the wall
+	run(s, 0.5)
+	testing.expect(t, s.ball.sliding, "sliding")
+	testing.expect(t, s.ball.vel.y <= s.tuning.ball.wall_slide + 0.01, "slowly")
+	run(s, 7)
+	testing.expect(t, s.ball.grounded, "reached the floor")
+	testing.expect(t, !s.ball.sliding, "rolling into the wall now, not sliding")
+}
+
+@(test)
+swipes_snap_to_eight_directions :: proc(t: ^testing.T) {
+	testing.expect_value(t, game.snap8(dir_deg(80)), game.Vec2{0, 1})
+	testing.expect_value(t, game.snap8(dir_deg(-100)), game.Vec2{0, -1})
+	testing.expect_value(t, game.snap8(dir_deg(10)), game.Vec2{1, 0})
+	d := game.snap8(dir_deg(50))
+	testing.expect(t, abs(d.x - d.y) < 1e-5 && d.x > 0, "SE")
+}
+
+// Jump height follows the swipe's length: a flick is a hop, a full-length
+// swipe (kick.full_jump_in) a full jump, well over a 3 u staircase step.
+@(test)
+jump_height_follows_the_swipe :: proc(t: ^testing.T) {
+	peak :: proc(len: f32) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		game.swipe(s, dir_deg(90), {len = len})
+		top := f32(29.55)
+		for _ in 0 ..< 240 {
+			game.tick(s, DT)
+			top = min(top, s.ball.pos.y)
+		}
+		return 29.55 - top
+	}
+	full := s_full_pt()
+	hop, half, max_ := peak(30), peak(full * 0.5), peak(full)
+	testing.expectf(t, hop < 2.9, "hop %v (must not clear a 3 u step)", hop)
+	testing.expectf(t, half > hop + 0.5 && half < max_ - 0.5, "half %v", half)
+	testing.expectf(t, max_ > 4.5, "full %v", max_)
+	testing.expectf(t, peak(full * 3) == max_, "longer than full doesn't go higher")
+}
+
+s_full_pt :: proc() -> f32 {
+	k := game.DEFAULT_TUNING.kick
+	return k.full_jump_in * k.pt_per_inch
+}
+
+// The jump fires early and keeps growing while the finger keeps going.
+@(test)
+jump_grows_while_the_swipe_goes_on :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	f := &s.recognizer.fingers[0]
+	f^ = {active = true, id = 7, start = {100, 100}, pos = {100, 140}}
+	game.swipe(s, dir_deg(90), {finger = 7, from = {100, 100}, len = 40})
+	v0 := s.ball.vel.y
+	game.tick(s, DT)
+	f.pos = {100, 100 + s_full_pt()} // the finger carries on to full length
+	game.tick(s, DT)
+	testing.expectf(t, s.ball.vel.y < v0 - 4, "grew: %v -> %v", v0, s.ball.vel.y)
+}
+
+@(test)
+hang_tap_then_moves :: proc(t: ^testing.T) {
+	Case :: struct {
+		deg:  f32,
+		kind: game.Kick_Kind,
+	}
+	for c in ([]Case{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {90, .Thump}}) {
+		s := setup({33, 29.5})
+		s.ball.pos, s.ball.vel = {33, 18}, {6, -3}
+		game.tick(s, DT)
+		game.start_hang(s)
+		p0 := s.ball.pos
+		run(s, 0.4)
+		testing.expectf(t, game.speed(s.ball.pos - p0) < 0.5, "slow motion: moved %v", s.ball.pos - p0)
+		game.swipe(s, dir_deg(c.deg))
+		testing.expect_value(t, last_kick(s), c.kind)
+		testing.expect(t, s.ball.hang_t == 0, "hang over")
+		free(s)
+	}
+	// Once per airtime.
+	s := setup({33, 29.5})
+	defer free(s)
+	s.ball.pos = {33, 18}
+	game.tick(s, DT)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(270))
+	game.start_hang(s)
+	testing.expect(t, s.ball.hang_t == 0, "no second hang before landing")
+}
+
+@(test)
+ground_dash_needs_a_charge :: proc(t: ^testing.T) {
+	s := setup({33, 29.5})
+	defer free(s)
+	game.swipe(s, dir_deg(0))
+	testing.expect(t, abs(s.ball.vel.x) < 1, "a plain sideways swipe doesn't dash")
+	run(s, 0.2)
+	game.swipe(s, dir_deg(0), {hold = 0.3})
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground_Dash)
+	testing.expect(t, s.ball.vel.x > 10, "dashing")
+}
+
+// Let go of the direction to swipe: speed holds for kick.coast.
+@(test)
+critical_speed_survives_lifting_the_thumb :: proc(t: ^testing.T) {
+	s := setup({33, 29.5})
+	defer free(s)
+	s.key_move = 1
+	for i := 0; i < 400 && !game.is_critical(s); i += 1 do game.tick(s, DT)
+	s.key_move = 0
+	run(s, 0.15)
+	testing.expect(t, game.is_critical(s), "still critical after letting go")
+	game.swipe(s, dir_deg(90))
+	testing.expect(t, s.ball.vel.y < -s.tuning.kick.ground_speed * 1.1, "the higher jump")
+}
+
+@(test)
+critical_speed_jumps_higher :: proc(t: ^testing.T) {
+	s := setup({33, 29.5})
+	defer free(s)
+	s.key_move = 1
+	for i := 0; i < 400 && !game.is_critical(s); i += 1 do game.tick(s, DT)
+	testing.expectf(t, game.is_critical(s), "reached critical speed (at %v, %v u/s)", s.ball.pos.x, s.ball.vel.x)
+	game.swipe(s, dir_deg(90))
+	testing.expect(t, s.ball.vel.y < -s.tuning.kick.ground_speed * 1.1, "higher jump")
+}
+
+@(test)
+double_jump_and_air_dash_once_each :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos = {33, 20}
+	s.ball.vel = {}
+	s.ball.coyote_t = 0 // teleported, not rolled off
+	run(s, 0.05)
+	game.swipe(s, dir_deg(270))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Double_Jump)
+	run(s, 0.15)
+	game.swipe(s, dir_deg(0))
+	testing.expect(t, last_kick(s) != .Air_Dash && s.ball.vel.x < 1, "no air dash without a hang tap")
+	s.ball.kick_cd = 0
+	game.start_hang(s)
+	game.swipe(s, dir_deg(0))
+	run(s, 0.05)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Hang_Dash)
+	testing.expect(t, s.ball.vel.x > 10, "dashing")
+	run(s, 0.3)
+	n := s.stats.kicks[.Double_Jump]
+	game.swipe(s, dir_deg(270))
+	testing.expect_value(t, s.stats.kicks[.Double_Jump], n) // spent
+}
+
+@(test)
+nothing_in_reach_buffers :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	s.ball.pos = {14, 28.5} // 1 u above the floor, falling
+	s.ball.vel = {0, 8}
+	game.tick(s, DT)
+	s.ball.coyote_t = 0
+	game.swipe(s, dir_deg(90))
+	testing.expect(t, s.ball.pending_t > 0, "waiting for a target")
+	run(s, 0.12)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground)
+}
+
+@(test)
+kick_enemy :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos = s.ball.pos + {1.2, 0}
+	e.home = e.pos
+	e.vel = {}
+	game.swipe(s, dir_deg(0))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Enemy)
+	testing.expect(t, !e.alive, "the plain enemy goes down in one kick")
+	testing.expect(t, e.vel.x > 5, "knocked along the swipe")
+}
+
+@(test)
+spin_in_air_makes_a_disc_and_landing_ends_it :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	s.ball.pos = {40, 20}
+	s.ball.vel = {}
+	run(s, 0.02)
+	game.spin(s, 38) // snaps to 45
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	testing.expect_value(t, s.ball.tilt, 45)
+	run(s, 0.5)
+	testing.expect(t, s.ball.vel.x > 1, "a 45° down-right disc dives right")
+	run(s, 3)
+	testing.expect_value(t, s.ball.form, game.Form.Ball) // landed
+}
+
+@(test)
+horizontal_disc_falls_slower :: proc(t: ^testing.T) {
+	a := setup({14, 29.5})
+	b := setup({14, 29.5})
+	defer free(a)
+	defer free(b)
+	for s in ([]^game.State{a, b}) {
+		s.ball.pos = {40, 8}
+		s.ball.vel = {}
+		run(s, 0.02)
+	}
+	game.spin(b, 0)
+	run(a, 0.5)
+	run(b, 0.5)
+	testing.expectf(t, b.ball.vel.y < a.ball.vel.y * 0.5, "disc %v vs ball %v", b.ball.vel.y, a.ball.vel.y)
+}
+
+@(test)
+tap_cancels_disc :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	s.ball.pos = {40, 10}
+	run(s, 0.02)
+	game.spin(s, 90)
+	game.handle_gesture(s, {kind = .Tap})
+	testing.expect_value(t, s.ball.form, game.Form.Ball)
+}
+
+@(test)
+spin_on_ground_ducks :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	game.spin(s, 0)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	run(s, 0.2)
+	testing.expect(t, s.ball.grounded, "still on the floor")
+	game.handle_gesture(s, {kind = .Tap})
+	testing.expect_value(t, s.ball.form, game.Form.Ball)
+}
+
+@(test)
+updraft_lifts_the_disc :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	s.ball.pos = {57.5, 20}
+	s.ball.vel = {}
+	run(s, 0.02)
+	game.spin(s, 0)
+	y0 := s.ball.pos.y
+	run(s, 1)
+	testing.expectf(t, s.ball.pos.y < y0 - 1, "rose in the updraft: %v -> %v (vel %v, %v)", y0, s.ball.pos, s.ball.vel, s.ball.form)
+}
+
+// tuning.json5 parses and matches the defaults in tuning.odin (keep them in
+// step; the file is what gets tuned, the defaults are the fallback).
+@(test)
+tuning_file_matches_defaults :: proc(t: ^testing.T) {
+	loaded := game.load_tuning()
+	d := game.DEFAULT_TUNING
+	testing.expect_value(t, loaded.ball, d.ball)
+	testing.expect_value(t, loaded.kick, d.kick)
+	testing.expect_value(t, loaded.disc, d.disc)
+	testing.expect_value(t, loaded.enemy, d.enemy)
+	testing.expect_value(t, loaded.look, d.look)
+	testing.expect_value(t, loaded.gestures, d.gestures)
+	testing.expect_value(t, loaded.abilities, d.abilities)
+	testing.expect_value(t, loaded.assist, d.assist)
+	testing.expect_value(t, loaded.view_short, d.view_short)
+}
+
+@(test)
+coyote_jump_off_an_edge :: proc(t: ^testing.T) {
+	try_after :: proc(secs: f32) -> game.Kick_Kind {
+		s := setup({20, 29.5})
+		defer free(s)
+		// On the first step (x 9 to 13, top 27), rolling off its right edge.
+		s.ball.pos, s.ball.vel = {12.5, 26.55}, {6, 0}
+		for i := 0; i < 200 && (s.ball.grounded || s.ball.pos.x < 13); i += 1 do game.tick(s, DT)
+		run(s, secs)
+		game.swipe(s, dir_deg(90))
+		return last_kick(s)
+	}
+	testing.expect_value(t, try_after(0.05), game.Kick_Kind.Ground)
+	testing.expect(t, try_after(0.18) != .Ground, "too late: no ground jump")
+}
+
+// Landing fast with the finger on the far side brakes, harder the farther
+// from Squishy the finger is.
+@(test)
+braking_scales_with_finger_distance :: proc(t: ^testing.T) {
+	after :: proc(offset_pt: f32) -> f32 {
+		s := setup({33, 29.5})
+		defer free(s)
+		s.screen = {1179, 2556}
+		s.px_per_pt = 3
+		run(s, 0.3) // camera settles
+		s.ball.vel = {12, 0}
+		ball_pt := game.world_to_px(s, s.ball.pos).x / 3
+		s.recognizer.fingers[0] = {active = true, id = 5, role = .Move, pos = {ball_pt - offset_pt, 400}}
+		run(s, 0.1)
+		return s.ball.vel.x
+	}
+	near, far := after(40), after(200)
+	testing.expectf(t, far < near - 2, "far %v should brake harder than near %v", far, near)
+}
+
+// Rising past the underside corner of a step (x 14 to 18, bottom y 25) by
+// 0.2 u: slip round it, no bonk, no sideways fling.
+@(test)
+corner_correction_slips_round :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {14 - 0.45 + 0.2, 26.5}, {0, -18}
+	s.ball.coyote_t = 0
+	for i := 0; i < 60 && s.ball.pos.y > 23.5; i += 1 {
+		game.tick(s, DT)
+		testing.expect(t, !s.ball.ceiling, "no bonk")
+	}
+	testing.expectf(t, s.ball.pos.y <= 23.5, "went on up past it (y %v)", s.ball.pos.y)
+	testing.expectf(t, abs(s.ball.vel.x) < 0.01, "no fling (vx %v)", s.ball.vel.x)
+	testing.expect(t, s.ball.pos.x <= 14 - 0.45, "nudged out")
+}
+
+// Dropping onto a step's top corner (x 19, top 21): the goo squishes onto
+// it, never bounces up or flies sideways. Without corner_absorb it did.
+@(test)
+corner_absorbs_instead_of_bouncing :: proc(t: ^testing.T) {
+	worst :: proc(absorb: bool) -> (up, side: f32) {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.tuning.assist.corner_absorb = absorb
+		s.ball.pos, s.ball.vel = {18.85, 19}, {0, 15}
+		s.ball.coyote_t = 0
+		for _ in 0 ..< 30 {
+			game.tick(s, DT)
+			up = max(up, -s.ball.vel.y)
+			side = max(side, abs(s.ball.vel.x))
+		}
+		return
+	}
+	up, side := worst(true)
+	testing.expectf(t, up < 0.5 && side < 0.5, "absorbed: up %v side %v", up, side)
+	up, side = worst(false)
+	testing.expectf(t, up > 2, "(the old bounce, for comparison: up %v)", up)
+}
+
+// Falling past a step's side (x 14, top 24) with the center 0.3 u below its
+// top, moving toward it: roll up onto it.
+@(test)
+ledge_pop_onto_a_step :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {14 - 0.46, 24.3}, {6, 2}
+	s.ball.coyote_t = 0
+	run(s, 0.1)
+	testing.expect(t, s.stats.kicks[.Ledge_Pop] == 0, "not a kick") // logged only
+	popped := false
+	for e in s.log do if k, ok := e.kind.(game.Kick_Kind); ok && k == .Ledge_Pop do popped = true
+	testing.expect(t, popped, "popped")
+	testing.expect(t, s.ball.grounded && s.ball.pos.y < 24, "standing on top")
+	testing.expect(t, s.ball.vel.x > 3, "kept its speed")
+}
+
+// The same pop onto the dais (x 25 to 31, top 29) with the plain enemy at
+// its edge: it's shoved back, unhurt; with ledge_pop_damage, hurt. A spiked
+// one blocks the pop and bumps you.
+@(test)
+ledge_pop_with_an_enemy :: proc(t: ^testing.T) {
+	pop :: proc(spiked, damage: bool) -> (s: ^game.State, popped: bool) {
+		s = setup({20, 29.5})
+		s.tuning.assist.ledge_pop_damage = damage
+		e := &s.enemies[0]
+		e.spiked = spiked
+		e.hp = spiked ? 2 : 1
+		e.pos, e.vel = {25.6, 28.45}, {}
+		s.ball.pos, s.ball.vel = {25 - 0.46, 29.3}, {5, 0}
+		s.ball.coyote_t = 0
+		for _ in 0 ..< 3 do game.tick(s, DT)
+		for l in s.log do if k, ok := l.kind.(game.Kick_Kind); ok && k == .Ledge_Pop do popped = true
+		return
+	}
+	s, popped := pop(false, false)
+	testing.expect(t, popped, "popped")
+	testing.expect(t, s.enemies[0].alive && s.enemies[0].vel.x > 4, "shoved back, unhurt")
+	testing.expect_value(t, s.stats.ouches, 0)
+	free(s)
+
+	s, popped = pop(false, true)
+	testing.expect(t, popped && !s.enemies[0].alive, "implicit kick defeats it")
+	free(s)
+
+	s, popped = pop(true, false)
+	testing.expect(t, !popped, "spiked blocks the pop")
+	testing.expect_value(t, s.stats.ouches, 1)
+	testing.expect(t, s.ball.vel.x < 0, "bumped off")
+	free(s)
+}
+
+// Apex hang: lighter gravity round the top of a jump.
+@(test)
+apex_gravity_is_lighter :: proc(t: ^testing.T) {
+	dv :: proc(vy: f32) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel = {34, 20}, {0, vy}
+		s.ball.coyote_t = 0
+		s.ball.grounded = false
+		game.tick(s, DT)
+		return s.ball.vel.y - vy
+	}
+	testing.expectf(t, dv(-1) < dv(-10) * 0.7, "apex %v vs rising %v", dv(-1), dv(-10))
+}
+
+@(test)
+fall_speed_is_capped :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {58, 3}, {0, 0}
+	s.tuning.kick.coyote = 0
+	top := f32(0)
+	for _ in 0 ..< 60 {
+		game.tick(s, DT)
+		top = max(top, s.ball.vel.y)
+	}
+	testing.expectf(t, top <= s.tuning.ball.max_fall + 0.01, "fell at %v", top)
+}
+
+// A swipe W just before the wall is in reach still bounces off it
+// (kick_buffer); a swipe down waits jump_buffer.
+@(test)
+kick_buffer_catches_a_wall :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.tuning.abilities.air_dash = false
+	s.ball.pos, s.ball.vel = {3.6, 18}, {-6, 0}
+	s.ball.coyote_t, s.ball.kick_cd = 0, 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(180))
+	testing.expect_value(t, s.ball.pending_t, s.tuning.assist.kick_buffer)
+	run(s, 0.12)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Wall_Bounce)
+	testing.expect(t, s.ball.vel.x > 5, "bounced away")
+
+	s.ball.pos, s.ball.vel = {34, 20}, {0, 0} // nothing near
+	s.ball.kick_cd, s.ball.coyote_t = 0, 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, s.ball.pending_t, s.tuning.assist.jump_buffer)
+}
+
+// The shaft at the far left (x 2 to 5, up to y 8), climbed with real
+// touches through the recognizer, 60 fps: same-wall jumps (swipe S at each
+// jump's top) and opposite-wall jumps (swipe down into each wall on
+// arrival). Each with the swipe starting off Squishy's column, on it (was a
+// hang tap: S became a hang drop), after the thumb rests 0.2 s (was locked as
+// a move finger: down swipes ignored, and it peeled Squishy off the wall),
+// and a little late.
+CLIMB_FRAME :: 1.0 / 60.0
+
+Climb_Swipe :: struct { offset, rest: f32 }
+
+ball_pt :: proc(s: ^game.State) -> game.Vec2 {
+	return game.world_to_px(s, s.ball.pos) / s.px_per_pt
+}
+
+climb :: proc(oppo: bool, sw: Climb_Swipe) -> (top: bool) {
+	s := new(game.State)
+	defer free(s)
+	game.init(s, game.DEFAULT_TUNING)
+	s.screen = {1179, 2556}
+	s.px_per_pt = 3
+	s.ball.pos = {2.46, 29.5}
+	for _ in 0 ..< 60 do game.update(s, CLIMB_FRAME)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {2.46, 24}, {}, 0
+	id := u64(1)
+	best := s.ball.pos.y
+	phase := 0 // 0 waiting, 1 resting, 2 stroking
+	t_phase := f32(0)
+	p: game.Vec2
+	jumps := 0
+	last_side := 0
+	for i := 0; i < 60 * 12 && jumps < 30; i += 1 {
+		b := &s.ball
+		side, _ := game.wall_near(s)
+		now := s.frame_time
+		switch phase {
+		case 0:
+			// a player starts the swipe at the apex (same) or on reaching the wall (oppo)
+			ready := (side != 0 && !b.grounded && (oppo ? side != last_side : b.vel.y >= -1)) || (b.grounded && jumps == 0)
+			if ready {
+				p = ball_pt(s) + {sw.offset, 150}
+				if oppo && side > 0 do p.x = ball_pt(s).x - sw.offset
+				game.touch(s, {id, .Down, p, now})
+				phase, t_phase = 1, 0
+				last_side = side
+			}
+		case 1:
+			t_phase += CLIMB_FRAME
+			if t_phase >= sw.rest do phase, t_phase = 2, 0
+		case 2:
+			d := game.Vec2{0, 1}
+			if oppo || jumps == 0 && false {
+				side2 := side != 0 ? side : -1
+				d = {f32(side2) * 0.7071, 0.7071}
+			}
+			p += d * 25
+			t_phase += CLIMB_FRAME
+			if t_phase >= 4 * CLIMB_FRAME {
+				game.touch(s, {id, .Up, p, now})
+				id += 1
+				phase = 0
+				jumps += 1
+			} else {
+				game.touch(s, {id, .Move, p, now})
+			}
+		}
+		game.update(s, CLIMB_FRAME)
+		best = min(best, s.ball.pos.y)
+		if s.ball.pos.y < 7.6 do break
+	}
+	return best < 7.6 // standing on the pillar or the ledge at the shaft's top
+}
+
+@(test)
+climb_the_left_shaft_both_ways :: proc(t: ^testing.T) {
+	for oppo in ([]bool{false, true}) {
+		for sw in ([]Climb_Swipe{{offset = 80}, {offset = 0}, {offset = 80, rest = 0.2}, {offset = 80, rest = 2 * CLIMB_FRAME}, {offset = 80, rest = 8 * CLIMB_FRAME}}) {
+			testing.expectf(t, climb(oppo, sw), "%s, %v: didn't reach the top", oppo ? "opposite-wall" : "same-wall", sw)
+		}
+	}
+}
+
+// Drifted just out of reach of a wall: a wall jump still works for
+// kick.wall_coyote; a same-wall jump snaps back against the wall.
+@(test)
+wall_coyote_and_snap :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	s.ball.pos.x += 0.7 // out of reach (0.6)
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Same_Wall_Jump)
+	testing.expectf(t, s.ball.pos.x < 2 + 0.46, "snapped back to the wall (x %v)", s.ball.pos.x)
+}
+
+// [21] Hang tap, then S: ground thump. Sideways speed gone; lands on the
+// plain enemy and defeats it, bouncing up; bounces off a spiked one unhurt.
+@(test)
+hang_thump :: proc(t: ^testing.T) {
+	thump_onto :: proc(spiked: bool) -> (s: ^game.State) {
+		s = setup({20, 29.5})
+		e := &s.enemies[0]
+		e.spiked = spiked
+		e.hp = spiked ? 2 : 1
+		e.pos, e.home = {46, 29.45}, {46, 29.45}
+		e.x0, e.x1 = 46, 46
+		run(s, 0.3)
+		s.ball.pos, s.ball.vel = {e.pos.x, 25}, {6, 0}
+		s.ball.coyote_t = 0
+		game.tick(s, DT)
+		game.start_hang(s)
+		game.swipe(s, dir_deg(90))
+		return
+	}
+	s := thump_onto(false)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Thump)
+	testing.expect(t, s.ball.vel.x == 0 && s.ball.vel.y > 20, "straight down, hard")
+	pop := f32(0)
+	for _ in 0 ..< 36 {
+		game.tick(s, DT)
+		pop = min(pop, s.ball.vel.y)
+	}
+	testing.expect(t, !s.enemies[0].alive, "plain one defeated")
+	testing.expectf(t, pop <= -s.tuning.kick.attack_pop + 0.5, "popped up like a full jump (%v)", pop)
+	testing.expect_value(t, s.stats.ouches, 0)
+	free(s)
+
+	s = thump_onto(true)
+	hit := false
+	for _ in 0 ..< 36 {
+		game.tick(s, DT)
+		if s.ball.vel.y < -5 do hit = true
+	}
+	testing.expect(t, hit, "bounced up off it")
+	testing.expect(t, s.enemies[0].alive && s.enemies[0].hp == 2, "spiked one unhurt")
+	testing.expect_value(t, s.stats.ouches, 0)
+	free(s)
+}
+
+// A thump landing next to an enemy hurts it too (thump_radius).
+@(test)
+thump_shockwave :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {47.4, 29.45}, {47.4, 29.45}, 47.4, 47.4
+	run(s, 0.2)
+	s.ball.pos, s.ball.vel = {46, 27}, {}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(90))
+	run(s, 0.3)
+	testing.expect(t, !s.enemies[0].alive, "hurt by the landing")
+}
+
+// [22] SE/SW in the air: a downward air dash; near the floor it waits to
+// be a jump instead. Air dashes hurt plain enemies at any speed.
+@(test)
+diagonal_air_dash :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {34, 20}, {}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(45))
+	testing.expect(t, last_kick(s) != .Air_Dash, "not without a hang tap")
+	s.ball.kick_cd = 0
+	game.start_hang(s)
+	game.swipe(s, dir_deg(45))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
+	testing.expect(t, s.ball.vel.x > 10 && s.ball.vel.y > 10, "down-right")
+
+	s.tuning.kick.air_dash_needs_hang = false // (the floor check, in real time)
+	s.ball.pos, s.ball.vel = {14, 28.6}, {0, 4} // just above the floor
+	s.ball.used_dash, s.ball.kick_cd, s.ball.dash_t, s.ball.coyote_t = false, 0, 0, 0
+	game.swipe(s, dir_deg(135))
+	testing.expect(t, last_kick(s) != .Air_Dash, "no dash into the floor")
+	run(s, 0.15)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground)
+}
+
+@(test)
+air_dash_hurts :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.tuning.ball.speed_hit = 0 // ramming off: only the dash counts
+	s.tuning.kick.dash_speed = 8
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 29.45}, {46, 29.45}, 46, 46
+	run(s, 0.2)
+	s.ball.pos, s.ball.vel = {44.3, 29.4}, {}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	s.tuning.kick.enemy_reach = 0 // a ram, not a kick
+	game.start_hang(s)
+	game.swipe(s, dir_deg(0))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Hang_Dash)
+	for i := 0; i < 36 && s.enemies[0].alive; i += 1 do game.tick(s, DT)
+	testing.expect(t, !s.enemies[0].alive, "dashed through it")
+	testing.expectf(t, s.ball.vel.x >= 7.9, "plowed on at full speed (%v)", s.ball.vel.x)
+	testing.expect(t, !s.ball.used_hang, "hang back")
+}
+
+// [23] NE/NW double jumps go that way, even turning round.
+@(test)
+diagonal_double_jump :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {34, 20}, {-5, 0}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(315)) // NE
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Double_Jump)
+	testing.expect(t, s.ball.vel.x >= s.tuning.kick.double_jump_side - 0.01, "right")
+	testing.expect(t, s.ball.vel.y < -10, "up")
+}
+
+// [25] Kicking an enemy in the air gives back the air moves.
+@(test)
+enemy_kick_refreshes :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 29.45}, {46, 29.45}, 46, 46
+	run(s, 0.2)
+	s.ball.pos, s.ball.vel = {45.2, 28}, {}
+	s.ball.coyote_t = 0
+	s.ball.used_dash, s.ball.used_double, s.ball.used_hang = true, true, true
+	game.tick(s, DT)
+	game.swipe(s, dir_deg(60))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Enemy)
+	testing.expect(t, !s.ball.used_dash && !s.ball.used_double && !s.ball.used_hang, "all back")
+}
+
+// [27] On the left wall the camera leaves the left move zone wide.
+@(test)
+camera_keeps_ball_off_the_edges :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.screen = {1179, 2556}
+	s.px_per_pt = 3
+	s.ball.pos = {2.46, 18}
+	for _ in 0 ..< 240 do game.update(s, f64(DT))
+	x := game.world_to_px(s, s.ball.pos).x / s.screen.x
+	testing.expectf(t, x >= s.tuning.camera_edge_margin - 0.01, "ball at %v of the width", x)
+}
+
+// [28] A downward air dash onto an enemy pops you off diagonally, about a
+// full jump high.
+@(test)
+down_dash_pops_off :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 29.45}, {46, 29.45}, 46, 46
+	run(s, 0.2)
+	s.ball.pos, s.ball.vel = {44.4, 27.2}, {}
+	s.ball.coyote_t = 0
+	game.tick(s, DT)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(45))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
+	for i := 0; i < 36 && s.enemies[0].alive; i += 1 do game.tick(s, DT)
+	testing.expect(t, !s.enemies[0].alive, "hit")
+	testing.expectf(t, s.ball.vel.y < -s.tuning.kick.attack_pop + 1 && s.ball.vel.x > 3, "popped up and on (%v)", s.ball.vel)
+}
+
+// [28] A hang tap's jump (N/NE/NW) rising into an enemy hurts it and gives
+// back the double jump and hang (enemy ladders). A plain double jump
+// doesn't attack (double_jump_attacks_need_hang): it bumps.
+@(test)
+double_jump_attacks :: proc(t: ^testing.T) {
+	climb_into :: proc(hang: bool) -> (s: ^game.State, kind: game.Kick_Kind) {
+		s = setup({20, 29.5})
+		e := &s.enemies[0]
+		e.pos, e.home, e.x0, e.x1 = {46, 25.5}, {46, 29.45}, 46, 46
+		s.ball.pos, s.ball.vel = {45.8, 28.1}, {} // out of kick reach: the jump itself hits
+		s.ball.coyote_t = 0
+		game.tick(s, DT)
+		if hang do game.start_hang(s)
+		s.ball.used_double = false
+		game.swipe(s, dir_deg(270))
+		kind = last_kick(s)
+		for i := 0; i < 24 && s.enemies[0].alive && s.stats.ouches == 0; i += 1 do game.tick(s, DT)
+		return
+	}
+	s, kind := climb_into(true)
+	testing.expect_value(t, kind, game.Kick_Kind.Hang_High_Jump)
+	testing.expect(t, !s.enemies[0].alive, "hit on the way up")
+	testing.expect(t, !s.ball.used_double && !s.ball.used_hang, "double jump and hang back")
+	testing.expect(t, s.ball.vel.y < -5, "still climbing")
+	free(s)
+
+	s, kind = climb_into(false)
+	testing.expect_value(t, kind, game.Kick_Kind.Double_Jump)
+	testing.expect(t, s.enemies[0].alive, "a plain double jump doesn't attack")
+	free(s)
+}
+
+// [29] The wall aids show beside a true wall, not a platform's side, and
+// not in a room that doesn't turn them on.
+@(test)
+wall_aids_only_at_true_walls :: proc(t: ^testing.T) {
+	s := wall_setup()
+	defer free(s)
+	testing.expect(t, game.wall_aid_side(s) != 0, "the shaft's wall")
+	s.room.wall_aids = false
+	testing.expect_value(t, game.wall_aid_side(s), 0)
+	s.room.wall_aids = true
+	// Beside the first step's side (x 9, top 27, 1 u tall), in the air.
+	s.ball.pos, s.ball.vel = {9 - 0.46, 27.5}, {}
+	s.ball.coyote_t = 0
+	s.tuning.assist.ledge_pop = 0
+	game.tick(s, DT)
+	side, _ := game.wall_near(s)
+	testing.expect(t, side != 0, "it is a wall for kicks")
+	testing.expect_value(t, game.wall_aid_side(s), 0)
+}
+
+// Real touches on Squishy's column: a wiggle there makes the disc (and
+// cancels the hang the touch began); a plain touch stays a hang; on the
+// ground the same wiggle ducks.
+band_touch :: proc(s: ^game.State, wiggle: bool) {
+	s.screen = {1179, 2556}
+	s.px_per_pt = 3
+	p := game.world_to_px(s, s.ball.pos) / 3 + {0, 120}
+	tt := s.frame_time
+	game.touch(s, {1, .Down, p, tt})
+	if !wiggle do return
+	for i in 1 ..= 8 do game.touch(s, {1, .Move, p + {f32(i) * 3, 0}, tt + f64(i) * 0.012})
+	for i in 1 ..= 8 do game.touch(s, {1, .Move, p + {24 - f32(i) * 3, 0}, tt + 0.1 + f64(i) * 0.012})
+	game.touch(s, {1, .Up, p, tt + 0.2})
+}
+
+@(test)
+disc_from_the_band :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {34, 20}, {5, 0}
+	s.ball.coyote_t = 0
+	for _ in 0 ..< 3 do game.update(s, f64(DT))
+	band_touch(s, false)
+	testing.expect(t, s.ball.hang_t > 0, "a band touch in the air starts the hang")
+	band_touch(s, true)
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	testing.expect_value(t, s.ball.tilt, 0)
+	testing.expect(t, s.ball.hang_t == 0 && !s.ball.used_hang, "the wiggle cancels the hang and keeps it for later")
+
+	g := setup({20, 29.5})
+	defer free(g)
+	band_touch(g, true)
+	testing.expect_value(t, g.ball.form, game.Form.Duck)
+}
+
+// A swipe up on the ground jumps exactly like a swipe down.
+@(test)
+swipe_up_and_down_jump_the_same :: proc(t: ^testing.T) {
+	peak :: proc(deg, len: f32) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		game.swipe(s, dir_deg(deg), {len = len})
+		top := s.ball.pos.y
+		for _ in 0 ..< 240 {
+			game.tick(s, DT)
+			top = min(top, s.ball.pos.y)
+		}
+		return 29.55 - top
+	}
+	for l in ([]f32{30, 60, 120}) do testing.expectf(t, abs(peak(90, l) - peak(270, l)) < 0.01, "len %v: down %v up %v", l, peak(90, l), peak(270, l))
+}
+
+// The flat disc rises in the updraft (x 55 to 60, air at 11 u/s up).
+@(test)
+disc_sails_up_the_updraft :: proc(t: ^testing.T) {
+	for tilt in ([]f32{0, 45, 90}) {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel = {57.5, 26}, {0, 0}
+		s.ball.coyote_t = 0
+		game.tick(s, DT)
+		game.spin(s, tilt)
+		top := s.ball.pos.y
+		for _ in 0 ..< 240 {
+			game.tick(s, DT)
+			top = min(top, s.ball.pos.y)
+		}
+		rise := 26 - top
+		if tilt == 0 do testing.expectf(t, rise > 5, "flat disc sails up (%v)", rise)
+	}
+}
+
+// Sliding (ducked) into the dais's side: standing up must still work
+// (it used to stay squashed: no room right against the wall).
+@(test)
+duck_against_a_wall_stands_up :: proc(t: ^testing.T) {
+	s := setup({22, 29.5})
+	defer free(s)
+	s.ball.vel = {9, 0}
+	game.spin(s, 0) // duck slide toward the dais (x 25)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	run(s, 1)
+	testing.expectf(t, s.ball.pos.x > 24, "slid up to the dais (%v)", s.ball.pos)
+	game.handle_gesture(s, {kind = .Tap})
+	testing.expect_value(t, s.ball.form, game.Form.Ball)
+	game.spin(s, 0)
+	run(s, 0.3)
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, s.ball.form, game.Form.Ball)
+}
+
+// Thumb-like touches at 60 fps, in points, for the phone-real tests below.
+Thumb :: struct {
+	s:  ^game.State,
+	id: u64,
+	p:  game.Vec2,
+}
+
+thumb_frame :: proc(s: ^game.State) {
+	game.update(s, 1.0 / 60.0)
+}
+
+thumb_down :: proc(s: ^game.State, id: u64, p: game.Vec2) -> Thumb {
+	game.touch(s, {id, .Down, p, s.frame_time})
+	thumb_frame(s)
+	return {s, id, p}
+}
+
+// Moves by d over n frames (one touch event per frame, like the phone).
+thumb_move :: proc(th: ^Thumb, d: game.Vec2, n: int) {
+	for _ in 0 ..< n {
+		th.p += d / f32(n)
+		game.touch(th.s, {th.id, .Move, th.p, th.s.frame_time})
+		thumb_frame(th.s)
+	}
+}
+
+thumb_up :: proc(th: ^Thumb) {
+	game.touch(th.s, {th.id, .Up, th.p, th.s.frame_time})
+	thumb_frame(th.s)
+}
+
+phone :: proc(pos: game.Vec2) -> ^game.State {
+	s := setup(pos)
+	s.screen = {1179, 2556}
+	s.px_per_pt = 3
+	for _ in 0 ..< 30 do thumb_frame(s)
+	return s
+}
+
+
+// Rolling left with one thumb, the other rests on Squishy's column a
+// moment, then wiggles: a duck slide that stays a duck.
+@(test)
+phone_duck_slide_while_running :: proc(t: ^testing.T) {
+	s := phone({50, 29.5}) // open floor to the left, up to the dais (x 31)
+	defer free(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {-120, 150})
+	for _ in 0 ..< 40 do thumb_frame(s) // rolling left
+	band := thumb_down(s, 2, ball_pt(s) + {0, 100})
+	for _ in 0 ..< 6 do thumb_frame(s) // rests
+	thumb_move(&band, {22, 4}, 4)
+	thumb_move(&band, {-22, -4}, 4)
+	thumb_up(&band)
+	thumb_up(&mv)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	for _ in 0 ..< 20 do thumb_frame(s)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	testing.expectf(t, s.ball.vel.x < -2, "sliding left (%v at %v)", s.ball.vel, s.ball.pos)
+}
+
+// With kick.hang_arm set (off by default), a quick sideways swipe that
+// happens to start on Squishy's column is just a swipe: no hang, no dash.
+@(test)
+phone_quick_band_swipe_no_dash :: proc(t: ^testing.T) {
+	s := phone({34, 29.5})
+	defer free(s)
+	s.tuning.kick.hang_arm = 0.1
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 20}, {}, 0
+	for _ in 0 ..< 3 do thumb_frame(s)
+	th := thumb_down(s, 1, ball_pt(s) + {5, 120})
+	thumb_move(&th, {80, 0}, 4)
+	thumb_up(&th)
+	for _ in 0 ..< 6 do thumb_frame(s)
+	testing.expectf(t, s.stats.kicks[.Hang_Dash] == 0 && s.stats.kicks[.Air_Dash] == 0, "dashed: %v", s.stats.kicks)
+	testing.expect(t, s.ball.hang_t == 0 && !s.ball.used_hang, "no hang spent")
+
+	// Tap, hold a beat, then swipe: that's the hang dash.
+	th = thumb_down(s, 2, ball_pt(s) + {0, 120})
+	for _ in 0 ..< 12 do thumb_frame(s)
+	thumb_move(&th, {80, 0}, 4)
+	thumb_up(&th)
+	testing.expect_value(t, s.stats.kicks[.Hang_Dash], 1)
+}
+
+// Every hang move, by every way a thumb does it: tap the column and lift,
+// then swipe with a new touch (starting on the column, or off it); or rest
+// on the column, then swipe with that same finger.
+@(test)
+phone_hang_moves :: proc(t: ^testing.T) {
+	Path :: enum { Tap_Then_Band_Swipe, Tap_Then_Off_Swipe, Rest_Then_Swipe }
+	Move :: struct { deg: f32, kind: game.Kick_Kind }
+	moves := []Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {45, .Air_Dash}, {90, .Thump}}
+	for path in Path {
+		for m in moves {
+			s := phone({34, 29.5})
+			s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
+			for _ in 0 ..< 3 do thumb_frame(s)
+			d := dir_deg(m.deg) * 90
+			switch path {
+			case .Tap_Then_Band_Swipe, .Tap_Then_Off_Swipe:
+				tap := thumb_down(s, 1, ball_pt(s) + {0, 140})
+				for _ in 0 ..< 3 do thumb_frame(s)
+				thumb_up(&tap)
+				for _ in 0 ..< 8 do thumb_frame(s)
+				off := path == .Tap_Then_Off_Swipe ? game.Vec2{110, 0} : {}
+				sw := thumb_down(s, 2, ball_pt(s) + {0, 140} + off)
+				thumb_move(&sw, d, 5)
+				thumb_up(&sw)
+			case .Rest_Then_Swipe:
+				sw := thumb_down(s, 1, ball_pt(s) + {0, 140})
+				for _ in 0 ..< 12 do thumb_frame(s)
+				thumb_move(&sw, d, 5)
+				thumb_up(&sw)
+			}
+			testing.expectf(t, s.stats.kicks[m.kind] == 1, "%v, swipe %v: no %v (log %v %v %v)", path, m.deg, m.kind, s.log[0].kind, s.log[1].kind, s.log[2].kind)
+			free(s)
+		}
+	}
+}
+
+
+// [hang N] Jump, hang tap (tap and lift), swipe N: the hang's high jump,
+// a fixed strength whatever the swipe's length: about 6 u up.
+@(test)
+phone_jump_hang_high_jump :: proc(t: ^testing.T) {
+	for l in ([]f32{50, 90, 200}) {
+		s := phone({34, 29.5})
+		j := thumb_down(s, 1, ball_pt(s) + {60, 140})
+		thumb_move(&j, {0, -120}, 6)
+		thumb_up(&j)
+		for i := 0; i < 60 && s.ball.vel.y < 0; i += 1 do thumb_frame(s)
+		y0 := s.ball.pos.y
+		tap := thumb_down(s, 2, ball_pt(s) + {0, 140})
+		for _ in 0 ..< 3 do thumb_frame(s)
+		thumb_up(&tap)
+		for _ in 0 ..< 8 do thumb_frame(s)
+		sw := thumb_down(s, 3, ball_pt(s) + {60, 140})
+		thumb_move(&sw, {0, -l}, 5)
+		thumb_up(&sw)
+		top := s.ball.pos.y
+		for _ in 0 ..< 90 {
+			thumb_frame(s)
+			top = min(top, s.ball.pos.y)
+		}
+		testing.expect_value(t, s.stats.kicks[.Hang_High_Jump], 1)
+		testing.expectf(t, y0 - top > 5.5, "swipe %v pt: rose %v u", l, y0 - top)
+		free(s)
+	}
+}
+
+// Rolling at critical speed, the other thumb rests on the column and
+// wiggles: a duck slide that keeps going.
+@(test)
+phone_duck_slide_at_critical_speed :: proc(t: ^testing.T) {
+	s := phone({33, 29.5})
+	defer free(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
+	for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
+	testing.expect(t, game.is_critical(s), "reached critical speed")
+	band := thumb_down(s, 2, ball_pt(s) + {0, 100})
+	for _ in 0 ..< 6 do thumb_frame(s)
+	thumb_move(&band, {22, 4}, 4)
+	thumb_move(&band, {-22, -4}, 4)
+	thumb_up(&band)
+	thumb_up(&mv)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	for _ in 0 ..< 20 do thumb_frame(s)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	testing.expect(t, s.ball.vel.x > 10, "still sliding fast")
+}
+
+// One motion from the column in the air (touch and swipe at once) is the
+// hang move, every direction (hang_arm 0).
+@(test)
+phone_one_motion_from_the_column :: proc(t: ^testing.T) {
+	Move :: struct { deg: f32, kind: game.Kick_Kind }
+	for m in ([]Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {45, .Air_Dash}, {90, .Thump}}) {
+		s := phone({34, 29.5})
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
+		for _ in 0 ..< 3 do thumb_frame(s)
+		th := thumb_down(s, 1, ball_pt(s) + {0, 140})
+		thumb_move(&th, dir_deg(m.deg) * 90, 5)
+		thumb_up(&th)
+		testing.expectf(t, s.stats.kicks[m.kind] == 1, "swipe %v: no %v", m.deg, m.kind)
+		free(s)
+	}
+}
+
+// At critical speed the column for a landing thumb is wider and leads the
+// ball: a thumb landing 50 pt ahead of Squishy still starts the slide.
+@(test)
+phone_duck_at_speed_thumb_ahead :: proc(t: ^testing.T) {
+	s := phone({33, 29.5})
+	defer free(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
+	for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
+	band := thumb_down(s, 2, ball_pt(s) + {50, 100})
+	thumb_move(&band, {22, 4}, 3)
+	thumb_move(&band, {-22, -4}, 3)
+	thumb_up(&band)
+	thumb_up(&mv)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+}
+
+// A sloppy slide wiggle at critical speed, at 60 fps: one there-and-back
+// along an ellipse (round ends), tilted up-right, its long axis `amp` pt.
+// Never a jump: always the duck slide.
+@(test)
+phone_sloppy_slide_wiggles :: proc(t: ^testing.T) {
+	Wig :: struct { amp, tilt_deg: f32, frames: int }
+	for w in ([]Wig{{40, 0, 8}, {90, -30, 8}, {120, -20, 10}, {60, 25, 6}, {30, -40, 12}}) {
+		s := phone({33, 29.5})
+		mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
+		for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
+		c := ball_pt(s) + {10, 100}
+		th := thumb_down(s, 2, c)
+		a := w.tilt_deg * math.RAD_PER_DEG
+		ax, ay := game.Vec2{math.cos(a), math.sin(a)}, game.Vec2{-math.sin(a), math.cos(a)}
+		for i in 1 ..= w.frames {
+			ph := f32(i) / f32(w.frames) * 2 * math.PI // out and back once
+			p := c + ax * (w.amp * 0.5 * (1 - math.cos(ph))) + ay * (w.amp * 0.15 * math.sin(ph))
+			game.touch(s, {2, .Move, p, s.frame_time})
+			th.p = p
+			thumb_frame(s)
+		}
+		thumb_up(&th)
+		thumb_up(&mv)
+		testing.expectf(t, s.ball.form == .Duck, "%v: form %v, read as %s", w, s.ball.form, string(s.input_log[0].buf[:s.input_log[0].n]))
+		testing.expectf(t, s.ball.grounded, "%v: jumped", w)
+		free(s)
+	}
+}
+
+// A real column swipe on the ground still jumps, on lift.
+@(test)
+phone_column_swipe_on_ground_jumps :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {0, 140})
+	thumb_move(&th, {0, 90}, 5)
+	testing.expect(t, s.ball.grounded, "waits for the lift")
+	thumb_up(&th)
+	testing.expect(t, s.ball.vel.y < -10, "jumped on lift")
+}
