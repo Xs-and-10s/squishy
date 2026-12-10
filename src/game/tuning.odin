@@ -65,6 +65,7 @@ Health_Tuning :: struct {
 	fade_time:   f32, // s the screen fades out, then in again at the checkpoint
 	respawn_mercy: f32, // s of mercy after reforming
 	spike_knock: f32, // u/s you're thrown off spikes
+	checkpoint_heals_once: bool, // each checkpoint heals once (no backtracking to heal); false = every touch heals
 	spikes_kill: bool, // spikes kill in one hit (Mega Man X); false = an ordinary hit (Sonic)
 }
 
@@ -331,7 +332,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
-		splat_time = 0.6, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, spikes_kill = true,
+		splat_time = 0.9, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,
 	},
 }
 

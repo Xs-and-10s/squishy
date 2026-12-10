@@ -16,7 +16,8 @@ him: goo droplets in slow motion, a fade, and he reforms at the last
 checkpoint he touched, healed, with Hang Tap ready. No lives, no game over.
 Spikes (floor, ceiling, wall) kill in one hit, Mega Man X style
 (health.spikes_kill; off = an ordinary hit), except during mercy.
-Touching a checkpoint post makes it the respawn point and heals.
+Touching a checkpoint post makes it the respawn point and heals (once per
+checkpoint: health.checkpoint_heals_once).
 */
 
 SPLAT_DROPS :: 12
@@ -25,6 +26,7 @@ Life :: struct {
 	wounds:     int,
 	mercy_t:    f32, // s left of mercy (no hurt)
 	checkpoint: int, // 1 + the room checkpoint to respawn at; 0 = the room's start
+	healed_at:  [MAX_CHECKPOINTS]bool, // checkpoints that have given their heal
 	dying:      bool,
 	dead_t:     f32, // s since the splat (real time)
 	fade_in:    f32, // s left of the fade back in after reforming
@@ -89,7 +91,8 @@ respawn :: proc(s: ^State) {
 	cp := s.life.checkpoint
 	s.ball = {pos = p}
 	camera_reset(s, p)
-	s.life = {checkpoint = cp, mercy_t = ht.respawn_mercy, fade_in = ht.fade_time}
+	healed := s.life.healed_at
+	s.life = {checkpoint = cp, healed_at = healed, mercy_t = ht.respawn_mercy, fade_in = ht.fade_time}
 	// Every finger starts over (the touches during the splat were ignored).
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	note_input(s, "respawn")
@@ -151,8 +154,9 @@ health_tick :: proc(s: ^State, dt: f32) {
 			haptic(s, 0.5, 0.6)
 			note_input(s, "checkpoint")
 		}
-		if l.wounds > 0 {
+		if l.wounds > 0 && !(ht.checkpoint_heals_once && l.healed_at[i]) {
 			l.wounds = 0
+			l.healed_at[i] = true
 			note_input(s, "healed")
 		}
 	}
@@ -202,7 +206,13 @@ draw_checkpoints :: proc(r: ^sdl.Renderer, s: ^State) {
 		top := world_to_px(s, foot - {0, CHECKPOINT_POST_H})
 		thick_line(r, a, top, 0.12 * ppu, col)
 		glow := on ? 0.35 + 0.08 * math.sin(f32(s.frame_time) * 4) : 0.2
-		soft_ellipse(r, top, {glow * ppu, 0}, {0, glow * ppu}, col, {col.r, col.g, col.b, 0})
+		orb := col
+		if s.tuning.health.checkpoint_heals_once && s.life.healed_at[i] {
+			// Its heal is spent: the orb dims (the post still saves).
+			orb.a *= 0.35
+			glow *= 0.6
+		}
+		soft_ellipse(r, top, {glow * ppu, 0}, {0, glow * ppu}, orb, {orb.r, orb.g, orb.b, 0})
 	}
 }
 

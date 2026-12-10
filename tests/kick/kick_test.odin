@@ -2053,3 +2053,22 @@ healing_grows_back :: proc(t: ^testing.T) {
 	_, full, _ := game.ball_look(s)
 	testing.expectf(t, abs(full - r) < 0.02, "full size again (%v)", full)
 }
+
+// [health round 3, 2] Each checkpoint heals once: walking back to it
+// wounded doesn't heal again (it still saves).
+@(test)
+checkpoint_heals_once :: proc(t: ^testing.T) {
+	s := setup({19.6, 14.5})
+	defer free(s)
+	game.bump_off(s, {-1, 0})
+	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
+	run(s, 0.1)
+	testing.expect_value(t, s.life.wounds, 0)
+	s.ball.pos = {19.6, 14.5}
+	run(s, 1.5) // mercy over
+	game.bump_off(s, {-1, 0})
+	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
+	run(s, 0.1)
+	testing.expect_value(t, s.life.wounds, 1)
+	testing.expect_value(t, s.life.checkpoint, 2)
+}

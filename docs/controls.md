@@ -290,7 +290,7 @@ like a sail. The round ball barely feels the updraft.
   you: he flickers and passes through enemies. The pips at the top left
   show the hits you have left.
 - **The last hit** (`hits`, 2) splats him: goo droplets in slow motion
-  (`splat_time`, `splat_scale`), a fade (`fade_time`), and he reforms at the
+  (`splat_time` 0.9 s, `splat_scale`), a fade (`fade_time`), and he reforms at the
   last checkpoint, healed, with Hang Tap ready. No lives, no game over.
   Touches during the splat are ignored.
 - **Spikes** (floors, ceilings, walls; they point away from what they sit
@@ -299,8 +299,9 @@ like a sail. The round ball barely feels the updraft.
   sandbox has a strip on top of the low overhang and one under the high
   platform on the right.
 - **Healing** grows the goo back to full size with a little wobble.
-- **Checkpoints** are the glowing posts: touch one and it lights up, becomes
-  where you reform, and heals you. The sandbox has one by the start and one
+- **Checkpoints** are the glowing posts: touch one and it lights up and
+  becomes where you reform. Each one heals you once (`checkpoint_heals_once`):
+  after that its orb dims, and walking back to it saves but doesn't heal. The sandbox has one by the start and one
   on the step under the spiked enemy's ledge (retry the sidewind from
   there). RST on the overlay resets health and checkpoints too.
 
