@@ -136,6 +136,7 @@ Kick_Tuning :: struct {
 	wall_flicks:    bool, // on a wall, a held thumb can flick S/SE/SW (wall jumps without lifting)
 	wall_hints:     bool, // on a wall, faint arrows show the wall-jump swipes (rooms that allow it)
 	wall_aid_height: f32, // u: the glow and arrows only beside walls at least this tall (not platform edges)
+	ground_band_waits: bool, // on the ground, a swipe from Squishy's column fires on lift (room for the slide wiggle)
 	hang_on_wall:   bool, // touching Squishy's column on a wall starts a hang (else it's just a swipe start)
 
 	double_jump_speed: f32,
@@ -228,7 +229,7 @@ DEFAULT_TUNING :: Tuning {
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
 		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
 		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
-		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false,
+		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false, ground_band_waits = true,
 		double_jump_speed = 11, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,

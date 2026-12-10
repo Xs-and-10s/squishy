@@ -122,6 +122,8 @@ Finger :: struct {
 	t0:        f64,
 	charge:    bool, // never a move finger: holds still, then swipes (set_charge)
 	held:      f64, // charge finger: s held still before its stroke began
+	travel:    f32, // pt moved in all since the stroke (or touch) began...
+	far:       Vec2, // ...and the point farthest from its start (a there-and-back on lift)
 	spent_at:  Vec2, // where its early swipe fired...
 	can_slide: bool, // ...so a sideways slide can turn it back into a move finger
 	// Direction sampling.
@@ -148,6 +150,10 @@ Recognizer :: struct {
 	// Set by the game each tick: held move fingers may also flick S/SE/SW
 	// (the ball is on a wall, where a down swipe is a wall jump).
 	down_flicks: bool,
+	// Set by the game each tick: a charge finger's swipe waits for its lift
+	// (on the ground, where a column wiggle is a duck slide and an early
+	// swipe would jump before the wiggle could come back).
+	hold_band_swipes: bool,
 }
 
 init :: proc(r: ^Recognizer, cfg: Config) {
@@ -199,6 +205,7 @@ feed :: proc(r: ^Recognizer, t: Touch) {
 		if f == nil do f = free_slot(r)
 		if f == nil do return
 		f^ = {
+			far       = t.pos,
 			active    = true,
 			id        = t.id,
 			start     = t.pos,
@@ -274,6 +281,8 @@ push_history :: proc(f: ^Finger, p: Vec2, t: f64) {
 @(private)
 moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 	cfg := &r.cfg
+	f.travel += linalg.length(p - f.pos)
+	if linalg.length(p - f.start) > linalg.length(f.far - f.start) do f.far = p
 	f.pos = p
 	push_history(f, p, t)
 
@@ -317,6 +326,7 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 			if f.charge {
 				// A charge finger that drifted: start over from here.
 				f.role, f.start, f.t0, f.sample, f.leg_start, f.leg_dir = .Undecided, p, t, p, p, {}
+				f.travel, f.far = 0, p
 			} else {
 				f.role = .Move
 			}
@@ -368,7 +378,7 @@ stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 		f.axis = {}
 	}
 	// Early swipe: a long straight stroke fires without waiting for the lift.
-	early := f.charge ? cfg.band_swipe_early : cfg.swipe_early
+	early := f.charge ? (r.hold_band_swipes ? 0 : cfg.band_swipe_early) : cfg.swipe_early
 	if early > 0 && f.reversals == 0 && t - f.t0 <= cfg.swipe_max_time {
 		d := p - f.start
 		if linalg.length(d) >= early {
@@ -425,6 +435,18 @@ lifted :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
 		if dur <= cfg.tap_max do emit(r, {finger = f.id, kind = .Tap, pos = f.start, time = t})
 	case .Stroke:
 		d := f.pos - f.start
+		// A charge finger that went out and came most of the way back, even
+		// with round ends the sampler didn't call a reversal: a wiggle.
+		reach := f.far - f.start
+		out := linalg.length(reach)
+		if f.charge && f.reversals == 0 && dur <= cfg.spin_window && out >= cfg.spin_leg_min &&
+		   f.travel >= out * 1.6 && linalg.length(d) <= out * 0.6 {
+			a := math.atan2(reach.y, reach.x) * math.DEG_PER_RAD
+			for a < 0 do a += 180
+			for a >= 180 do a -= 180
+			emit(r, {finger = f.id, kind = .Spin, pos = f.start, angle = a, time = t, charge = true})
+			return
+		}
 		if f.reversals == 0 && dur <= cfg.swipe_max_time && linalg.length(d) >= cfg.swipe_min {
 			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held, charge = f.charge})
 		}

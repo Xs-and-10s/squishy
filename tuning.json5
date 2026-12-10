@@ -113,6 +113,8 @@
     wall_hints: true,     // on a wall, faint arrows show the wall-jump swipes (climb, leap), in rooms
                           // that turn the aids on (the sandbox does; early levels only later)
     wall_aid_height: 3,   // u: the glow and arrows only beside walls this tall, not platform edges
+    ground_band_waits: true, // on the ground, a swipe from Squishy's column fires on lift, so the
+                          // slide wiggle can't turn into a jump halfway
     hang_on_wall: false,  // on a wall, touching Squishy's column doesn't start a hang (it'd turn
                           // a swipe S into a thump)
 

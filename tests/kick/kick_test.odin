@@ -1189,3 +1189,44 @@ phone_duck_at_speed_thumb_ahead :: proc(t: ^testing.T) {
 	thumb_up(&mv)
 	testing.expect_value(t, s.ball.form, game.Form.Duck)
 }
+
+// A sloppy slide wiggle at critical speed, at 60 fps: one there-and-back
+// along an ellipse (round ends), tilted up-right, its long axis `amp` pt.
+// Never a jump: always the duck slide.
+@(test)
+phone_sloppy_slide_wiggles :: proc(t: ^testing.T) {
+	Wig :: struct { amp, tilt_deg: f32, frames: int }
+	for w in ([]Wig{{40, 0, 8}, {90, -30, 8}, {120, -20, 10}, {60, 25, 6}, {30, -40, 12}}) {
+		s := phone({33, 29.5})
+		mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
+		for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
+		c := ball_pt(s) + {10, 100}
+		th := thumb_down(s, 2, c)
+		a := w.tilt_deg * math.RAD_PER_DEG
+		ax, ay := game.Vec2{math.cos(a), math.sin(a)}, game.Vec2{-math.sin(a), math.cos(a)}
+		for i in 1 ..= w.frames {
+			ph := f32(i) / f32(w.frames) * 2 * math.PI // out and back once
+			p := c + ax * (w.amp * 0.5 * (1 - math.cos(ph))) + ay * (w.amp * 0.15 * math.sin(ph))
+			game.touch(s, {2, .Move, p, s.frame_time})
+			th.p = p
+			thumb_frame(s)
+		}
+		thumb_up(&th)
+		thumb_up(&mv)
+		testing.expectf(t, s.ball.form == .Duck, "%v: form %v, read as %s", w, s.ball.form, string(s.input_log[0].buf[:s.input_log[0].n]))
+		testing.expectf(t, s.ball.grounded, "%v: jumped", w)
+		free(s)
+	}
+}
+
+// A real column swipe on the ground still jumps, on lift.
+@(test)
+phone_column_swipe_on_ground_jumps :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {0, 140})
+	thumb_move(&th, {0, 90}, 5)
+	testing.expect(t, s.ball.grounded, "waits for the lift")
+	thumb_up(&th)
+	testing.expect(t, s.ball.vel.y < -10, "jumped on lift")
+}

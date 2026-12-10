@@ -172,7 +172,10 @@ as you like. A wiggle that starts anywhere else does nothing
 (`spin_band_only`), so it's never mistaken for a swipe or a move.
 
 In the air the band touch starts a hang tap at once; the wiggle cancels it
-(normal time again, and the hang is still yours for later). A single flick
+(normal time again, and the hang is still yours for later). On the ground a swipe from the column fires on lift (`ground_band_waits`),
+so a big first wiggle leg can't jump before the finger comes back; and a
+there-and-back the sampler didn't call (round ends, long legs) still counts
+as a wiggle on lift. A single flick
 from the band, with no wiggle back, stays a swipe (the hang moves, or the
 ground dash). So that a wiggle has room, a swipe from the band fires early
 only after `band_swipe_early` (70 pt), or on lift.

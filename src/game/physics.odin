@@ -96,6 +96,9 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	}
 	// On a wall a resting thumb may flick down too (a wall jump).
 	s.recognizer.down_flicks = s.tuning.kick.wall_flicks && on_wall(s)
+	// On the ground a column swipe waits for its lift, so a slide wiggle
+	// can't be cut short by a jump.
+	s.recognizer.hold_band_swipes = s.tuning.kick.ground_band_waits && b.grounded
 	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
 	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && b.move == f32(b.wall_side)
 
