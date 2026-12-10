@@ -23,6 +23,10 @@ Touch_Event :: gestures.Touch
 
 touch :: proc(s: ^State, e: Touch_Event) {
 	gestures.feed(&s.recognizer, e)
+	// iOS reuses touch ids (SDL's id is the UITouch object, which UIKit
+	// recycles): a new touch can carry the id of the tap that began the
+	// hang. It's a different touch, so it's not the hang's finger.
+	if e.phase == .Down && e.id == s.ball.hang_finger do s.ball.hang_finger = 0
 	if e.phase == .Down && in_neutral(s, e.pos) {
 		// Squishy's own column: never moves the ball. In the air it's a
 		// hang tap; on the ground it charges a dash.
@@ -30,6 +34,8 @@ touch :: proc(s: ^State, e: Touch_Event) {
 		if s.ball.grounded {
 			s.ball.charge_finger, s.ball.charge_t = e.id, 0
 			note_input(s, "col touch: charge")
+		} else if s.ball.hang_t > 0 {
+			note_input(s, "col touch: in hang")
 		} else if s.ball.used_hang {
 			note_input(s, "col touch: hang used up")
 		} else if !s.tuning.kick.hang_on_wall && on_wall(s) {
@@ -45,6 +51,9 @@ touch :: proc(s: ^State, e: Touch_Event) {
 		}
 	}
 	for g in gestures.take(&s.recognizer) do handle_gesture(s, g)
+	// Its own swipe (fired on the lift) has been handled; once it's off the
+	// screen no later touch is the hang's finger, whatever its id.
+	if (e.phase == .Up || e.phase == .Cancel) && e.id == s.ball.hang_finger do s.ball.hang_finger = 0
 }
 
 // Is a point (pt) in Squishy's column, for a touch landing there? At speed

@@ -76,9 +76,13 @@ landing there, wider at speed by `neutral_speed_pt` per u/s and stretched
 band on the overlay) doesn't move you. Touching it:
 
 - **in the air: hang tap.** Touch the column and swipe in one motion, or
-  tap first and then swipe, or rest and swipe: all are hang moves, every
-  direction. (`hang_arm` > 0 makes one-motion swipes plain swipes, except
-  upward ones with `hang_quick_up`.) Heavy slow motion (`hang_scale`, about 8x
+  tap first and then swipe, or rest and swipe: all are hang moves for the
+  jumps and the thump (N/NE/NW/S). **Dashes (E/W/SE/SW) need a real hang
+  tap:** tap and lift first, or rest the touch on the column for
+  `hang_dash_arm` (0.15 s; the slow motion shows) before swiping. A
+  quicker sideways swipe that just started on the column is a plain swipe:
+  no dash, and the hang is given back. (`hang_arm` > 0 does the same for
+  every direction, except upward ones with `hang_quick_up`.) Heavy slow motion (`hang_scale`, about 8x
   slower) for `hang_time` (1 s), once per airtime. Then swipe: **N** high
   jump, **NE/NW** oblique jump, **E/W** dash, **S** ground thump:
   sideways speed killed, straight down at `thump_speed`; it hurts the enemy
@@ -214,8 +218,8 @@ Under the state line, the last four touches as the game read them, newest
 first: `N 85pt col 0.04s quick!: double jump` means a swipe N, 85 pt long,
 starting on Squishy's column (`col`), held 0.04 s first; `hang` means it
 came during a hang tap, `quick!` that it started moving too soon after
-the touch that began the hang (`hang_arm`), so the hang was dropped and it
-was a plain swipe. `col touch: HANG` / `charge` / `hang used up` say what a
+the touch that began the hang (`hang_dash_arm` for dashes, `hang_arm` for
+the rest), so the hang was given back and it was a plain swipe. `col touch: HANG` / `charge` / `hang used up` say what a
 touch on the column did; `wiggle 12: flat` a disc wiggle.
 
 ## Not tested yet

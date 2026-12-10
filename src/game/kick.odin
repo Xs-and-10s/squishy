@@ -17,7 +17,9 @@ Kick: the one swipe. The swipe's direction is first snapped to one of eight
 	          (kick.swipe_up_jumps), toward the swipe.
 	air       N/NE/NW: double jump (once per airtime); it attacks only from
 	          a hang (the hang's high/oblique jumps).
-	          E/W, SE/SW: air dash, only during a hang (kick.air_dash_needs_hang);
+	          E/W, SE/SW: air dash, only during a hang (kick.air_dash_needs_hang),
+	          and only a real one: a tap first or a rest on the column
+	          (kick.hang_dash_arm), not a quick swipe that started there;
 	          once per airtime. On the ground after a charge (a finger held on
 	          Squishy's column), E/W is the ground dash.
 	          SE/SW: a downward air dash, unless a floor
@@ -72,11 +74,11 @@ swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 		note_input(s, "%s %.0fpt%s %.2fs%s: %s", names[k], info.len, info.charge ? " col" : "", info.hold,
 			in_hang ? (quick ? " quick!" : " hang") : "", what)
 	}
-	quick_up_ok := s.tuning.kick.hang_quick_up && dir.y < -0.5
-	if b.hang_t > 0 && info.finger != 0 && info.finger == b.hang_finger && info.hold < f64(s.tuning.kick.hang_arm) && !quick_up_ok {
+	if b.hang_t > 0 && info.finger != 0 && info.finger == b.hang_finger && info.hold < f64(hang_arm_for(s, dir)) {
 		quick = true
 		// A quick swipe that just happened to start on Squishy's column:
-		// not a hang move. Take the hang back; it's a plain swipe.
+		// not a hang move. Take the hang back; it's a plain swipe (and in
+		// the air a plain sideways swipe doesn't dash).
 		b.hang_t, b.used_hang = 0, false
 	}
 	if b.hang_t > 0 && hang_move(s, dir) do return
@@ -85,6 +87,19 @@ swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 		b.pending_kick = dir
 		b.pending_t = dir.y > 0.5 ? s.tuning.assist.jump_buffer : s.tuning.assist.kick_buffer
 	}
+}
+
+// How long the touch that began the hang must rest on the column before
+// its own swipe in this direction counts as a hang move. Jumps and the thump
+// work in one motion (hang_arm, 0 by default); dashes (E/W/SE/SW) need a
+// real hang tap (hang_dash_arm), since a quick sideways thumb swipe that
+// happens to start on Squishy is rarely meant as a dash.
+hang_arm_for :: proc(s: ^State, dir: Vec2) -> f32 {
+	kt := &s.tuning.kick
+	arm := kt.hang_arm
+	if kt.hang_quick_up && dir.y < -0.5 do arm = 0
+	if dir.x != 0 && dir.y >= 0 do arm = max(arm, kt.hang_dash_arm)
+	return arm
 }
 
 Surface :: struct {

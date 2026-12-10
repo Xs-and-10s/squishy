@@ -137,6 +137,10 @@
                           // quicker, it's a plain swipe. 0 = touch the column and swipe in one
                           // motion is a hang move, any direction (a second finger always counts)
     hang_quick_up: true,  // with hang_arm > 0: N/NE/NW in one motion still count
+    hang_dash_arm: 0.15,  // s the same, for dashes only (E/W/SE/SW): the touch that began the hang must
+                          // rest this long, or tap and lift first, before a sideways swipe dashes.
+                          // Quicker, it's a plain swipe (no dash, hang given back). Jumps and the
+                          // thump (N/NE/NW/S) stay one-motion
     hang_high: 22,
     hang_oblique: 18,
     hang_dash: 18,
