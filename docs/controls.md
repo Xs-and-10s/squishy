@@ -283,8 +283,8 @@ like a sail. The round ball barely feels the updraft.
 
 ## Health and the fail loop
 
-- **Hits** (`health` in tuning.json5): being bumped off an enemy or
-  touching floor spikes (on top of the low overhang) is a hit. The first
+- **Hits** (`health` in tuning.json5): being bumped off an enemy is a
+  hit. The first
   one wounds Squishy: the goo is drawn smaller (`wound_scale`) and dimmer,
   the hitbox stays the same. For `mercy` (1.2 s) after a hit nothing hurts
   you: he flickers and passes through enemies. The pips at the top left
@@ -293,6 +293,12 @@ like a sail. The round ball barely feels the updraft.
   (`splat_time`, `splat_scale`), a fade (`fade_time`), and he reforms at the
   last checkpoint, healed, with Hang Tap ready. No lives, no game over.
   Touches during the splat are ignored.
+- **Spikes** (floors, ceilings, walls; they point away from what they sit
+  on) kill in one hit, Mega Man X style (`spikes_kill`; false makes them an
+  ordinary hit that throws you off). Mercy protects you from them. The
+  sandbox has a strip on top of the low overhang and one under the high
+  platform on the right.
+- **Healing** grows the goo back to full size with a little wobble.
 - **Checkpoints** are the glowing posts: touch one and it lights up, becomes
   where you reform, and heals you. The sandbox has one by the start and one
   on the step under the spiked enemy's ledge (retry the sidewind from

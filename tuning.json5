@@ -305,6 +305,8 @@
     splat_scale: 0.3,     // ...in slow motion (the world's clock times this)
     fade_time: 0.4,       // s the screen fades out, then in again at the checkpoint
     respawn_mercy: 0.6,   // s of mercy after reforming
-    spike_knock: 12,      // u/s you're thrown off floor spikes
+    spike_knock: 12,      // u/s you're thrown off spikes
+    spikes_kill: true,    // spikes kill in one hit (Mega Man X), except during mercy;
+                          // false = an ordinary hit that throws you off (Sonic)
   },
 }

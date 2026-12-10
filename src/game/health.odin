@@ -9,11 +9,13 @@ import "../gestures"
 /*
 Health and the fail loop.
 
-A hit (a bad bump off an enemy, floor spikes) wounds Squishy: the goo is
+A hit (a bad bump off an enemy) wounds Squishy: the goo is
 drawn smaller and dimmer, and for health.mercy s nothing hurts him (he
 flickers and passes through enemies). The last hit (health.hits) splats
 him: goo droplets in slow motion, a fade, and he reforms at the last
 checkpoint he touched, healed, with Hang Tap ready. No lives, no game over.
+Spikes (floor, ceiling, wall) kill in one hit, Mega Man X style
+(health.spikes_kill; off = an ordinary hit), except during mercy.
 Touching a checkpoint post makes it the respawn point and heals.
 */
 
@@ -26,6 +28,8 @@ Life :: struct {
 	dying:      bool,
 	dead_t:     f32, // s since the splat (real time)
 	fade_in:    f32, // s left of the fade back in after reforming
+	shrink:     f32, // drawn size = 1 - shrink (a spring: grows back with a wobble)
+	shrink_v:   f32,
 	drops:      [SPLAT_DROPS]struct {
 		pos, vel: Vec2,
 		r:        f32,
@@ -109,17 +113,29 @@ health_tick :: proc(s: ^State, dt: f32) {
 		return
 	}
 
-	// Floor spikes.
+	// The wound's size: a spring, so healing grows him back with a wobble.
+	want: f32 = l.wounds > 0 ? 1 - ht.wound_scale : 0
+	l.shrink_v += ((want - l.shrink) * 220 - l.shrink_v * 14) * dt
+	l.shrink = clamp(l.shrink + l.shrink_v * dt, -0.15, 0.6)
+
+	// Spikes: one hit kills (health.spikes_kill, Mega Man X), else a hit
+	// that throws you off them. Mercy protects you from them too.
 	rad := s.tuning.ball.radius
 	for i in 0 ..< s.room.spike_n {
-		q := closest_point(s.room.spikes[i], b.pos)
+		sp := s.room.spikes[i]
+		q := closest_point(sp.area, b.pos)
 		if linalg.length(q - b.pos) >= rad do continue
 		if !can_hurt(s) do break
-		c := s.room.spikes[i]
+		c := sp.area
 		side := b.pos.x < c.x + c.w * 0.5 ? f32(-1) : 1
 		b.burst_t = 0
-		b.vel = {side * ht.spike_knock * 0.35, -ht.spike_knock}
+		if sp.point.y != 0 {
+			b.vel = {side * ht.spike_knock * 0.35, sp.point.y * ht.spike_knock}
+		} else {
+			b.vel = {sp.point.x * ht.spike_knock, -ht.spike_knock * 0.5}
+		}
 		b.grounded = false
+		if ht.spikes_kill do l.wounds = max(l.wounds, max(ht.hits, 1) - 1)
 		hurt(s)
 		break
 	}
@@ -148,14 +164,21 @@ CHECKPOINT_POST_H :: 1.6
 
 draw_spikes :: proc(r: ^sdl.Renderer, s: ^State) {
 	for i in 0 ..< s.room.spike_n {
-		c := s.room.spikes[i]
-		n := max(int(c.w / 0.5), 1)
-		w := c.w / f32(n)
+		sp := s.room.spikes[i]
+		c := sp.area
+		// Teeth along the base (the side they sit on), tips the other way.
+		along := sp.point.y != 0 ? Vec2{1, 0} : Vec2{0, 1}
+		length := sp.point.y != 0 ? c.w : c.h
+		depth := sp.point.y != 0 ? c.h : c.w
+		mid := Vec2{c.x + c.w * 0.5, c.y + c.h * 0.5}
+		base := mid - sp.point * depth * 0.5 - along * length * 0.5
+		n := max(int(length / 0.5), 1)
+		w := length / f32(n)
 		for k in 0 ..< n {
-			x0 := c.x + f32(k) * w
-			a := world_to_px(s, {x0, c.y + c.h})
-			tip := world_to_px(s, {x0 + w * 0.5, c.y})
-			b := world_to_px(s, {x0 + w, c.y + c.h})
+			p0 := base + along * f32(k) * w
+			a := world_to_px(s, p0)
+			tip := world_to_px(s, p0 + along * w * 0.5 + sp.point * depth)
+			b := world_to_px(s, p0 + along * w)
 			tri(r, a, tip, b, {0.95, 0.35, 0.4, 0.95}, {1, 0.85, 0.85, 1})
 		}
 	}
@@ -186,7 +209,7 @@ draw_checkpoints :: proc(r: ^sdl.Renderer, s: ^State) {
 // Squishy's drawn size and how visible he is (mercy flicker).
 ball_look :: proc(s: ^State) -> (center: Vec2, radius, alpha: f32) {
 	rad := s.tuning.ball.radius
-	k: f32 = wounded(s) ? s.tuning.health.wound_scale : 1
+	k := 1 - s.life.shrink
 	alpha = 1
 	if s.life.mercy_t > 0 && math.mod(f32(s.frame_time), 0.14) < 0.07 do alpha = 0.35
 	// Smaller, but still sitting on what he sits on.

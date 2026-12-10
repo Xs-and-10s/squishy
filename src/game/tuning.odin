@@ -64,7 +64,8 @@ Health_Tuning :: struct {
 	splat_scale: f32, // ...the world's clock times this meanwhile
 	fade_time:   f32, // s the screen fades out, then in again at the checkpoint
 	respawn_mercy: f32, // s of mercy after reforming
-	spike_knock: f32, // u/s you're thrown off floor spikes
+	spike_knock: f32, // u/s you're thrown off spikes
+	spikes_kill: bool, // spikes kill in one hit (Mega Man X); false = an ordinary hit (Sonic)
 }
 
 // Platformer forgiveness: small helps you don't notice, only miss when gone.
@@ -330,7 +331,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
-		splat_time = 0.6, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12,
+		splat_time = 0.6, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, spikes_kill = true,
 	},
 }
 

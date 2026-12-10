@@ -40,7 +40,7 @@ Room :: struct {
 	wind_n:     int,
 	checkpoints: [MAX_CHECKPOINTS]Vec2, // a post's foot, on a floor: touch it to respawn there (heals)
 	checkpoint_n: int,
-	spikes:     [MAX_SPIKES]Rect, // floor spikes: touching them hurts
+	spikes:     [MAX_SPIKES]Spikes, // touching them hurts (health.spikes_kill: kills)
 	spike_n:    int,
 	wall_aids:  bool, // show the wall learning aids (glow, climb/leap arrows): early levels only
 }
@@ -83,11 +83,12 @@ build_room :: proc(s: ^State) {
 	// on it with a high jump).
 	add_solid(r, {39, 25, 5, 1})
 	// Spikes on its top: land on it and you're hurt (the fail loop's test).
-	add_spikes(r, {39.5, 24.55, 4, 0.45})
+	add_spikes(r, {39.5, 24.55, 4, 0.45}, {0, -1})
 
 	// The right: a wall to bounce or wall-jump between, and an updraft past
 	// it for the disc.
 	add_solid(r, {48, 18, 4, 1})
+	add_spikes(r, {48.3, 19, 3.4, 0.45}, {0, 1}) // ceiling spikes under it
 	add_solid(r, {52, 6, 1, 18})
 	// It runs floor to ceiling, so a flat disc riding it up is pressed onto
 	// the ceiling and stays a disc.
@@ -108,9 +109,17 @@ build_room :: proc(s: ^State) {
 	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
 }
 
-add_spikes :: proc(r: ^Room, rect: Rect) {
+// A strip of spikes: area, and the way they point (away from the floor,
+// ceiling or wall they sit on: {0,-1} on a floor, {0,1} under a ceiling,
+// {±1,0} on a wall).
+Spikes :: struct {
+	area:  Rect,
+	point: Vec2,
+}
+
+add_spikes :: proc(r: ^Room, rect: Rect, point: Vec2) {
 	if r.spike_n >= MAX_SPIKES do return
-	r.spikes[r.spike_n] = rect
+	r.spikes[r.spike_n] = {rect, point}
 	r.spike_n += 1
 }
 
