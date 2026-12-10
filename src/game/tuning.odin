@@ -150,6 +150,8 @@ Assist_Tuning :: struct {
 	                       // (moving toward it) rolls you up onto it (0 = off)
 	ledge_pop_knock:  f32, // a plain enemy at the top gets shoved back this fast...
 	ledge_pop_damage: bool, // ...and, if true, also hurt (a full implicit kick). Spiked ones block the pop.
+	ledge_hold:   f32, // u: resting on a ledge's corner with the center this far past it at most, sit still...
+	ledge_roll:   f32, // ...further out, roll off at least this fast (u/s), never creep
 }
 
 // Moves that will be unlocks (Mega Man X style); on here to try them together.
@@ -403,7 +405,7 @@ DEFAULT_TUNING :: Tuning {
 		jump_buffer = 0.15, kick_buffer = 0.12,
 		apex_band = 3, apex_gravity = 0.5,
 		corner_nudge = 0.3, corner_absorb = true,
-		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false,
+		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false, ledge_hold = 0.2, ledge_roll = 3,
 	},
 	water = {
 		gravity = 0.22, sink_max = 3, drag = 2.2, swim_speed = 5, swim_accel = 18,

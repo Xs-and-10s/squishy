@@ -301,13 +301,15 @@ East of the main room, through the gap at the bottom of its right wall
   (0.06). Getting going is easy; stopping is the trouble.
 - **Floating ice** (above the ice floor): a direct hit N or S (a kick N
   from below, S standing on it, a thump, an attacking jump into it) cracks
-  it; the third hit breaks it. Sideways kicks don't.
+  it: one small crack, then a web as it clouds over; the third hit breaks
+  it. Sideways kicks don't.
 - **Breakable blocks** (tight 1 u tiles) break on purpose only: an attack
   aimed at one. A kick at it (E/W at a wall of them; N from below in the
   air; S standing on one; SE/SW at a wall stay wall jumps), a dash or Hang
   Tap move driving into it (you plow on through), ramming it on the ground
   at speed, a thump onto it (digs straight down), an attacking jump rising
-  into it, and the shock underwater. Only the one block aimed at breaks;
+  into it, and the shock underwater. Only the one block aimed at breaks
+  (a thump: every block under you);
   landing on them, rolling into them, jumping beside them never break any.
 - Over a spike pit (checkpoint just before it):
   - **Clouds** (white puffs, top-only: jump up through them): stand on one
@@ -329,6 +331,13 @@ East of the main room, through the gap at the bottom of its right wall
 - **Bumpers** over the pit: touch one, however lightly, and it launches you
   straight away from its middle at full force (`bumper_burst`, then
   `bumper_speed`), ending any dash or thump.
+
+## Resting on a ledge (`assist`)
+
+Stopped on a ledge's corner with nothing pressed: with the center at most
+`ledge_hold` (0.2 u) past the edge Squishy sits still (a real ball would
+creep round the corner pixel by pixel); further out he rolls off at once,
+at least `ledge_roll` (3 u/s).
 
 ## Super jump
 

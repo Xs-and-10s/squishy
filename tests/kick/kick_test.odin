@@ -405,7 +405,7 @@ coyote_jump_off_an_edge :: proc(t: ^testing.T) {
 		s := setup({20, 29.5})
 		defer free(s)
 		// On the first step (x 9 to 13, top 27), rolling off its right edge.
-		s.ball.pos, s.ball.vel = {12.5, 26.55}, {6, 0}
+		s.ball.pos, s.ball.vel = {12.5, 26.55}, {8, 0}
 		for i := 0; i < 200 && (s.ball.grounded || s.ball.pos.x < 13); i += 1 do game.tick(s, DT)
 		run(s, secs)
 		game.swipe(s, dir_deg(270))
@@ -3020,4 +3020,49 @@ phone_dark_cloud_landing :: proc(t: ^testing.T) {
 		if i > 10 && s.ball.grounded && abs(s.ball.pos.y - 5.55) < 0.1 do landed = true
 	}
 	testing.expectf(t, landed && s.ball.grounded && abs(s.ball.pos.y - 5.55) < 0.1, "on the dark cloud (%v)", s.ball.pos)
+}
+
+// [platforms, round 3] A thump between two blocks breaks both (everything
+// under you); with real thumbs too (a touch on Squishy, flicked down).
+@(test)
+thump_breaks_both_under :: proc(t: ^testing.T) {
+	s := setup({83, 24.54}) // between the shelf's 2nd and 3rd blocks
+	defer free(s)
+	s.ball.pos.y, s.ball.grounded = 22, false
+	run(s, 0.05)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(90))
+	run(s, 0.6)
+	testing.expectf(t, s.stats.broken == 2, "broke %v", s.stats.broken)
+
+	p := phone({83, 24.54})
+	defer free(p)
+	p.ball.pos, p.ball.vel, p.ball.grounded = {83, 21}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(p)
+	th := thumb_down(p, 1, ball_pt(p) + {0, 50})
+	thumb_stroke(&th, {0, 100}, 2)
+	thumb_up(&th)
+	for _ in 0 ..< 40 do thumb_frame(p)
+	testing.expectf(t, last_kick(p) == .Thump || p.stats.kicks[.Thump] > 0, "a thump (%v)", last_kick(p))
+	testing.expectf(t, p.stats.broken == 2, "thumb thump broke %v", p.stats.broken)
+}
+
+// [platforms, round 3] Resting on a ledge's corner: center a little past
+// the edge, Squishy sits still (no creeping off); further out, he rolls
+// off at once.
+@(test)
+ledge_rest_or_roll :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {85.15, 24.54}, {}
+	run(s, 0.2)
+	x := s.ball.pos.x
+	run(s, 2)
+	testing.expectf(t, s.ball.grounded && abs(s.ball.pos.x - x) < 0.01, "sat still (%v -> %v)", x, s.ball.pos.x)
+
+	r := setup({20, 29.5})
+	defer free(r)
+	r.ball.pos, r.ball.vel = {85.32, 24.54}, {}
+	run(r, 0.6)
+	testing.expectf(t, r.ball.pos.y > 25.5, "rolled off (%v)", r.ball.pos)
 }

@@ -72,6 +72,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	whirl_forces(s, sdt)
 
 	// Move and collide.
+	x0 := b.pos.x
 	b.pos += b.vel * sdt
 	corner_nudge(s)
 	ledge_pop(s)
@@ -97,8 +98,9 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	}
 	for c in contacts[:n] {
 		if c.normal.y < -0.6 {
+			// (The flattest floor under us, if on a ledge's corner and a floor.)
+			if !b.grounded || c.normal.y < b.ground_n.y do b.ground_n = c.normal
 			b.grounded = true
-			b.ground_n = c.normal
 		} else if c.normal.y > 0.6 {
 			b.ceiling = true
 		} else if abs(c.normal.x) > 0.6 {
@@ -107,6 +109,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		if c.impact > 1 do look_impact(&s.look, c.normal, c.impact, s.tuning.look)
 		if c.impact > 6 do haptic(s, min(c.impact / 30, 1), 0.4)
 	}
+	ledge_rest(s, x0)
 	if b.grounded || b.wall_side != 0 do refresh_air_moves(s)
 	// Coyote time: just rolled off an edge, a ground jump still works.
 	if b.grounded do b.coyote_t = s.tuning.kick.coyote
@@ -203,6 +206,26 @@ corner_nudge :: proc(s: ^State) {
 		if overlaps_any(s, p, r - 0.02) do continue
 		b.pos = p
 		return
+	}
+}
+
+// Resting on a ledge's corner (nothing pressed, not moving): with the
+// center still over the ledge, or only assist.ledge_hold past it, he sits
+// still (a ball would creep round the corner); further out he rolls off
+// at once, at least assist.ledge_roll.
+ledge_rest :: proc(s: ^State, x0: f32) {
+	b := &s.ball
+	at := &s.tuning.assist
+	if !b.grounded || b.form != .Ball || b.ground_n.y < -0.999 do return
+	if b.move != 0 || b.burst_t > 0 || b.dash_t > 0 do return
+	out := abs(b.ground_n.x) * ball_radius(s) // center past the corner
+	side := math.sign(b.ground_n.x)
+	if out <= at.ledge_hold {
+		if abs(b.vel.x) < at.ledge_roll {
+			b.pos.x, b.vel.x = x0, 0
+		}
+	} else if b.vel.x * side < at.ledge_roll {
+		b.vel.x = side * at.ledge_roll
 	}
 }
 

@@ -14,7 +14,8 @@ Platforms with a behavior (the first batch of platform types):
   move driving into it, ramming it on the ground at speed_hit, a thump
   onto it (you dig straight down), an attacking jump rising into it, and
   the shock underwater. Only the one block the attack is aimed at breaks,
-  never its neighbours; landing, rolling and plain jumps never break one.
+  never its neighbours (a thump: every one under you); landing, rolling
+  and plain jumps never break one.
 - Floating ice (Ice with hits): cracks when hit N or S the same ways, and
   breaks on the last hit (3). Ice on the ground never breaks.
 - Crumble: cracked stone. Stand on it and it shakes for crumble_shake s,
@@ -235,6 +236,13 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 	}
 	broke := false
 	if aim >= 0 do broke = hit_block(s, contacts[aim].block)
+	if attack && b.thump {
+		// A thump slams down on everything under you (two blocks, if you
+		// sit between them).
+		for c in contacts do if c.block >= 0 && c.normal.y < -0.6 && hittable(s.room.blocks[c.block], {0, 1}) {
+			if hit_block(s, c.block) do broke = true
+		}
+	}
 	bounced := false
 	n := 0
 	for c in contacts {
@@ -487,11 +495,26 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 			size := Vec2{rect.w, rect.h} * k
 			if b.hits > 0 {
 				// Floating ice: a clear block, cracking with each hit.
-				fill_rect(r, p, size, {0.6, 0.85, 0.97, 0.85})
-				for c in 0 ..< b.cracks {
-					x0 := p.x + size.x * (0.3 + 0.25 * f32(c))
-					thick_line(r, {x0, p.y}, {x0 - k * 0.2, p.y + size.y * 0.55}, line, {1, 1, 1, 0.95})
-					thick_line(r, {x0 - k * 0.2, p.y + size.y * 0.55}, {x0 + k * 0.1, p.y + size.y}, line, {1, 1, 1, 0.95})
+				// Clear, then clouding over as it cracks: one small crack on
+				// the first hit, a web right across it on the second.
+				cloud := f32(b.cracks) / f32(max(b.hits - 1, 1))
+				fill_rect(r, p, size, {0.6 + 0.3 * cloud, 0.85 + 0.1 * cloud, 0.97, 0.8 + 0.15 * cloud})
+				W :: [4]f32{1, 1, 1, 0.95}
+				if b.cracks >= 1 {
+					c := p + {size.x * 0.5, 0}
+					thick_line(r, c, c + {-k * 0.15, size.y * 0.45}, line, W)
+					thick_line(r, c + {-k * 0.15, size.y * 0.45}, c + {k * 0.05, size.y * 0.7}, line, W)
+				}
+				if b.cracks >= 2 {
+					// The web: from the first crack's end out to every side.
+					hub := p + {size.x * 0.5 - k * 0.15, size.y * 0.45}
+					ends := [?]Vec2{{0, 0.1}, {0.12, 1}, {0.35, 1}, {0.75, 1}, {1, 0.8}, {1, 0.15}, {0.8, 0}, {0.2, 0}, {0, 0.6}}
+					for e in ends {
+						q := p + {e.x * size.x, e.y * size.y}
+						mid := (hub + q) * 0.5 + Vec2{k * 0.08, -k * 0.06}
+						thick_line(r, hub, mid, line, W)
+						thick_line(r, mid, q, line, W)
+					}
 				}
 			} else {
 				fill_rect(r, p, size, SOLID)

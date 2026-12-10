@@ -227,6 +227,8 @@
                           // moving toward it, and you roll up onto it (0 = off)
     ledge_pop_knock: 8,   // a plain enemy standing there gets shoved back this fast...
     ledge_pop_damage: false, // ...and hurt too if true (a full implicit kick). A spiked one blocks the pop.
+    ledge_hold: 0.2,      // u: resting on a ledge's corner, center at most this far past it: sit still...
+    ledge_roll: 3,        // ...further out, roll off at least this fast (no creeping off pixel by pixel)
   },
 
   // Disc = spin gesture in the air. A flat plate: air across its face is
