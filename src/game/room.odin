@@ -23,6 +23,9 @@ MAX_WINDS :: 4
 Wind :: struct {
 	area: Rect,
 	vel:  Vec2, // u/s of the air, y down (an updraft is {0, -speed})
+	pull: f32,  // a disc riding it is pulled toward its middle line this hard (1/s^2 per u): an
+	            // updraft's x, a sidewind's y. 0 = no middle (a level-wide wind): an updraft
+	            // lets you steer freely, a sidewind ride holds the height you're at
 }
 
 Room :: struct {
@@ -78,13 +81,13 @@ build_room :: proc(s: ^State) {
 	add_solid(r, {52, 6, 1, 18})
 	// It runs floor to ceiling, so a flat disc riding it up is pressed onto
 	// the ceiling and stays a disc.
-	add_wind(r, {{55, 2, 5, 28}, {0, -11}})
+	add_wind(r, {{55, 2, 5, 28}, {0, -11}, 8})
 
 	// A sidewind across the top of the room, blowing right: from the spiked
 	// enemy's platform, jump up into it and go disc tilted right side down
 	// (the riding pose): it carries you right, over the wall's top and into
 	// the updraft. Tilt the other way to drop out of it.
-	add_wind(r, {{12, 2, 42, 6}, {10, 0}})
+	add_wind(r, {{12, 2, 42, 6}, {10, 0}, 14})
 
 	spawn_enemy(s, {pos = {28, 28.45}, x0 = 25.6, x1 = 30.4, spiked = false})
 	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
@@ -111,6 +114,14 @@ sidewind_at :: proc(s: ^State, p: Vec2) -> (z: Wind, ok: bool) {
 	for w in s.room.winds[:s.room.wind_n] {
 		if !in_rect(w.area, p) || abs(w.vel.x) <= abs(w.vel.y) do continue
 		if !ok || abs(w.vel.x) > abs(z.vel.x) do z, ok = w, true
+	}
+	return
+}
+
+// The updraft (or downdraft) zone p is in, if any.
+updraft_at :: proc(s: ^State, p: Vec2) -> (z: Wind, ok: bool) {
+	for w in s.room.winds[:s.room.wind_n] {
+		if in_rect(w.area, p) && abs(w.vel.y) > abs(w.vel.x) do return w, true
 	}
 	return
 }

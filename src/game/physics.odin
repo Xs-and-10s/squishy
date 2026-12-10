@@ -336,6 +336,13 @@ disc_forces :: proc(s: ^State, dt: f32) {
 	slope := abs(math.sin(2 * a))
 	b.vel += n * dvn + t * dvt + downhill * abs(dvn) * dc.lift * slope
 
+	// An updraft with a middle pulls the disc toward it, so it works as a
+	// lift and you don't drift out sideways (leave on purpose: tilt, or tap).
+	if z, ok := updraft_at(s, b.pos); ok && z.pull > 0 && b.tilt != 45 && b.tilt != 135 {
+		mid := z.area.x + z.area.w * 0.5
+		b.vel.x += ((mid - b.pos.x) * z.pull - b.vel.x * dc.ride_damp) * dt
+	}
+
 	if sp := speed(b.vel); sp > dc.max_speed do b.vel *= dc.max_speed / sp
 }
 
@@ -362,12 +369,17 @@ ride_sidewind :: proc(s: ^State, dt: f32) -> bool {
 		return false // and the plate forces as usual (blown along)
 	}
 	if !riding do return false
-	b.vel.y += s.tuning.ball.gravity * dc.ride_gravity * dt
 	target := z.vel.x * dc.ride_speed
 	b.vel.x += (target - b.vel.x) * min(dc.ride_grip * dt, 1)
 	b.vel.x += b.move * dc.air_control * dt
-	mid := z.area.y + z.area.h * 0.5
-	b.vel.y += ((mid - b.pos.y) * dc.ride_pull - b.vel.y * dc.ride_damp) * dt
+	if z.pull > 0 {
+		b.vel.y += s.tuning.ball.gravity * dc.ride_gravity * dt
+		mid := z.area.y + z.area.h * 0.5
+		b.vel.y += ((mid - b.pos.y) * z.pull - b.vel.y * dc.ride_damp) * dt
+	} else {
+		// A wind with no middle (level-wide): hold the height you're at.
+		b.vel.y -= b.vel.y * min(dc.ride_damp * dt, 1)
+	}
 	return true
 }
 
@@ -411,20 +423,28 @@ set_form :: proc(s: ^State, f: Form) {
 }
 
 // Spin gesture: in the air, become a disc at the snapped tilt (again: retilt).
-// On the ground, duck.
-spin :: proc(s: ^State, angle: f32) {
+// On the ground, duck. finger is the wiggling touch (0: unknown).
+spin :: proc(s: ^State, angle: f32, finger: u64 = 0) {
 	b := &s.ball
 	tilt := gestures.snap_tilt(angle)
 	s.last_tilt = tilt
 	if b.grounded && b.form != .Disc {
 		if s.tuning.disc.duck_on_ground do set_form(s, .Duck)
 	} else {
-		// The band touch began a hang; the wiggle wins: normal time, and the
-		// hang is still there for later.
-		if b.hang_t > 0 do b.hang_t, b.used_hang = 0, false
+		// A wiggle during a hang ends it (normal time). If the wiggle's own
+		// touch began the hang (it landed on the column), the hang was never
+		// meant: it's given back.
+		if b.hang_t > 0 {
+			b.hang_t = 0
+			if finger == 0 || finger == b.hang_finger do b.used_hang = false
+		}
 		if b.form != .Disc do b.vel *= s.tuning.disc.enter_keep
 		set_form(s, .Disc)
 		b.tilt = tilt
+		// Going disc in moving air (an updraft, a sidewind) gives the hang
+		// tap back, so wind is where flights chain: disc, hang tap, disc...
+		// (Only in wind: anywhere, hang jump + disc would fly forever.)
+		if s.tuning.disc.wind_refreshes_hang && wind_at(s, b.pos) != {} do b.used_hang = false
 	}
 	haptic(s, 0.6, 0.8)
 }

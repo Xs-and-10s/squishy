@@ -386,7 +386,8 @@ grow_jump :: proc(s: ^State) {
 // kick.hang_time, once per airtime. Then a swipe picks the move.
 start_hang :: proc(s: ^State) -> bool {
 	b := &s.ball
-	if !s.tuning.abilities.hang || b.grounded || b.used_hang || b.form != .Ball do return false
+	// From a ball or a disc (it stays a disc through the slow motion).
+	if !s.tuning.abilities.hang || b.grounded || b.used_hang || b.form == .Duck do return false
 	b.used_hang = true
 	b.hang_t = s.tuning.kick.hang_time
 	b.dash_t = 0

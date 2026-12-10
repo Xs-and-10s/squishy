@@ -215,6 +215,9 @@
     air_control: 6,       // holding left/right in disc form
     wall_slide: 1,        // flying into a wall: back to a ball and straight into a wall slide, held
                           // this many s without holding toward the wall (0 = off: drop like a log)
+    wind_refreshes_hang: true, // going disc (or re-tilting) in an updraft or sidewind gives the hang tap
+                          // back, so flights chain there: disc, hang tap, disc... (only in wind:
+                          // anywhere, hang jump + disc could fly forever)
     hits_enemies: true,   // flying into an enemy: back to a ball and bounce off; a plain one takes
                           // a hit like a kick, a spiked one hurts you
     // Sidewinds. Riding pose = tilted 45° downwind side down (wind blowing right: right side
@@ -224,8 +227,8 @@
     ride_gravity: 0.1,    // riding: gravity times this
     ride_speed: 1.1,      // ...carried at this times the wind's speed
     ride_grip: 2.5,       // ...1/s: how fast it picks that speed up
-    ride_pull: 14,        // ...pulled toward the band's middle (per u off it)
-    ride_damp: 6,         // ...and bobbing there dies away this fast
+    ride_damp: 6,         // ...bobbing dies away this fast (each wind zone's `pull`, in room.odin,
+                          // holds you to its middle; 0 = level-wide: you keep your height)
     exit_push: 40,        // tilted upwind side down: pushed down out of the wind this hard
     enter_keep: 1,        // velocity kept on turning into a disc
     duck_on_ground: true, // spin on the ground: duck into a flat slide

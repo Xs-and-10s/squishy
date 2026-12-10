@@ -91,7 +91,7 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 	case .Spin:
 		log_event(s, g.kind)
 		note_input(s, "wiggle %.0f: %s", g.angle, tilt_name(gestures.snap_tilt(g.angle)))
-		spin(s, g.angle)
+		spin(s, g.angle, g.finger)
 	case .Tap:
 		if s.ball.form != .Ball {
 			log_event(s, g.kind)
