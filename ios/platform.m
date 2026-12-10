@@ -110,3 +110,22 @@ void sq_disable_editing_gestures(void *window) {
     opt_out([vc class]);
     opt_out([vc.view class]);
 }
+
+// The model identifier ("iPhone16,1"; in the simulator, the simulated one)
+// and the screen's native scale, for points per inch (src/game/device.odin).
+#include <sys/utsname.h>
+void sq_device_model(char *buf, int n) {
+    if (buf == NULL || n <= 0) return;
+    buf[0] = 0;
+    NSString *sim = NSProcessInfo.processInfo.environment[@"SIMULATOR_MODEL_IDENTIFIER"];
+    if (sim != nil) {
+        strlcpy(buf, sim.UTF8String, (size_t)n);
+        return;
+    }
+    struct utsname u;
+    if (uname(&u) == 0) strlcpy(buf, u.machine, (size_t)n);
+}
+
+float sq_native_scale(void) {
+    return (float)UIScreen.mainScreen.nativeScale;
+}

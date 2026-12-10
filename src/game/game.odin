@@ -64,6 +64,7 @@ Ball :: struct {
 	used_double:  bool, // air moves spent this airtime
 	used_dash:    bool,
 	sliding:      bool, // wall slide
+	disc_slide_t: f32,  // s left of the wall slide a disc flown into a wall turns into (no holding needed)
 	thump:        bool, // ground thump under way (until it lands or hits an enemy)
 	double_attack: bool, // rising from a double jump: hurts enemies it meets
 	dash_dir:     Vec2, // the last dash's direction

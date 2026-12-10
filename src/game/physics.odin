@@ -114,7 +114,17 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	// can't be cut short by a jump.
 	s.recognizer.hold_band_swipes = s.tuning.kick.ground_band_waits && b.grounded
 	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
-	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && b.move == f32(b.wall_side)
+	// A disc flown into a wall: back to a ball, straight into a wall slide
+	// (held there for disc.wall_slide s without holding toward the wall).
+	if b.form == .Disc && !b.grounded && b.wall_side != 0 && s.tuning.disc.wall_slide > 0 {
+		set_form(s, .Ball)
+		b.disc_slide_t = s.tuning.disc.wall_slide
+		b.wall_stick_t = 0
+	}
+	b.disc_slide_t = max(b.disc_slide_t - dt, 0)
+	if b.grounded || b.move == -f32(b.wall_side) || b.kick_cd > 0 do b.disc_slide_t = 0
+	if b.disc_slide_t > 0 && b.wall_side != 0 do b.vel.x = f32(b.wall_side) * 0.5 // stay pressed on
+	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && (b.move == f32(b.wall_side) || b.disc_slide_t > 0)
 
 	if b.grounded || b.vel.y >= 0 do b.double_attack = false
 	// A thump lands: sideways speed gone, enemies close by hurt.
@@ -259,7 +269,12 @@ ball_forces :: proc(s: ^State, dt: f32) {
 		if away && b.wall_stick_t < s.tuning.kick.wall_stick {
 			b.wall_stick_t += dt
 		} else if b.move != 0 && !b.thump {
-			if b.vel.x * b.move < bt.air_max do b.vel.x += b.move * bt.air_accel * dt
+			if b.vel.x * b.move < 0 {
+				// Against your motion: a quick turnaround.
+				b.vel.x += b.move * max(bt.air_brake, bt.air_accel) * dt
+			} else if b.vel.x * b.move < bt.air_max {
+				b.vel.x = b.move * min(b.vel.x * b.move + bt.air_accel * dt, bt.air_max)
+			}
 		}
 		if !away do b.wall_stick_t = 0
 		b.vel *= 1 - min(bt.air_drag * dt, 1)
@@ -273,8 +288,12 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 	bt := &s.tuning.ball
 	if b.move != 0 {
 		if b.vel.x * b.move < 0 {
-			// Turning round: harder the farther from Squishy the finger is.
-			b.vel.x += b.move * bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far) * dt
+			// Turning round: harder the farther from Squishy the finger is,
+			// and a skid at speed.
+			k := bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far)
+			if abs(b.vel.x) > bt.roll_max do k *= bt.skid
+			b.vel.x += b.move * k * dt
+			if b.vel.x * b.move > 0 do b.vel.x = 0 // stop, then accelerate next tick
 		} else if abs(b.vel.x) < top {
 			b.vel.x = clamp(b.vel.x + b.move * accel * dt, -top, top)
 		}

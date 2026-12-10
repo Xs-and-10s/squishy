@@ -1,13 +1,15 @@
 /*
 Hands platform-specific work to the platform.
 
-iOS      ios/platform.m: Core Haptics for kicks, spins and impacts, and
-         opting out of iOS's three-finger text-editing gestures.
+iOS      ios/platform.m: Core Haptics for kicks, spins and impacts,
+         opting out of iOS's three-finger text-editing gestures, and the
+         device model and screen scale (real points per inch).
 Desktop  Nothing: haptics are dropped.
 Android  Not yet.
 */
 package squishy
 
+import "core:log"
 import sdl "vendor:sdl3"
 
 import "game"
@@ -23,17 +25,28 @@ when IS_IOS {
 		sq_haptics_pause            :: proc(paused: b8) ---
 		sq_haptic                   :: proc(intensity, sharpness: f32) ---
 		sq_disable_editing_gestures :: proc(window: rawptr) ---
+		sq_device_model             :: proc(buf: [^]u8, n: i32) ---
+		sq_native_scale             :: proc() -> f32 ---
 	}
 }
 
-platform_init :: proc(window: ^sdl.Window) {
+platform_init :: proc(window: ^sdl.Window, g: ^game.State) {
 	when IS_IOS {
+		// Real points per inch, so swipe lengths are physical.
+		buf: [64]u8
+		sq_device_model(&buf[0], len(buf))
+		model := string(cstring(&buf[0]))
+		scale := sq_native_scale()
+		ppi := game.device_pt_per_inch(model, scale)
+		game.apply_device_pt_per_inch(g, ppi)
+		log.infof("device %s, native scale %.2f: %.1f pt per inch -> kick.pt_per_inch %.1f", model, scale, ppi, g.tuning.kick.pt_per_inch)
+
 		sq_haptics_init()
 		props := sdl.GetWindowProperties(window)
 		ui_window := sdl.GetPointerProperty(props, sdl.PROP_WINDOW_UIKIT_WINDOW_POINTER, nil)
 		sq_disable_editing_gestures(ui_window)
 	} else {
-		_ = window
+		_, _ = window, g
 	}
 }
 
