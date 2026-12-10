@@ -34,7 +34,7 @@ project, headless screenshot tool) is copied from `lostlink`.
 | `src/game/draw.odin`      | Everything else on screen, and the debug overlay.                       |
 | `src/game/tuning.odin`    | `Tuning`: defaults for every number in `tuning.json5`.                  |
 | `tuning.json5`            | All feel numbers (first guesses until felt on a phone).                 |
-| `tests/gestures/`         | The recognizer, driven by synthetic touches (taps, swipes, flicks, spins at every tilt). |
+| `tests/gestures/`         | The recognizer, driven by synthetic touches (taps, swipes, flicks, spins at each of the four tilts). |
 | `tests/kick/`             | Every kick, disc, duck and updraft on the real room; tuning file parses. |
 | `tools/shot/`             | Plays a little input script headless and saves a frame as BMP.          |
 | `ios/`                    | XcodeGen spec, 3-line C `main`, haptics, privacy manifest.              |

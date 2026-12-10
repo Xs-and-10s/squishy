@@ -265,9 +265,8 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 // The frisbee: a flat plate at the tilt. Air moving across its face is
 // resisted hard (normal_drag), along its edge barely (plane_drag), and some
 // of the across-face speed it loses turns into along-edge speed downhill
-// (lift, strongest at 45°). So: horizontal floats and keeps its speed, 15°
-// glides, 45° dives along its slope, vertical drops like a knife and kills
-// sideways drift.
+// (lift, strongest at 45°). So: flat floats and keeps its speed, 45° dives
+// along its slope, vertical drops like a knife and kills sideways drift.
 // Updrafts push on its face, so it sails up them.
 disc_forces :: proc(s: ^State, dt: f32) {
 	b := &s.ball
@@ -276,7 +275,7 @@ disc_forces :: proc(s: ^State, dt: f32) {
 	b.vel.x += b.move * dc.air_control * dt
 
 	a := b.tilt * math.RAD_PER_DEG
-	t := Vec2{math.cos(a), math.sin(a)} // along the plate; y down, so 15° has its right end lower
+	t := Vec2{math.cos(a), math.sin(a)} // along the plate; y down, so 45° has its right end lower
 	n := Vec2{-t.y, t.x}               // across it
 	rel := b.vel - wind_at(s, b.pos)
 	vn := linalg.dot(rel, n)

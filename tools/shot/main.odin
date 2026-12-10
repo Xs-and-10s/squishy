@@ -13,7 +13,7 @@ many seconds:
 	K<deg>     swipe (kick) toward <deg>, y down: 0 right, 90 down, 270 up
 	J<deg>     the same, full length (a full jump)
 	H          hang tap (in the air)
-	D<deg>     spin gesture along <deg> (disc tilt snaps from it)
+	D<deg>     spin gesture along <deg> (snaps to flat, 45 down-right, vertical, 45 down-left)
 	T          tap
 	P<x>;<y>   put the ball at x, y (u), at rest
 

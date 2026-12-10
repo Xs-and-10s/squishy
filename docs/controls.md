@@ -172,15 +172,15 @@ from the band, with no wiggle back, stays a swipe (the hang moves, or the
 ground dash). So that a wiggle has room, a swipe from the band fires early
 only after `band_swipe_early` (70 pt), or on lift.
 
-The wiggle's angle locks the disc's tilt to the nearest of:
+The wiggle's angle locks the disc's tilt to the nearest of four, each
+owning a 45° sector (so anything within 22.5° of level is flat):
 
-| Wiggle along           | Tilt               | Flies like                                        |
-|------------------------|--------------------|---------------------------------------------------|
-| horizontal             | flat               | floats, keeps its speed                           |
-| slightly down-right/left | 15° down-right/left | a long, gentle glide that way                   |
-| a bit steeper          | 30° down-right/left | a gentle float that way, a little quicker        |
-| diagonal               | 45° down-right/left | a steep, fast dive along the slope               |
-| vertical               | vertical (on edge) | drops like a knife, sideways drift killed         |
+| Wiggle along (within 22.5°) | Tilt               | Flies like                                   |
+|------------------------|--------------------|----------------------------------------------------|
+| level                  | flat               | floats, keeps its speed; sails up an updraft       |
+| diagonal down-right    | 45° down-right     | a fast dive along the slope, to the right          |
+| diagonal down-left     | 45° down-left      | the same, to the left                              |
+| vertical               | vertical (on edge) | drops like a knife, sideways drift killed          |
 
 The disc is a flat plate: air across its face is resisted hard
 (`disc.normal_drag`), along its edge barely (`disc.plane_drag`), and some of
@@ -191,7 +191,7 @@ like a sail. The round ball barely feels the updraft.
 
 - **Spin again** (from the band) in the air to change the tilt.
 - Measured headless: dropped into the updraft, the flat disc rises about
-  11 u in 2 s and is still climbing (about 6 u/s); 15° glides out of it
+  11 u in 2 s and is still climbing (about 6 u/s); 45° dives out of it
   sideways; on edge it just drops.
 - **Tap** (a quick touch-and-lift anywhere) turns it back into a ball.
   Landing does too. So does kicking.

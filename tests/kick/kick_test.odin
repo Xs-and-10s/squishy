@@ -312,11 +312,11 @@ spin_in_air_makes_a_disc_and_landing_ends_it :: proc(t: ^testing.T) {
 	s.ball.pos = {40, 20}
 	s.ball.vel = {}
 	run(s, 0.02)
-	game.spin(s, 16) // snaps to 15
+	game.spin(s, 38) // snaps to 45
 	testing.expect_value(t, s.ball.form, game.Form.Disc)
-	testing.expect_value(t, s.ball.tilt, 15)
+	testing.expect_value(t, s.ball.tilt, 45)
 	run(s, 0.5)
-	testing.expect(t, s.ball.vel.x > 1, "a 15° down-right disc glides right")
+	testing.expect(t, s.ball.vel.x > 1, "a 45° down-right disc dives right")
 	run(s, 3)
 	testing.expect_value(t, s.ball.form, game.Form.Ball) // landed
 }
@@ -928,7 +928,7 @@ swipe_up_and_down_jump_the_same :: proc(t: ^testing.T) {
 // The flat disc rises in the updraft (x 55 to 60, air at 11 u/s up).
 @(test)
 disc_sails_up_the_updraft :: proc(t: ^testing.T) {
-	for tilt in ([]f32{0, 15, 90}) {
+	for tilt in ([]f32{0, 45, 90}) {
 		s := setup({20, 29.5})
 		defer free(s)
 		s.ball.pos, s.ball.vel = {57.5, 26}, {0, 0}

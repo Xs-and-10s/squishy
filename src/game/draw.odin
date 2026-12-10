@@ -319,13 +319,9 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 tilt_name :: proc(t: f32) -> string {
 	switch t {
 	case 0:   return "flat"
-	case 15:  return "15 dn-right"
-	case 30:  return "30 dn-right"
 	case 45:  return "45 dn-right"
 	case 90:  return "vertical"
 	case 135: return "45 dn-left"
-	case 150: return "30 dn-left"
-	case 165: return "15 dn-left"
 	}
 	return "?"
 }

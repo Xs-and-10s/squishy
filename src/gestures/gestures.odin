@@ -223,9 +223,10 @@ feed :: proc(r: ^Recognizer, t: Touch) {
 	}
 }
 
-// Snaps a spin axis (degrees, [0, 180), y down) to the disc tilts:
-// horizontal; 15, 30 and 45 down-right; vertical; 45, 30 and 15 down-left.
-DISC_TILTS :: [8]f32{0, 15, 30, 45, 90, 135, 150, 165}
+// Snaps a spin axis (degrees, [0, 180), y down) to the four disc tilts:
+// flat, 45 down-right, vertical, 45 down-left. Each owns a 45° sector, so a
+// wiggle within 22.5° of level is flat.
+DISC_TILTS :: [4]f32{0, 45, 90, 135}
 
 snap_tilt :: proc(angle: f32) -> f32 {
 	a := math.mod(angle, 180)

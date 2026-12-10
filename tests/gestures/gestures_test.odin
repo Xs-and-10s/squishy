@@ -127,7 +127,7 @@ spin_angles :: proc(t: ^testing.T) {
 	Case :: struct {
 		angle, want: f32,
 	}
-	cases := []Case{{0, 0}, {14, 15}, {29, 30}, {44, 45}, {88, 90}, {136, 135}, {151, 150}, {168, 165}, {-12, 165}, {192, 15}}
+	cases := []Case{{0, 0}, {14, 0}, {20, 0}, {30, 45}, {44, 45}, {60, 45}, {75, 90}, {88, 90}, {120, 135}, {136, 135}, {160, 0}, {-12, 0}, {192, 0}}
 	for c in cases {
 		r := new_rec()
 		wiggle(&r, 1, {200, 400}, c.angle, 30, 4, 0.07)
@@ -149,14 +149,15 @@ slow_wiggle_is_not_a_spin :: proc(t: ^testing.T) {
 @(test)
 snap :: proc(t: ^testing.T) {
 	testing.expect_value(t, g.snap_tilt(0), 0)
-	testing.expect_value(t, g.snap_tilt(7), 0)
-	testing.expect_value(t, g.snap_tilt(8), 15)
-	testing.expect_value(t, g.snap_tilt(31), 30)
-	testing.expect_value(t, g.snap_tilt(38), 45)
-	testing.expect_value(t, g.snap_tilt(148), 150)
-	testing.expect_value(t, g.snap_tilt(68), 90)
+	testing.expect_value(t, g.snap_tilt(22), 0) // flat gets 22.5° either side
+	testing.expect_value(t, g.snap_tilt(158), 0)
 	testing.expect_value(t, g.snap_tilt(178), 0)
-	testing.expect_value(t, g.snap_tilt(172), 165)
+	testing.expect_value(t, g.snap_tilt(23), 45)
+	testing.expect_value(t, g.snap_tilt(67), 45)
+	testing.expect_value(t, g.snap_tilt(68), 90)
+	testing.expect_value(t, g.snap_tilt(112), 90)
+	testing.expect_value(t, g.snap_tilt(113), 135)
+	testing.expect_value(t, g.snap_tilt(157), 135)
 }
 
 // Land in the neutral zone, then slide across: still a move finger
@@ -273,7 +274,7 @@ band_wiggle_after_a_rest :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(out), 1)
 	if len(out) == 1 {
 		testing.expect_value(t, out[0].kind, g.Kind.Spin)
-		testing.expect_value(t, g.snap_tilt(out[0].angle), 15)
+		testing.expect_value(t, g.snap_tilt(out[0].angle), 0) // a sloppy, slightly tilted wiggle: still flat
 	}
 }
 
