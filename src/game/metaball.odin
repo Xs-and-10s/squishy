@@ -250,6 +250,12 @@ draw_metaball :: proc(r: ^sdl.Renderer, s: ^State, center: Vec2, radius: f32) {
 		rim = linalg.lerp(rim, [4]f32{0.85, 1, 1, 1}, glow)
 		core = linalg.lerp(core, [4]f32{0.3, 0.7, 1, 0.6}, glow * 0.6)
 	}
+	if back := whirl_back(s); back > 0 {
+		// The back of a whirlpool's swing: further away, darker.
+		dk := back * s.tuning.water.whirl_depth_cue * 2.5
+		rim = linalg.lerp(rim, [4]f32{0.2, 0.35, 0.6, rim.a}, dk)
+		core = linalg.lerp(core, [4]f32{0.1, 0.2, 0.45, core.a}, dk)
+	}
 	_, _, alpha := ball_look(s)
 	rim.a *= alpha
 	core.a *= alpha

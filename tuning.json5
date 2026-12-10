@@ -345,5 +345,12 @@
     disc_gravity: 0.3,    // ...and hardly sinks
     bell: 0.12,           // sinking, the goo flattens this much (the jellyfish bell)
     pulse: 0.8,           // a stroke's goo pulse (1 = as strong as a kick)
+    fountain_grip: 8,     // 1/s: above an upwelling the fountain's spray takes over your speed this fast...
+    fountain_center: 6,   // ...and pulls you to its middle (current/vortex speeds are per zone in room.odin)
+    whirl_grip_top: 1.5,  // 1/s: a whirlpool eases you into its swing this fast at the top (strokes get you out)...
+    whirl_grip_bottom: 12, // ...and this fast at the spout (no way out); swing and pull speeds are per whirlpool
+    whirl_track: 3,       // 1/s: pulls you back onto the swing's line
+    whirl_margin: 0.6,    // u: how far past the funnel's side before it lets go
+    whirl_depth_cue: 0.15, // on the back of the swing Squishy looks this much smaller (and darker)
   },
 }
