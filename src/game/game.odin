@@ -74,6 +74,15 @@ Ball :: struct {
 	accel:        Vec2, // last tick's acceleration, for the wobble
 	hit_flash:    f32, // s left of the "ouch" tint
 	drop_t:       f32, // s left dropping through semisolid platforms (they're ignored)
+	in_water:     bool, // center in water (water.odin)
+	stroke_cd:    f32,  // s until the next stroke...
+	stroke_queue: int,  // ...strokes waiting for it (a chained swipe)...
+	stroke_dir:   Vec2, // ...and which way
+	shock_cd:     f32,  // s until the next shock (water.odin)
+	shock_finger: u64,  // a finger on Squishy's column in water: shocks on its lift...
+	shock_t0:     f64,  // ...down since (frame time)...
+	shock_shown:  bool, // ...and its build-up has shown (the haptic tick)
+	shock_fx:     f32,  // s since the last shock (its ring), < 0 = none
 }
 
 Kick_Kind :: enum u8 {
@@ -95,6 +104,10 @@ Kick_Kind :: enum u8 {
 	Thump,
 	Ledge_Pop,
 	Drop, // swipe S on a semisolid platform: drop through
+	Stroke,      // a swipe in water
+	Surface_Hop, // an up-stroke at the surface: out of the water
+	Shock,       // a column touch in water: the jellyfish sting
+	Super_Jump,  // charged, then N/NE/NW on the ground
 }
 
 // What a swipe was: where its finger started, which way, how far, and which
@@ -190,7 +203,7 @@ init :: proc(s: ^State, t: Tuning) {
 }
 
 reset_ball :: proc(s: ^State) {
-	s.ball = {pos = s.room.start}
+	s.ball = {pos = s.room.start, shock_fx = -1}
 	camera_reset(s, s.room.start)
 }
 

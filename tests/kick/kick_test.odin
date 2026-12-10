@@ -1831,7 +1831,7 @@ phone_debug_restart :: proc(t: ^testing.T) {
 	thumb_up(&btn)
 	alive := 0
 	for e in s.enemies do if e.alive do alive += 1
-	testing.expect_value(t, alive, 2)
+	testing.expect_value(t, alive, 4)
 	testing.expect(t, abs(s.ball.pos.x - s.room.start.x) < 0.5, "ball back at the start")
 	testing.expect_value(t, s.stats.defeated, 1)
 }
@@ -2137,4 +2137,290 @@ semi_diagonal_drop_drifts :: proc(t: ^testing.T) {
 	testing.expectf(t, s.ball.vel.x >= 2.9, "drifts right (%v)", s.ball.vel)
 	run(s, 0.6)
 	testing.expectf(t, s.ball.pos.y > 27, "below the semisolid (%v)", s.ball.pos)
+}
+
+// [water] Falling in: the splash takes most of the speed, then a slow sink
+// no faster than water.sink_max.
+@(test)
+water_splash_and_slow_sink :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 12}, {0, 12}, false
+	fastest: f32 = 0
+	entered := false
+	for _ in 0 ..< 240 {
+		game.tick(s, DT)
+		if s.ball.in_water {
+			if !entered {entered = true; continue}
+			fastest = max(fastest, s.ball.vel.y)
+		}
+	}
+	testing.expect(t, entered, "in the water")
+	testing.expectf(t, fastest <= s.tuning.water.sink_max + 0.01, "sank at %v u/s", fastest)
+}
+
+// [water] Every swipe is a stroke that way, unlimited (no double jump in
+// water); E darts sideways.
+@(test)
+water_strokes :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 24}, {}, false
+	run(s, 0.1)
+	testing.expect(t, s.ball.in_water, "in the water")
+	y0 := s.ball.pos.y
+	for _ in 0 ..< 3 {
+		game.swipe(s, dir_deg(-90))
+		run(s, 0.25)
+	}
+	testing.expect_value(t, s.stats.kicks[.Stroke], 3)
+	testing.expect_value(t, s.stats.kicks[.Double_Jump], 0)
+	testing.expectf(t, s.ball.pos.y < y0 - 2, "rose with the strokes (%v -> %v)", y0, s.ball.pos.y)
+	x0 := s.ball.pos.x
+	game.swipe(s, dir_deg(0))
+	run(s, 0.4)
+	testing.expectf(t, s.ball.pos.x > x0 + 1.5, "darted right (%v -> %v)", x0, s.ball.pos.x)
+}
+
+// [water] An up-stroke at the surface hops out, high enough to land on the
+// east bank (its top is at the waterline).
+@(test)
+water_surface_hop_onto_the_bank :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-13.5, 14.4}, {}, false
+	run(s, 0.05)
+	testing.expect(t, s.ball.in_water, "at the surface")
+	game.swipe(s, dir_deg(-45)) // NE
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Surface_Hop)
+	s.key_move = 1
+	run(s, 1)
+	testing.expectf(t, s.ball.grounded && s.ball.pos.x > -12 && s.ball.pos.y < 14, "on the bank (%v)", s.ball.pos)
+}
+
+// [water] The disc keeps most of its speed in water; the ball loses most.
+@(test)
+water_disc_glides :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-45, 18}, {10, 0}, false
+	game.tick(s, DT)
+	game.spin(s, 0) // disc- (flat)
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	s.ball.vel = {10, 0}
+	run(s, 1)
+	testing.expectf(t, s.ball.vel.x > 5.5, "the disc kept %v u/s", s.ball.vel.x)
+
+	b := setup({20, 29.5})
+	defer free(b)
+	b.ball.pos, b.ball.vel, b.ball.grounded = {-45, 18}, {10, 0}, false
+	game.tick(b, DT)
+	b.ball.vel = {10, 0}
+	run(b, 1)
+	testing.expectf(t, b.ball.vel.x < 2, "the ball kept %v u/s", b.ball.vel.x)
+}
+
+// [water] The way in: from the shaft's top, left through the opening, down
+// to the east bank and into the water.
+@(test)
+water_room_way_in :: proc(t: ^testing.T) {
+	s := setup({1, 7.5}) // on the ledge through the opening
+	defer free(s)
+	s.key_move = -1
+	wet := false
+	for _ in 0 ..< 600 {
+		game.tick(s, DT)
+		if s.ball.in_water {wet = true; break}
+	}
+	testing.expectf(t, wet, "reached the water (%v)", s.ball.pos)
+}
+
+// [water] With a real thumb: swipes in water are strokes.
+@(test)
+phone_water_stroke :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 24}, {}, false
+	for _ in 0 ..< 30 do thumb_frame(s)
+	th := thumb_down(s, 1, ball_pt(s) + {80, 120})
+	thumb_stroke(&th, {0, -90}, 2)
+	thumb_up(&th)
+	testing.expect_value(t, s.stats.kicks[.Stroke], 1)
+}
+
+// [water 2, 3] S on a semisolid drops through, underwater and above the water.
+@(test)
+water_semi_drop :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {-45.5, 21.5}, {}
+	run(s, 0.6)
+	testing.expect(t, s.ball.in_water && s.ball.grounded, "standing on the underwater semisolid")
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Drop)
+	run(s, 1)
+	testing.expectf(t, s.ball.pos.y > 23, "dropped through (%v)", s.ball.pos)
+
+	a := setup({20, 29.5})
+	defer free(a)
+	a.ball.pos, a.ball.vel = {-41, 10}, {}
+	run(a, 0.3)
+	testing.expect(t, a.ball.grounded && !a.ball.in_water, "on a semisolid above the water")
+	game.swipe(a, dir_deg(135)) // SW
+	testing.expect_value(t, last_kick(a), game.Kick_Kind.Drop)
+}
+
+// [water 5] A swipe that keeps going strokes again every chain_pt: one long
+// held N swipe, several strokes (queued, stroke_cd apart).
+@(test)
+phone_water_chain_strokes :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 26}, {}, false
+	for _ in 0 ..< 30 do thumb_frame(s)
+	th := thumb_down(s, 1, ball_pt(s) + {90, 150})
+	thumb_stroke(&th, {0, -170}, 2)
+	for _ in 0 ..< 60 do thumb_frame(s)
+	thumb_up(&th)
+	testing.expectf(t, s.stats.kicks[.Stroke] >= 3, "%v strokes", s.stats.kicks[.Stroke])
+}
+
+// [water 6, 2] In water a column touch is the shock, not a hang tap or a
+// dash charge: a plain enemy in range is hurt, a spiked one stunned.
+@(test)
+phone_water_shock :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	plain, spiked := &s.enemies[2], &s.enemies[3]
+	s.ball.pos, s.ball.vel, s.ball.grounded = plain.pos + {1.8, -1}, {}, false
+	spiked.pos, spiked.home = plain.pos + {3.5, 0}, plain.pos + {3.5, 0}
+	for _ in 0 ..< 3 do thumb_frame(s)
+	testing.expect(t, s.ball.in_water, "in the water")
+	col := thumb_down(s, 1, ball_pt(s))
+	thumb_up(&col)
+	testing.expect(t, s.ball.hang_t == 0 && s.ball.charge_finger == 0, "no hang, no charge")
+	testing.expect_value(t, s.stats.kicks[.Shock], 1)
+	testing.expect(t, !plain.alive, "the plain one is hurt")
+	testing.expect(t, spiked.alive && spiked.stun > 0, "the spiked one is stunned")
+	again := thumb_down(s, 2, ball_pt(s))
+	thumb_up(&again)
+	testing.expect_value(t, s.stats.kicks[.Shock], 1) // recharging
+}
+
+// [water 7, 8, 9] On the seabed N/NE/NW are strokes, never jumps; a swipe
+// at an enemy in water is a stroke too (no kicks underwater).
+@(test)
+water_seabed_strokes_no_kicks :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {-30, 29.5}, {}
+	run(s, 0.3)
+	testing.expect(t, s.ball.in_water && s.ball.grounded, "on the seabed")
+	for d in ([3]f32{-90, -45, -135}) {
+		game.swipe(s, dir_deg(d))
+		testing.expect_value(t, last_kick(s), game.Kick_Kind.Stroke)
+		run(s, 1.5)
+	}
+	testing.expect(t, s.stats.kicks[.Ground] + s.stats.kicks[.Jump_Fallback] + s.stats.kicks[.Super_Jump] == 0, "no jumps")
+	e := &s.enemies[2]
+	s.ball.pos, s.ball.vel = e.pos + {-1.3, 0}, {}
+	game.swipe(s, dir_deg(0))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Stroke)
+	testing.expect_value(t, s.stats.kicks[.Enemy], 0)
+}
+
+// [land 1] Charged (a thumb held on Squishy's column), then a swipe N: the
+// super jump, well above a full jump.
+@(test)
+phone_super_jump :: proc(t: ^testing.T) {
+	s := phone({46, 29.5})
+	defer free(s)
+	y0 := s.ball.pos.y
+	th := thumb_down(s, 1, ball_pt(s))
+	for _ in 0 ..< 20 do thumb_frame(s) // charge
+	thumb_stroke(&th, {0, -110}, 0)
+	thumb_up(&th)
+	testing.expect_value(t, s.stats.kicks[.Super_Jump], 1)
+	top := s.ball.pos.y
+	for _ in 0 ..< 90 {
+		thumb_frame(s)
+		top = min(top, s.ball.pos.y)
+	}
+	testing.expectf(t, y0 - top > 4.5, "rose %v u", y0 - top)
+}
+
+// [water 4] The H2O button drops Squishy on the east bank by the water.
+@(test)
+phone_debug_water_button :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	q := game.debug_button_rect(s, .Water)
+	btn := thumb_down(s, 2, {q.x + q.w * 0.5, q.y + q.h * 0.5})
+	thumb_up(&btn)
+	testing.expectf(t, abs(s.ball.pos.x - s.room.water_spawn.x) < 0.5, "by the water (%v)", s.ball.pos)
+}
+
+// [water 3, 1] The shock fires on the column touch's lift; a wiggle from
+// the column makes the disc without a shock.
+@(test)
+phone_water_wiggle_no_shock :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 22}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(s)
+	wig := thumb_down(s, 1, ball_pt(s))
+	testing.expect_value(t, s.stats.kicks[.Shock], 0) // not on the touch
+	thumb_move(&wig, {20, 0}, 4)
+	thumb_move(&wig, {-20, 0}, 4)
+	thumb_up(&wig)
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	testing.expect_value(t, s.stats.kicks[.Shock], 0)
+}
+
+// [water 3, 2] No wall-jump hints underwater.
+@(test)
+water_no_wall_hints :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {-53.5, 20}, {}
+	run(s, 0.05)
+	testing.expect(t, s.ball.in_water, "in the water")
+	s.ball.pos = {-12.5, 20} // beside the east bank's wall, under water
+	run(s, 0.05)
+	testing.expect_value(t, game.wall_aid_side(s), 0)
+}
+
+// [water 4] The shock's three stages: armed on the touch (nothing shows),
+// the build-up once the finger rests still past shock_show, fired on the
+// lift. A quick tap fires without showing it; a wiggle never shows it.
+@(test)
+phone_water_shock_stages :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 22}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(s)
+	held := thumb_down(s, 1, ball_pt(s))
+	testing.expect(t, game.shock_build(s) == 0, "armed, nothing shown yet")
+	for _ in 0 ..< 20 do thumb_frame(s)
+	testing.expectf(t, game.shock_build(s) > 0.99, "built up (%v)", game.shock_build(s))
+	testing.expect_value(t, s.stats.kicks[.Shock], 0)
+	thumb_up(&held)
+	testing.expect_value(t, s.stats.kicks[.Shock], 1)
+
+	q := phone({20, 29.5})
+	defer free(q)
+	q.ball.pos, q.ball.vel, q.ball.grounded = {-30, 22}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(q)
+	wig := thumb_down(q, 1, ball_pt(q))
+	shown := false
+	for d in ([4]f32{20, -20, 20, -20}) {
+		for _ in 0 ..< 3 {
+			wig.p.x += d / 3
+			game.touch(q, {wig.id, .Move, wig.p, q.frame_time})
+			thumb_frame(q)
+			if game.shock_build(q) > 0 do shown = true
+		}
+	}
+	thumb_up(&wig)
+	testing.expect(t, !shown, "a wiggle never shows the build-up")
 }

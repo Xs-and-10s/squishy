@@ -84,7 +84,8 @@ swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 		b.hang_t, b.used_hang = 0, false
 	}
 	if b.hang_t > 0 && hang_move(s, dir) do return
-	if b.kick_cd > 0 || !try_kick(s, dir, true) {
+	// (In water the stroke has its own cooldown, and queues.)
+	if (b.kick_cd > 0 && !b.in_water) || !try_kick(s, dir, true) {
 		log_event(s, gestures.Kind.Swipe, {}, dir)
 		b.pending_kick = dir
 		jumpy := s.tuning.kick.swipe_down_jumps ? dir.y > 0.5 : dir.y < -0.5
@@ -159,7 +160,7 @@ on_wall :: proc(s: ^State) -> bool {
 // tall, not a platform's edge) in a room that turns the learning aids on:
 // the glow and the climb/leap arrows. Returns its side.
 wall_aid_side :: proc(s: ^State) -> int {
-	if !s.room.wall_aids || s.ball.grounded || s.ball.form != .Ball do return 0
+	if !s.room.wall_aids || s.ball.grounded || s.ball.in_water || s.ball.form != .Ball do return 0
 	side, w := wall_near(s)
 	if side == 0 || w.rect.h < s.tuning.kick.wall_aid_height do return 0
 	return side
@@ -181,6 +182,13 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	up := dir.y < -0.5
 	down := dir.y > 0.5
 	flat := dir.y == 0
+
+	// In water every swipe is a stroke (no kicks, jumps or air moves; the
+	// column touch is the shock), except S on a semisolid: drop through.
+	if b.in_water {
+		if down && semi_drop(s, dir) do return true
+		return stroke(s, dir)
+	}
 
 	enemy := find_enemy(s, dir)
 	side, wall := wall_near(s)
@@ -243,22 +251,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		}
 	}
 
-	// S (or SE/SW) on a semisolid platform: drop through it.
-	if down && kt.semi_drop > 0 {
-		if _, ok := on_semi(s); ok {
-			b.drop_t = kt.semi_drop
-			b.vel.y = max(b.vel.y, kt.semi_drop_speed)
-			if dir.x != 0 {
-				// SE/SW: drop and drift that way (swipes point where you go).
-				sx := math.sign(dir.x)
-				b.vel.x = sx * max(kt.semi_drop_side, b.vel.x * sx)
-			}
-			b.grounded, b.coyote_t = false, 0
-			b.pos.y += 0.05
-			finish_kick(s, .Drop, b.pos + {0, ball_radius(s)}, {0, -1}, dir)
-			return true
-		}
-	}
+	if down && semi_drop(s, dir) do return true
 
 	floor := near_surface(s, {0, -1})
 	// Ground jumps: up-swipes (toward the jump), and down-swipes (kicking
@@ -266,6 +259,16 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	// up-swipe is buffered like one (a swipe just before landing jumps).
 	down_jumps := down && kt.swipe_down_jumps
 	up_jumps := up && kt.swipe_up_jumps && (first || !kt.swipe_down_jumps)
+	// Charged (a finger held on Squishy's column first), N/NE/NW from the
+	// ground: the super jump, higher than any jump.
+	if up && b.grounded && s.tuning.abilities.super_jump && b.kick.hold >= f64(kt.dash_charge) && b.kick.charge {
+		b.vel.y = -kt.super_jump
+		b.vel.x += dir.x * kt.ground_lateral
+		b.grounded, b.coyote_t = false, 0
+		b.charge_finger, b.charge_t = 0, 0
+		finish_kick(s, .Super_Jump, b.pos + {0, ball_radius(s)}, {0, -1}, dir)
+		return true
+	}
 	if (b.grounded || floor.found || b.coyote_t > 0) && (down_jumps || up_jumps) {
 		base := jump_speed(s, kt.ground_speed)
 		v := jump_for_length(s, base, b.kick.len)
@@ -499,6 +502,11 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 		look_kick(&s.look, dir, s.tuning.look.kick_hang, s.tuning.look)
 	case .Air_Dash:
 		look_kick(&s.look, dir, b.burst_t > 0 ? s.tuning.look.kick_hang : 1, s.tuning.look)
+	case .Super_Jump:
+		look_kick(&s.look, {0, 1}, s.tuning.look.kick_hang, s.tuning.look)
+	case .Stroke, .Surface_Hop:
+		// A jellyfish bell pulse: the goo pushes out the back.
+		look_kick(&s.look, -dir, s.tuning.water.pulse, s.tuning.look)
 	case .Ground, .Jump_Fallback:
 		// A jump off the ground kicks the ground, whichever way the swipe
 		// went: the foot pushes back against the jump (down for N, down
@@ -510,6 +518,25 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 		look_kick(&s.look, dir, 1, s.tuning.look)
 	}
 	haptic(s, kind == .Enemy ? 1 : 0.7, kind == .Enemy ? 0.9 : 0.5)
+}
+
+// S (or SE/SW) standing on a semisolid platform: drop through it (SE/SW
+// drifting that way: swipes point where you go).
+semi_drop :: proc(s: ^State, dir: Vec2) -> bool {
+	b := &s.ball
+	kt := &s.tuning.kick
+	if kt.semi_drop <= 0 do return false
+	if _, ok := on_semi(s); !ok do return false
+	b.drop_t = kt.semi_drop
+	b.vel.y = max(b.vel.y, kt.semi_drop_speed)
+	if dir.x != 0 {
+		sx := math.sign(dir.x)
+		b.vel.x = sx * max(kt.semi_drop_side, b.vel.x * sx)
+	}
+	b.grounded, b.coyote_t = false, 0
+	b.pos.y += 0.05
+	finish_kick(s, .Drop, b.pos + {0, ball_radius(s)}, {0, -1}, dir)
+	return true
 }
 
 // The enemy to kick for dir: in reach and within kick.cone of it, nearest.

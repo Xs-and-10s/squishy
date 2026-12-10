@@ -125,7 +125,10 @@ look_update :: proc(s: ^State, dt: f32) {
 	if dt <= 0 do return
 
 	// Squash spring.
-	l.squash_v += (-lt.squash_stiff * l.squash - lt.squash_damp * l.squash_v) * dt
+	// (In water, sinking, it rests a little flattened: the jellyfish bell.)
+	bell := water_bell(s)
+	if bell > 0 do l.squash_axis = {0, -1}
+	l.squash_v += (-lt.squash_stiff * (l.squash - bell) - lt.squash_damp * l.squash_v) * dt
 	l.squash += l.squash_v * dt
 	l.squash = clamp(l.squash, -lt.squash_max, lt.squash_max)
 

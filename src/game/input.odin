@@ -39,9 +39,14 @@ touch :: proc(s: ^State, e: Touch_Event) {
 	if e.phase == .Down && e.id == s.ball.hang_finger do s.ball.hang_finger = 0
 	if e.phase == .Down && in_neutral(s, e.pos) {
 		// Squishy's own column: never moves the ball. In the air it's a
-		// hang tap; on the ground it charges a dash.
+		// hang tap; on the ground it charges a dash; in water it's the shock.
 		gestures.set_charge(&s.recognizer, e.id)
-		if s.ball.grounded {
+		if s.ball.in_water {
+			// The shock charges (invisibly) while the finger is down and
+			// fires on its lift, unless it became a swipe or a wiggle.
+			s.ball.shock_finger, s.ball.shock_t0, s.ball.shock_shown = e.id, s.frame_time, false
+			note_input(s, "col touch: shock armed")
+		} else if s.ball.grounded {
 			s.ball.charge_finger, s.ball.charge_t = e.id, 0
 			note_input(s, "col touch: charge")
 		} else if s.ball.hang_t > 0 {
@@ -60,7 +65,17 @@ touch :: proc(s: ^State, e: Touch_Event) {
 			}
 		}
 	}
-	for g in gestures.take(&s.recognizer) do handle_gesture(s, g)
+	for g in gestures.take(&s.recognizer) {
+		if g.finger == s.ball.shock_finger && (g.kind == .Swipe || g.kind == .Spin) do s.ball.shock_finger = 0
+		handle_gesture(s, g)
+	}
+	if (e.phase == .Up || e.phase == .Cancel) && e.id == s.ball.shock_finger {
+		s.ball.shock_finger = 0
+		if e.phase == .Up && s.ball.in_water {
+			if shock(s) do note_input(s, "col lift: SHOCK")
+			else do note_input(s, "col lift: shock recharging")
+		}
+	}
 	// Its own swipe (fired on the lift) has been handled; once it's off the
 	// screen no later touch is the hang's finger, whatever its id.
 	if (e.phase == .Up || e.phase == .Cancel) && e.id == s.ball.hang_finger do s.ball.hang_finger = 0
@@ -178,6 +193,7 @@ pt_per_speed :: proc(s: ^State) -> f32 {
 Debug_Button :: enum {
 	Restart, // the room as it started: ball at the start, enemies back
 	Warp,    // drop into the sidewind's upwind end, at rest, Hang Tap ready
+	Water,   // drop onto the east bank, by the water
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -210,5 +226,11 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		s.ball.pos = s.room.warp
 		camera_reset(s, s.room.warp)
 		note_input(s, "debug: warp to sidewind")
+	case .Water:
+		s.life.dying, s.life.fade_in = false, 0
+		reset_ball(s)
+		s.ball.pos = s.room.water_spawn
+		camera_reset(s, s.room.water_spawn)
+		note_input(s, "debug: warp to the water")
 	}
 }

@@ -116,6 +116,8 @@ apply :: proc(s: ^game.State, act: string) {
 		deg, _ := strconv.parse_f32(arg)
 		a := deg * math.RAD_PER_DEG
 		game.handle_gesture(s, {kind = .Swipe, dir = {math.cos(a), math.sin(a)}, len = 1000})
+	case 'Z':
+		game.shock(s)
 	case 'H':
 		game.start_hang(s)
 	case 'D':

@@ -52,6 +52,36 @@ Tuning :: struct {
 	abilities: Abilities,
 	assist:   Assist_Tuning,
 	health:   Health_Tuning,
+	water:    Water_Tuning,
+}
+
+// Swimming (water.odin).
+Water_Tuning :: struct {
+	gravity:      f32, // gravity times this in water
+	sink_max:     f32, // u/s: the fastest you sink
+	drag:         f32, // 1/s: the water's drag on the ball
+	swim_speed:   f32, // u/s: holding a direction swims up to this...
+	swim_accel:   f32, // ...this fast
+	stroke_speed: f32, // u/s: a stroke N/NE/NW/SE/SW adds this along it...
+	stroke_dart:  f32, // ...E/W this...
+	stroke_dive:  f32, // ...S this
+	stroke_keep:  f32, // the speed you had keeps this much at a stroke
+	stroke_cd:    f32, // s between strokes...
+	stroke_queue_max: int, // ...and how many a chained swipe can queue
+	shock_radius: f32, // u beyond Squishy's surface the shock reaches
+	shock_cd:     f32, // s between shocks
+	shock_show:   f32, // s the column finger must rest still before the build-up shows (stage 2)...
+	shock_ramp:   f32, // ...and s more to full
+	shock_stun:   f32, // s a spiked enemy is stunned
+	shock_push:   f32, // u/s a spiked enemy is shoved away
+	hop_depth:    f32, // u: an up-stroke with your center this close under the surface hops out...
+	hop_speed:    f32, // ...this fast (u/s up)
+	entry_keep_x: f32, // the splash: sideways speed kept entering the water...
+	entry_keep_y: f32, // ...and vertical
+	disc_drag:    f32, // 1/s: the water's drag on the disc (it glides far)...
+	disc_gravity: f32, // ...and how much of its gravity it keeps
+	bell:         f32, // sinking, the goo flattens this much (the jellyfish bell)
+	pulse:        f32, // a stroke's goo pulse, as strong as a kick times this
 }
 
 // Getting hurt (health.odin).
@@ -89,6 +119,7 @@ Abilities :: struct {
 	air_dash:    bool, // swipe E/W in the air
 	ground_dash: bool, // hold a finger on Squishy's column, then flick E/W
 	hang:        bool, // touch Squishy's column in the air: hang, then N / NE / NW / E / W / S
+	super_jump:  bool, // hold a finger on Squishy's column (on the ground), then swipe N/NE/NW
 }
 
 Ball_Tuning :: struct {
@@ -145,6 +176,7 @@ Kick_Tuning :: struct {
 	jump_grow_time: f32, // s after launch the jump keeps growing while the swipe goes on
 	coyote:         f32, // s after rolling off an edge that a ground jump still works
 	coast:          f32, // s after letting go of a direction before friction starts (keeps speed for a swipe)
+	super_jump:     f32, // u/s: charged, then N/NE/NW on the ground (higher than a full jump)
 	dash_charge:    f32, // s to hold a finger on Squishy's column (on the ground) before a flick E/W dashes
 
 	hang_time:      f32, // s (real time) the hang tap lasts
@@ -302,7 +334,7 @@ DEFAULT_TUNING :: Tuning {
 		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false, semi_drop = 0.25, semi_drop_speed = 3, semi_drop_side = 3,
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, pt_per_inch_ref = 153.33, jump_grow_time = 0.25,
-		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
+		coyote = 0.1, coast = 0.3, dash_charge = 0.2, super_jump = 19,
 		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 14, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
 		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
@@ -326,12 +358,19 @@ DEFAULT_TUNING :: Tuning {
 		stretch = 0.012, stretch_max = 0.25,
 		disc_long = 1.6, disc_thin = 0.38, morph = 14,
 	},
-	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true},
+	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true, super_jump = true},
 	assist = {
 		jump_buffer = 0.15, kick_buffer = 0.12,
 		apex_band = 3, apex_gravity = 0.5,
 		corner_nudge = 0.3, corner_absorb = true,
 		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false,
+	},
+	water = {
+		gravity = 0.22, sink_max = 3, drag = 2.2, swim_speed = 5, swim_accel = 18,
+		stroke_speed = 7, stroke_dart = 8, stroke_dive = 7, stroke_keep = 0.3, stroke_cd = 0.15, stroke_queue_max = 8,
+		shock_radius = 2.5, shock_cd = 0.8, shock_show = 0.1, shock_ramp = 0.15, shock_stun = 1.5, shock_push = 6,
+		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
+		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,

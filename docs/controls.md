@@ -291,6 +291,46 @@ ignoring semisolids, starting down at `semi_drop_speed`). An up-swipe
 on one is an ordinary jump. Enemies stand on them like floors. The sandbox
 has two over the runway, a full jump apart.
 
+## Super jump
+
+On the ground, hold a finger on Squishy's column (the charge star), then
+swipe N/NE/NW: the super jump (`kick.super_jump` 19 u/s, about 5 u; a full
+jump is about 3). Over a big foe, then Hang Tap + thump.
+
+## Water (first pass: the controls)
+
+West of the shaft is the water room: climb the shaft, go left through the
+opening at its top, drop to the east bank and roll in. Numbers under
+`water` in tuning.json5.
+
+- In water gravity is weak, you sink slowly (`sink_max`), the water drags
+  on you, and holding left or right swims that way (`swim_speed`).
+- **Every swipe is a stroke** that way, unlimited, `stroke_cd` apart: N,
+  NE and NW push up like a Super Mario World stroke, S dives, E/W dart.
+  **Chain strokes:** a swipe that keeps going the same way strokes again
+  every `gestures.chain_pt` (40 pt); they queue, `stroke_cd` apart, so the
+  longer the swipe the more strokes. No kicks, jumps (also on the seabed),
+  double jumps or air dashes underwater. S/SE/SW on a semisolid still drops
+  through.
+- **Shock** (replaces the Hang Tap and the dash charge in water): touch
+  Squishy's column and lift, in three stages: the touch arms it; once the
+  finger has rested still for `shock_show` (0.1 s) crackling arcs build up
+  round Squishy (with a light haptic tick), full after `shock_ramp`; the
+  lift fires it. A quick tap fires without the build-up showing; a swipe or
+  a wiggle (the disc) never shows it and doesn't shock. It's an electric ring that hurts plain enemies within
+  `shock_radius` of him and stuns and shoves spiked ones (`shock_cd`
+  apart). There's a plain and a spiked enemy on the seabed to try it on.
+- **Surface hop:** an up-stroke with your center within `hop_depth` of the
+  surface pops you out (`hop_speed`), enough to land on a bank at the
+  waterline.
+- **Splash:** entering the water takes most of your speed (`entry_keep_*`).
+- **Disc:** keeps most of its speed (`disc_drag`, ~75% a second) and
+  hardly sinks: the way to glide far.
+- **H2O** (overlay button) drops you on the east bank by the water.
+- No wall-jump hints (glow, arrows) underwater.
+- **Look:** each stroke is a jellyfish bell pulse (the goo pushes out the
+  back); sinking, the bell flattens a little.
+
 ## Health and the fail loop
 
 - **Hits** (`health` in tuning.json5): being bumped off an enemy is a

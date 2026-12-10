@@ -1,0 +1,226 @@
+package game
+
+import "core:math"
+import "core:math/linalg"
+
+import "../gestures"
+import sdl "vendor:sdl3"
+
+/*
+Water: Super Mario World-style swimming that looks like a jellyfish.
+
+In water gravity is weak, you sink slowly (water.sink_max), the water drags
+on you, and holding left or right swims that way. Every swipe is a stroke
+in its own direction (unlimited, water.stroke_cd apart): N/NE/NW push up
+like an SMW stroke, S dives, E/W dart; a swipe that keeps going strokes
+again every gestures.chain_pt (queued, stroke_cd apart). No kicks, jumps or
+air moves underwater, and no Hang Tap or dash charge: a column touch is
+the shock (an electric ring that hurts plain enemies, stuns spiked ones).
+S on a semisolid still drops through. Near the surface an up-stroke is a surface hop: out
+of the water with about a jump. Entering the water damps your speed (the
+splash). The disc keeps most of its speed (water.disc_drag) and hardly
+sinks: the way to glide far underwater. Each stroke is a jellyfish bell
+pulse (the goo pushes out the back); sinking, the bell flattens a little.
+*/
+
+// Called every tick before the forces: entering and leaving the water.
+water_tick :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	wt := &s.tuning.water
+	_, in_water := water_at(s, b.pos)
+	if in_water && !b.in_water {
+		// The splash: the water takes most of the speed.
+		look_impact(&s.look, {0, -1}, abs(b.vel.y), s.tuning.look)
+		b.vel *= Vec2{wt.entry_keep_x, wt.entry_keep_y}
+		b.burst_t, b.hang_t = 0, 0 // no hang tap in water (the shock instead)
+		b.charge_finger, b.charge_t = 0, 0
+		if abs(b.vel.y) > 4 do haptic(s, 0.5, 0.2)
+	}
+	b.in_water = in_water
+	// A swipe that keeps going strokes again (gestures.chain_pt).
+	s.recognizer.chain_swipes = in_water
+	b.shock_cd = max(b.shock_cd - dt, 0)
+	if !b.shock_shown && shock_build(s) > 0 {
+		// Stage 2 begins: a light tick, so you know it fires on the lift.
+		b.shock_shown = true
+		haptic(s, 0.3, 0.9)
+	}
+	if b.shock_fx >= 0 do b.shock_fx += dt
+	if in_water {
+		b.used_double, b.used_dash, b.used_hang = false, false, false
+		b.charge_finger, b.charge_t = 0, 0
+		b.stroke_cd = max(b.stroke_cd - dt, 0)
+		if b.stroke_cd == 0 && b.stroke_queue > 0 {
+			b.stroke_queue -= 1
+			stroke(s, b.stroke_dir)
+		}
+	} else {
+		b.stroke_cd, b.stroke_queue = 0, 0
+	}
+}
+
+// The ball in water (form Ball, no burst).
+water_forces :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	wt := &s.tuning.water
+	b.vel.y += s.tuning.ball.gravity * wt.gravity * dt
+	// Swim: holding a direction eases toward swim_speed that way.
+	if b.move != 0 && b.vel.x * b.move < wt.swim_speed {
+		b.vel.x += b.move * wt.swim_accel * dt
+	}
+	b.vel *= 1 - min(wt.drag * dt, 1)
+	b.vel.y = min(b.vel.y, wt.sink_max)
+	// On the bottom: no rolling at land speed, but a held direction still swims.
+	if b.grounded && b.move == 0 do b.vel.x -= b.vel.x * min(wt.drag * 2 * dt, 1)
+}
+
+// The disc in water: the usual plate, then the water's (light) drag and
+// most of its gravity taken back.
+water_disc :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	wt := &s.tuning.water
+	b.vel.y -= s.tuning.ball.gravity * s.tuning.disc.gravity_scale * (1 - wt.disc_gravity) * dt
+	b.vel *= 1 - min(wt.disc_drag * dt, 1)
+	b.vel.y = min(b.vel.y, wt.sink_max)
+}
+
+// A swipe in the water: a stroke that way (or a surface hop). Returns
+// false while the last stroke's cooldown runs (the swipe is buffered).
+stroke :: proc(s: ^State, dir: Vec2) -> bool {
+	b := &s.ball
+	wt := &s.tuning.water
+	if b.stroke_cd > 0 {
+		// Mid-stroke: queue it (a chained swipe gives one stroke per link,
+		// stroke_cd apart).
+		b.stroke_queue = min(b.stroke_queue + 1, wt.stroke_queue_max)
+		b.stroke_dir = dir
+		return true
+	}
+	w, _ := water_at(s, b.pos)
+	b.stroke_cd = wt.stroke_cd
+	if dir.y < -0.5 && b.pos.y - w.y < wt.hop_depth {
+		// At the surface: hop out.
+		b.vel.y = -wt.hop_speed
+		b.vel.x = b.vel.x * 0.5 + dir.x * wt.stroke_speed * 0.6
+		b.grounded = false
+		finish_kick(s, .Surface_Hop, b.pos, {0, -1}, dir)
+		return true
+	}
+	speed := wt.stroke_speed
+	if dir.y == 0 do speed = wt.stroke_dart
+	if dir.y > 0.5 && dir.x == 0 do speed = wt.stroke_dive
+	b.vel = b.vel * wt.stroke_keep + dir * speed
+	b.grounded = false
+	finish_kick(s, .Stroke, b.pos, -dir, dir)
+	return true
+}
+
+// The shock (a column touch in water): an electric ring that hurts plain
+// enemies within water.shock_radius of Squishy's surface, and stuns and
+// shoves spiked ones. False while it recharges (water.shock_cd).
+shock :: proc(s: ^State) -> bool {
+	b := &s.ball
+	wt := &s.tuning.water
+	if b.shock_cd > 0 do return false
+	b.shock_cd, b.shock_fx = wt.shock_cd, 0
+	r := ball_radius(s) + wt.shock_radius
+	for &e, i in s.enemies {
+		if !e.alive do continue
+		d := e.pos - b.pos
+		if linalg.length(d) - s.tuning.enemy.radius > r do continue
+		away := linalg.normalize0(d)
+		if e.spiked {
+			e.stun = max(e.stun, wt.shock_stun)
+			e.vel += away * wt.shock_push
+		} else {
+			hit_enemy(s, i, away)
+		}
+	}
+	s.stats.kicks[.Shock] += 1
+	log_event(s, Kick_Kind.Shock, b.pos, {})
+	look_impact(&s.look, {0, -1}, 8, s.tuning.look)
+	haptic(s, 1, 1)
+	return true
+}
+
+// The shock's visible build-up, 0..1 (stage 2): only once the column
+// finger has stayed still (within the move slop) for water.shock_show s,
+// so a tap, a swipe or a wiggle never shows it; full after shock_ramp more.
+shock_build :: proc(s: ^State) -> f32 {
+	b := &s.ball
+	wt := &s.tuning.water
+	if b.shock_finger == 0 || !b.in_water || b.shock_cd > 0 do return 0
+	pos, start, ok := gestures.finger_pos(&s.recognizer, b.shock_finger)
+	if !ok || linalg.length(pos - start) > s.tuning.gestures.move_slop do return 0
+	held := f32(s.frame_time - b.shock_t0)
+	return clamp((held - wt.shock_show) / max(wt.shock_ramp, 0.01), 0, 1)
+}
+
+draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
+	b := &s.ball
+	wt := &s.tuning.water
+	if k := shock_build(s); k > 0 && !s.life.dying {
+		// Building: crackling arcs round Squishy, brighter and busier.
+		ppu := px_per_u(s)
+		c := world_to_px(s, b.pos)
+		rad := ball_radius(s) * ppu * (1.25 + 0.15 * k)
+		ft := f32(s.frame_time)
+		arcs := 3 + int(k * 4)
+		for i in 0 ..< arcs {
+			a0 := f32(i) / f32(arcs) * math.TAU + ft * 7 + math.sin(ft * 31 + f32(i) * 2.3)
+			prev := c + Vec2{math.cos(a0), math.sin(a0)} * rad
+			for j in 1 ..= 4 {
+				a := a0 + f32(j) * 0.22
+				jag := 1 + (j % 2 == 0 ? 0.12 : -0.08) * (0.6 + 0.4 * math.sin(ft * 53 + f32(i * 7 + j)))
+				p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
+				thick_line(r, prev, p, max(ppu * 0.035, 1.5), {0.8, 0.97, 1, 0.35 + 0.6 * k})
+				prev = p
+			}
+		}
+		soft_ellipse(r, c, {rad * 1.1, 0}, {0, rad * 1.1}, {0.6, 0.9, 1, 0.18 * k}, {0.6, 0.9, 1, 0})
+	}
+	T :: 0.3
+	if b.shock_fx < 0 || b.shock_fx > T || s.life.dying do return
+	k := b.shock_fx / T
+	ppu := px_per_u(s)
+	rad := (ball_radius(s) + wt.shock_radius * (0.3 + 0.7 * k)) * ppu
+	c := world_to_px(s, b.pos)
+	N :: 28
+	prev: Vec2
+	for i in 0 ..= N {
+		a := f32(i) / N * math.TAU
+		jag: f32 = (i % 2 == 0) ? 1.08 : 0.92 // a zigzag ring: electric
+		p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
+		if i > 0 do thick_line(r, prev, p, max(ppu * 0.06, 2), {0.75, 0.95, 1, 0.9 * (1 - k)})
+		prev = p
+	}
+	soft_ellipse(r, c, {rad * 0.9, 0}, {0, rad * 0.9}, {0.6, 0.9, 1, 0}, {0.6, 0.9, 1, 0.25 * (1 - k)})
+}
+
+// The jellyfish bell: sinking flattens it a little (a target for the
+// squash spring, along the vertical).
+water_bell :: proc(s: ^State) -> f32 {
+	b := &s.ball
+	if !b.in_water || b.grounded || b.form != .Ball do return 0
+	return s.tuning.water.bell * clamp(b.vel.y / max(s.tuning.water.sink_max, 0.1), 0, 1)
+}
+
+draw_water :: proc(r: ^sdl.Renderer, s: ^State) {
+	ppu := px_per_u(s)
+	t := f32(s.world_time)
+	for w in s.room.waters[:s.room.water_n] {
+		p := world_to_px(s, {w.x, w.y})
+		size := Vec2{w.w, w.h} * ppu
+		gradient_rect(r, p, size, {0.2, 0.5, 0.9, 0.28}, {0.05, 0.15, 0.45, 0.45})
+		// The surface: a bright line with a slow wave.
+		N :: 48
+		prev: Vec2
+		for i in 0 ..= N {
+			x := w.x + w.w * f32(i) / N
+			y := w.y + 0.06 * math.sin(x * 1.7 + t * 2.2)
+			q := world_to_px(s, {x, y})
+			if i > 0 do thick_line(r, prev, q, max(ppu * 0.05, 1.5), {0.7, 0.9, 1, 0.7})
+			prev = q
+		}
+	}
+}

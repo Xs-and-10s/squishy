@@ -77,7 +77,7 @@ camera_tick :: proc(s: ^State, dt: f32) {
 	// camera itself isn't clamped, so a guard below never fights it).
 	room :: proc(s: ^State, view: Vec2, i: int, x: f32) -> f32 {
 		if s.screen.x <= 0 do return x
-		lo, hi := view[i] * 0.5, s.room.size[i] - view[i] * 0.5
+		lo, hi := s.room.lo[i] + view[i] * 0.5, s.room.lo[i] + s.room.size[i] - view[i] * 0.5
 		return (lo + hi) * 0.5 if lo > hi else clamp(x, lo, hi)
 	}
 	// Keeps the ball off the bottom of the screen, even if that shows a

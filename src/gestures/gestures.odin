@@ -58,6 +58,7 @@ Config :: struct {
 	flick_min:      f32, // pt: a held move finger that travels this far within swipe_max_time fires a swipe (0 = off)
 	flick_up_only:  bool, // ...only upward flicks (jump while rolling); sideways slides stay moves
 	spent_slides:   bool, // a finger whose swipe already fired, slid sideways, becomes a move finger (steer a jump)
+	chain_pt:       f32, // pt: with chain_swipes on (in water), a fired swipe that keeps going fires again every this far (0 = off)
 	spin_leg_min:   f32, // pt: each leg of the wiggle is at least this long
 	spin_reversals: int, // direction reversals that make a spin (2 = there, back, there)
 	spin_window:    f64, // s: the whole wiggle within this
@@ -77,6 +78,7 @@ DEFAULT_CONFIG :: Config {
 	flick_min      = 40,
 	flick_up_only  = true,
 	spent_slides   = true,
+	chain_pt       = 40,
 	spin_leg_min   = 12,
 	spin_reversals = 1,
 	spin_window    = 0.8,
@@ -125,6 +127,7 @@ Finger :: struct {
 	travel:    f32, // pt moved in all since the stroke (or touch) began...
 	far:       Vec2, // ...and the point farthest from its start (a there-and-back on lift)
 	spent_at:  Vec2, // where its early swipe fired...
+	spent_dir: Vec2, // ...which way (chained swipes keep to it)...
 	can_slide: bool, // ...so a sideways slide can turn it back into a move finger
 	// Direction sampling.
 	sample:    Vec2, // last sample point
@@ -150,6 +153,10 @@ Recognizer :: struct {
 	// Set by the game each tick: held move fingers may also flick S/SE/SW
 	// (the ball is on a wall, where a down swipe is a wall jump).
 	down_flicks: bool,
+	// Set by the game each tick (in water): a fired swipe that keeps going
+	// the same way fires again every chain_pt (more strokes the longer you
+	// hold the swipe).
+	chain_swipes: bool,
 	// Set by the game each tick: a charge finger's swipe waits for its lift
 	// (on the ground, where a column wiggle is a duck slide and an early
 	// swipe would jump before the wiggle could come back).
@@ -315,6 +322,17 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 	case .Move:
 		if cfg.flick_min > 0 do flick(r, f, t)
 	case .Spent:
+		if r.chain_swipes && cfg.chain_pt > 0 && f.spent_dir != {} {
+			// Kept going the same way: another swipe.
+			d := p - f.spent_at
+			if linalg.length(d) >= cfg.chain_pt && linalg.dot(linalg.normalize0(d), f.spent_dir) > 0.7 {
+				emit(r, {finger = f.id, kind = .Swipe, pos = f.spent_at, dir = linalg.normalize0(d), time = t, len = linalg.length(d), charge = f.charge})
+				f.spent_at = p
+				return
+			}
+			// Only a mostly sideways slide turns it back into a move finger.
+			if abs(d.x) < 2 * abs(d.y) do return
+		}
 		// Swiped, still down, now sliding sideways: steer with it.
 		if cfg.spent_slides && f.can_slide && abs(p.x - f.spent_at.x) >= cfg.move_slop {
 			f.role, f.charge = .Move, false
@@ -387,7 +405,7 @@ stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 		if linalg.length(d) >= early {
 			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held, charge = f.charge})
 			f.role = .Spent
-			f.spent_at, f.can_slide = p, true
+			f.spent_at, f.spent_dir, f.can_slide = p, linalg.normalize0(d), true
 		}
 	}
 }

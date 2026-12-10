@@ -38,6 +38,8 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		draw_hang_burst(r, s)
 	}
 	draw_splat(r, s)
+	draw_water(r, s)
+	draw_shock(r, s)
 	draw_wall_hints(r, s)
 	draw_fade(r, s)
 	draw_health(r, s)
@@ -104,7 +106,7 @@ thick_line :: proc(r: ^sdl.Renderer, a, b: Vec2, width: f32, col: [4]f32) {
 draw_grid :: proc(r: ^sdl.Renderer, s: ^State) {
 	set_color(r, GRID)
 	k := px_per_u(s)
-	o := world_to_px(s, {0, 0})
+	o := world_to_px(s, s.room.lo)
 	for x := f32(0); x <= s.room.size.x; x += 2 {
 		px := o.x + x * k
 		if px < 0 || px > s.screen.x do continue
@@ -139,11 +141,12 @@ draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 	}
 	// The camera may show below the room (camera_ball_max_y) or beside it
 	// (camera_edge_margin): it's all solid.
-	bottom := world_to_px(s, {0, s.room.size.y}).y
+	far := s.room.lo + s.room.size
+	bottom := world_to_px(s, far).y
 	if bottom < s.screen.y do fill_rect(r, {0, bottom}, {s.screen.x, s.screen.y - bottom}, SOLID)
-	left := world_to_px(s, {0, 0}).x
+	left := world_to_px(s, s.room.lo).x
 	if left > 0 do fill_rect(r, {0, 0}, {left, s.screen.y}, SOLID)
-	right := world_to_px(s, s.room.size).x
+	right := world_to_px(s, far).x
 	if right < s.screen.x do fill_rect(r, {right, 0}, {s.screen.x - right, s.screen.y}, SOLID)
 }
 
@@ -275,6 +278,10 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Thump:          return "hang: thump"
 		case .Ledge_Pop:      return "ledge pop"
 		case .Drop:           return "drop through"
+		case .Stroke:         return "stroke"
+		case .Surface_Hop:    return "surface hop"
+		case .Shock:          return "shock!"
+		case .Super_Jump:     return "SUPER jump"
 		case .None:          return ""
 		}
 	case gestures.Kind:
@@ -342,7 +349,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	// Text: the recent gestures and kicks, and the ball's state.
 	ts := text_scale(s)
 	line := 10 * ts
-	x, y := 12 * pt, 12 * pt + safe_top(s)
+	x, y := 12 * pt, max(12 * pt + safe_top(s), 40 * pt) // (below the health pips)
 	form := [Form]string{.Ball = "ball", .Disc = "disc", .Duck = "duck"}
 	at := b.grounded ? "ground" : (b.sliding ? "wall slide" : "air")
 	state := fmt.ctprintf("%s  tilt %s  speed %.1f  %s%s", form[b.form], tilt_name(b.tilt), speed(b.vel), at, is_critical(s) ? "  CRITICAL" : "")
@@ -364,7 +371,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt
