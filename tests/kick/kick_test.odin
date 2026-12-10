@@ -1284,3 +1284,30 @@ phone_column_swipe_on_ground_jumps :: proc(t: ^testing.T) {
 	thumb_up(&th)
 	testing.expect(t, s.ball.vel.y < -10, "jumped on lift")
 }
+
+// [pass 2, round 2] iOS recycles touch ids (UITouch objects): Mark's real
+// sequence was jump, tap the column and lift, then swipe E from the column
+// with a new touch that got the tap's id back. It was read as the tap's own
+// quick swipe (no dash). A lifted touch is never the hang's finger.
+@(test)
+phone_hang_tap_then_dash_with_a_recycled_touch_id :: proc(t: ^testing.T) {
+	for deg in ([]f32{0, 180, 45, 135}) {
+		for start in ([]game.Vec2{{3, 130}, {70, 130}}) { // on the column, off it
+			s := phone({34, 29.5})
+			j := thumb_down(s, 1, ball_pt(s) + {60, 140})
+			thumb_stroke(&j, {0, -160}, 1)
+			thumb_up(&j)
+			for i := 0; i < 60 && s.ball.vel.y < -2; i += 1 do thumb_frame(s)
+			tap := thumb_down(s, 2, ball_pt(s) + {0, 130})
+			for _ in 0 ..< 3 do thumb_frame(s)
+			thumb_up(&tap)
+			testing.expect(t, s.ball.hang_t > 0, "hang tap began a hang")
+			for _ in 0 ..< 5 do thumb_frame(s)
+			sw := thumb_down(s, 2, ball_pt(s) + start) // same id as the tap
+			thumb_stroke(&sw, dir_deg(deg) * 80, 0)
+			thumb_up(&sw)
+			testing.expectf(t, dashes(s) == 1, "swipe %v from %v with the tap's id: no dash (%v)", deg, start, s.log[0].kind)
+			free(s)
+		}
+	}
+}
