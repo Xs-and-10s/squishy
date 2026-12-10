@@ -47,11 +47,24 @@ touch :: proc(s: ^State, e: Touch_Event) {
 	for g in gestures.take(&s.recognizer) do handle_gesture(s, g)
 }
 
-// Is a point (pt) in Squishy's column: within neutral_pt of the ball's x?
+// Is a point (pt) in Squishy's column, for a touch landing there? At speed
+// the column is wider (neutral_speed_pt per u/s) and centered a moment
+// ahead of the ball (neutral_lead s), where a thumb aiming at a moving
+// Squishy actually lands.
 in_neutral :: proc(s: ^State, p: Vec2) -> bool {
 	if s.screen.x <= 0 do return false
-	ball_pt := world_to_px(s, s.ball.pos).x / s.px_per_pt
-	return abs(p.x - ball_pt) <= neutral_half(s)
+	c, half := column_pt(s)
+	return abs(p.x - c) <= half
+}
+
+// The column a touch can land in: center x and half width, in pt.
+column_pt :: proc(s: ^State) -> (center, half: f32) {
+	// The span from the ball to where it will be, padded each side.
+	b := &s.ball
+	now := world_to_px(s, b.pos).x / s.px_per_pt
+	ahead := world_to_px(s, b.pos + {b.vel.x * s.tuning.neutral_lead, 0}).x / s.px_per_pt
+	pad := neutral_half(s) + abs(b.vel.x) * s.tuning.neutral_speed_pt * 0.5
+	return (now + ahead) * 0.5, abs(ahead - now) * 0.5 + pad
 }
 
 neutral_half :: proc(s: ^State) -> f32 {

@@ -70,14 +70,15 @@ flicks of a held thumb count, sideways slides stay movement), or lift it
 and swipe: for `coast` (0.3 s) after letting go at speed there's no
 friction.
 
-**Squishy's column** (`neutral_pt`, 30 pt each side of the ball, the faint
+**Squishy's column** (`neutral_pt`, 30 pt each side of the ball; for a touch
+landing there, wider at speed by `neutral_speed_pt` per u/s and stretched
+`neutral_lead` s ahead of a moving Squishy, the faint
 band on the overlay) doesn't move you. Touching it:
 
-- **in the air: hang tap.** (A swipe that merely starts on the column, moving
-  within `hang_arm` 0.1 s of the touch, is a plain swipe: no hang, no dash.
-  Rest a beat first, or tap and then swipe. Upward is the exception
-  (`hang_quick_up`): touch the column and swipe N/NE/NW in one motion for
-  the hang's big jump.) Heavy slow motion (`hang_scale`, about 8x
+- **in the air: hang tap.** Touch the column and swipe in one motion, or
+  tap first and then swipe, or rest and swipe: all are hang moves, every
+  direction. (`hang_arm` > 0 makes one-motion swipes plain swipes, except
+  upward ones with `hang_quick_up`.) Heavy slow motion (`hang_scale`, about 8x
   slower) for `hang_time` (1 s), once per airtime. Then swipe: **N** high
   jump, **NE/NW** oblique jump, **E/W** dash, **S** ground thump:
   sideways speed killed, straight down at `thump_speed`; it hurts the enemy

@@ -19,6 +19,9 @@
                           // are always at least this wide
   neutral_pt: 30,         // pt each side of the ball's x: Squishy's own column. Touching it
                           // doesn't move you; in the air it's a hang tap, on the ground a dash charge
+  neutral_speed_pt: 3,    // at speed, the column for touches landing there is wider by this per u/s...
+  neutral_lead: 0.15,     // ...and stretches this many s ahead of Squishy (where a thumb aiming at a
+                          // moving Squishy lands)
   debug_overlay: true,    // finger rings, move line, gesture/kick log (F1 on desktop)
   haptics: true,          // iPhone only
 
@@ -128,11 +131,10 @@
     // jump, E/W dash, S ground thump.
     hang_time: 1.0,
     hang_scale: 0.12,     // Squishy's clock during the hang (0.12 = about 8x slower)
-    hang_arm: 0.1,        // s the touch must rest on the column before its own swipe is a hang move;
-                          // quicker, it was just a swipe that started there (a second finger's
-                          // swipe always counts)
-    hang_quick_up: true,  // ...except N/NE/NW: touch the column and swipe up in one motion = the
-                          // hang's big jump (sideways/down in one motion stay plain swipes)
+    hang_arm: 0,          // s the touch must rest on the column before its own swipe is a hang move;
+                          // quicker, it's a plain swipe. 0 = touch the column and swipe in one
+                          // motion is a hang move, any direction (a second finger always counts)
+    hang_quick_up: true,  // with hang_arm > 0: N/NE/NW in one motion still count
     hang_high: 22,
     hang_oblique: 18,
     hang_dash: 18,

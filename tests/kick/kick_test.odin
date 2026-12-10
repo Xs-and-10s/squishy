@@ -1046,12 +1046,13 @@ phone_duck_slide_while_running :: proc(t: ^testing.T) {
 	testing.expectf(t, s.ball.vel.x < -2, "sliding left (%v at %v)", s.ball.vel, s.ball.pos)
 }
 
-// In the air, a quick sideways swipe that happens to start on Squishy's
-// column is just a swipe: no hang, no dash.
+// With kick.hang_arm set (off by default), a quick sideways swipe that
+// happens to start on Squishy's column is just a swipe: no hang, no dash.
 @(test)
 phone_quick_band_swipe_no_dash :: proc(t: ^testing.T) {
 	s := phone({34, 29.5})
 	defer free(s)
+	s.tuning.kick.hang_arm = 0.1
 	s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 20}, {}, 0
 	for _ in 0 ..< 3 do thumb_frame(s)
 	th := thumb_down(s, 1, ball_pt(s) + {5, 120})
@@ -1156,19 +1157,35 @@ phone_duck_slide_at_critical_speed :: proc(t: ^testing.T) {
 	testing.expect(t, s.ball.vel.x > 10, "still sliding fast")
 }
 
-// One motion from the column in the air: up is the hang's big jump
-// (hang_quick_up); sideways stays a plain swipe (no dash).
+// One motion from the column in the air (touch and swipe at once) is the
+// hang move, every direction (hang_arm 0).
 @(test)
 phone_one_motion_from_the_column :: proc(t: ^testing.T) {
-	for deg in ([]f32{270, 0}) {
+	Move :: struct { deg: f32, kind: game.Kick_Kind }
+	for m in ([]Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {45, .Air_Dash}, {90, .Thump}}) {
 		s := phone({34, 29.5})
 		s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
 		for _ in 0 ..< 3 do thumb_frame(s)
 		th := thumb_down(s, 1, ball_pt(s) + {0, 140})
-		thumb_move(&th, dir_deg(deg) * 90, 5)
+		thumb_move(&th, dir_deg(m.deg) * 90, 5)
 		thumb_up(&th)
-		if deg == 270 do testing.expect_value(t, s.stats.kicks[.Hang_High_Jump], 1)
-		else do testing.expect(t, s.stats.kicks[.Hang_Dash] == 0 && !s.ball.used_hang, "no dash, hang kept")
+		testing.expectf(t, s.stats.kicks[m.kind] == 1, "swipe %v: no %v", m.deg, m.kind)
 		free(s)
 	}
+}
+
+// At critical speed the column for a landing thumb is wider and leads the
+// ball: a thumb landing 50 pt ahead of Squishy still starts the slide.
+@(test)
+phone_duck_at_speed_thumb_ahead :: proc(t: ^testing.T) {
+	s := phone({33, 29.5})
+	defer free(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
+	for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
+	band := thumb_down(s, 2, ball_pt(s) + {50, 100})
+	thumb_move(&band, {22, 4}, 3)
+	thumb_move(&band, {-22, -4}, 3)
+	thumb_up(&band)
+	thumb_up(&mv)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
 }

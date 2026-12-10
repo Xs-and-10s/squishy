@@ -258,8 +258,8 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 
 	// Squishy's column: hold left of it to roll left, right of it to roll
 	// right; touch it for a hang (air) or dash charge (ground).
-	half := neutral_half(s) * pt
-	fill_rect(r, {ball_px.x - half, 0}, {half * 2, s.screen.y}, {1, 1, 1, 0.035})
+	cpt, hpt := column_pt(s)
+	fill_rect(r, {(cpt - hpt) * pt, 0}, {hpt * 2 * pt, s.screen.y}, {1, 1, 1, 0.035})
 
 	// Fingers: blue = moving the ball, yellow = stroke, grey = done.
 	for &f in s.recognizer.fingers {

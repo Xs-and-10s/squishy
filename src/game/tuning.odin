@@ -26,6 +26,8 @@ Tuning :: struct {
 	camera_ball_max_y: f32, // the ball never sits lower than this fraction of the screen (0 top, 1 bottom)
 	camera_edge_margin: f32, // the ball never sits closer than this fraction of the width to a side (shows solid beyond the room)
 	neutral_pt:       f32, // pt each side of the ball's x: Squishy's own column (no move; hang tap, dash charge)
+	neutral_speed_pt: f32, // ...wider by this many pt per u/s of speed, for touches landing there...
+	neutral_lead:     f32, // ...and stretched this many s ahead of a moving ball
 	debug_overlay:    bool, // touches, gestures, kick targets (F1 on desktop)
 	haptics:          bool, // iPhone only
 
@@ -109,7 +111,7 @@ Kick_Tuning :: struct {
 	hang_scale:     f32, // how fast time runs for Squishy meanwhile (heavy slow motion)
 	hang_arm:       f32, // s the finger that began the hang must rest before its swipe is a hang move
 	                     // (quicker, it was just a swipe that started on Squishy's column)
-	hang_quick_up:  bool, // ...except N/NE/NW: touch the column and swipe up in one motion = the hang's big jump
+	hang_quick_up:  bool, // with hang_arm > 0: N/NE/NW in one motion still count (the hang's big jump)
 	hang_high:      f32, // after a hang: N = straight-up high jump...
 	hang_oblique:   f32, // ...NE/NW = an oblique jump this fast along the diagonal...
 	hang_dash:      f32, // ...E/W = a dash...
@@ -201,6 +203,8 @@ DEFAULT_TUNING :: Tuning {
 	camera_ball_max_y = 0.7,
 	camera_edge_margin = 0.25,
 	neutral_pt       = 30,
+	neutral_speed_pt = 3,
+	neutral_lead     = 0.15,
 	debug_overlay    = true,
 	haptics          = true,
 	gestures         = gestures.DEFAULT_CONFIG,
@@ -220,7 +224,7 @@ DEFAULT_TUNING :: Tuning {
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
-		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0.1, hang_quick_up = true, hang_high = 22, hang_oblique = 18, hang_dash = 18,
+		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_quick_up = true, hang_high = 22, hang_oblique = 18, hang_dash = 18,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
 		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
 		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
