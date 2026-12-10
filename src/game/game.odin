@@ -151,6 +151,7 @@ State :: struct {
 	enemies:     [MAX_ENEMIES]Enemy,
 	look:        Look, // metaball body (metaball.odin); drawing only
 	camera:      Vec2, // world point at the screen's center, u
+	cam:         Camera, // the camera's own state (camera.odin)
 
 	// Clock.
 	tick:        u64,
@@ -187,7 +188,7 @@ init :: proc(s: ^State, t: Tuning) {
 
 reset_ball :: proc(s: ^State) {
 	s.ball = {pos = s.room.start}
-	s.camera = s.room.start
+	camera_reset(s, s.room.start)
 }
 
 update :: proc(s: ^State, dt: f64) {
@@ -223,36 +224,6 @@ tick :: proc(s: ^State, dt: f32) {
 	ball_tick(s, dt)
 	enemies_tick(s, dt * w)
 	camera_tick(s, dt)
-}
-
-// Simple follow camera: eases toward the ball plus a little lookahead, and
-// stays inside the room when the room is bigger than the view.
-camera_tick :: proc(s: ^State, dt: f32) {
-	b := &s.ball
-	target := b.pos + b.vel * s.tuning.camera_lookahead
-	k := min(s.tuning.camera_follow * dt, 1)
-	s.camera += (target - s.camera) * k
-	if s.screen.x > 0 {
-		half := view_size(s) * 0.5
-		for i in 0 ..< 2 {
-			lo, hi := half[i], s.room.size[i] - half[i]
-			s.camera[i] = (lo + hi) * 0.5 if lo > hi else clamp(s.camera[i], lo, hi)
-		}
-		// Keep the ball off the bottom of the screen, even if that shows a
-		// little below the floor. On iPhone a downward swipe that starts near
-		// the bottom edge triggers Reachability (the screen drops by half),
-		// and no app can opt out of it; the jump is a swipe down, so keep
-		// the thumb's natural spot well clear of that edge.
-		// Keep the ball off either side too, so the move zone on that side
-		// is never squeezed against the screen's edge (past the room's edge
-		// is drawn solid).
-		if m := s.tuning.camera_edge_margin; m > 0 {
-			reach := (0.5 - min(m, 0.5)) * view_size(s).x
-			s.camera.x = clamp(s.camera.x, b.pos.x - reach, b.pos.x + reach)
-		}
-		lowest := b.pos.y - (s.tuning.camera_ball_max_y - 0.5) * view_size(s).y
-		s.camera.y = max(s.camera.y, lowest)
-	}
 }
 
 // Pixels per u: the screen's short side shows view_short u. Held upright
