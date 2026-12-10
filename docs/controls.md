@@ -315,6 +315,12 @@ East of the main room, through the gap at the bottom of its right wall
     `cloud_regrow` (3 s) later.
   - **Cracked stone** (the middle one): shakes `crumble_shake` (0.5 s),
     then crumbles for good; it's back when you respawn.
+- **Dark cloud** (a climb on light clouds from the far wall's ledge leads
+  up to it): top-only like a cloud, but it stays: a rest stop, with a
+  checkpoint on it. Landing on it starts rain beneath it for `rain_time`
+  (4 s, kept going while you stand there): a downdraft of `rain_speed` down
+  to the first solid below (clouds don't stop it) that pushes the disc and a
+  rising ball down.
 - **Spring**: a pinball plunger. Landing launches you at `spring_burst`
   at once (like a Hang Tap move), then you carry on: about 9 u. An up-swipe
   just before landing (it waits, it isn't a jump off the spring) or within

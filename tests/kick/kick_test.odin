@@ -2935,3 +2935,89 @@ lab_way_in :: proc(t: ^testing.T) {
 	run(s, 2.5)
 	testing.expectf(t, s.ball.pos.x > 65, "in the lab (%v)", s.ball.pos)
 }
+
+// [platforms, dark cloud] A dark cloud stays under you and rains beneath:
+// the rain pushes a rising ball down; it stops a while after you leave.
+@(test)
+dark_cloud_rain :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	storm: ^game.Block
+	for &b in s.room.blocks[:s.room.block_n] do if b.kind == .Storm do storm = &b
+	s.ball.pos, s.ball.vel = {93, 5.4}, {}
+	run(s, 2)
+	testing.expectf(t, s.ball.grounded && abs(s.ball.pos.y - 5.55) < 0.05, "resting on the dark cloud (%v)", s.ball.pos)
+	testing.expect(t, game.rain_at(s, {93, 12}) != {}, "raining below")
+	testing.expect(t, game.rain_at(s, {97, 12}) == {}, "not beside it")
+	// Off it (and out of the rain): it stops raining after rain_time.
+	s.ball.pos, s.ball.vel = {106, 17.5}, {}
+	run(s, s.tuning.blocks.rain_time + 0.5)
+	testing.expect_value(t, storm.t, f32(0))
+
+	rise :: proc(raining: bool) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		if raining do for &b in s.room.blocks[:s.room.block_n] do if b.kind == .Storm do b.t = 10
+		s.ball.pos, s.ball.vel, s.ball.grounded = {92, 16}, {0, -12}, false
+		top := s.ball.pos.y
+		for _ in 0 ..< 90 {
+			game.tick(s, DT)
+			top = min(top, s.ball.pos.y)
+		}
+		return 16 - top
+	}
+	dry, wet := rise(false), rise(true)
+	testing.expectf(t, wet < dry - 0.5, "the rain held the rise down (%v u vs %v dry)", wet, dry)
+}
+
+// [platforms, dark cloud] The climb: from the ledge past the spring, full
+// jumps from cloud to cloud reach the dark cloud and its checkpoint.
+@(test)
+cloud_climb_to_dark_cloud :: proc(t: ^testing.T) {
+	s := setup({106, 17.5})
+	defer free(s)
+	full := s.tuning.kick.full_jump_in * s.tuning.kick.pt_per_inch
+	hop :: proc(s: ^game.State, move: f32, steer_until: f32, full: f32) -> bool {
+		s.key_move = move
+		game.swipe(s, dir_deg(-90), {len = full})
+		for i in 0 ..< 150 {
+			game.tick(s, DT)
+			// Past the spot: steer back until stopped (a thumb would).
+			if (s.ball.pos.x - steer_until) * move > 0 do s.key_move = s.ball.vel.x * move > 0.5 ? -move : 0
+			if i > 10 && s.ball.grounded do return true
+		}
+		return false
+	}
+	testing.expect(t, hop(s, -1, 100.6, full) && abs(s.ball.pos.y - 14.05) < 0.1, "onto the first cloud")
+	testing.expectf(t, hop(s, -1, 96.2, full) && abs(s.ball.pos.y - 11.05) < 0.1, "onto the second (%v)", s.ball.pos)
+	testing.expectf(t, hop(s, 1, 99.8, full) && abs(s.ball.pos.y - 8.05) < 0.1, "onto the third (%v)", s.ball.pos)
+	testing.expectf(t, hop(s, -1, 93.8, full) && abs(s.ball.pos.y - 5.55) < 0.1, "onto the dark cloud (%v)", s.ball.pos)
+	run(s, 0.5)
+	testing.expect(t, s.life.checkpoint == s.room.checkpoint_n, "its checkpoint")
+}
+
+// [platforms, dark cloud] With real thumbs: from the last light cloud, a
+// held move thumb and an up-flick land you on the dark cloud.
+@(test)
+phone_dark_cloud_landing :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {100.25, 7.9}, {}
+	for _ in 0 ..< 10 do thumb_frame(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {-110, 160})
+	up := thumb_down(s, 2, ball_pt(s) + {80, 200})
+	thumb_stroke(&up, {0, -110}, 0)
+	thumb_up(&up)
+	landed, braking := false, false
+	for i in 0 ..< 150 {
+		thumb_frame(s)
+		if s.ball.pos.x < 95 && mv.s != nil && !braking {
+			// Over it: the thumb slides across to the other side to brake.
+			braking = true
+			thumb_move(&mv, {220, 0}, 4)
+		}
+		if mv.s != nil && s.ball.move > 0 && s.ball.vel.x > -0.3 {thumb_up(&mv); mv.s = nil}
+		if i > 10 && s.ball.grounded && abs(s.ball.pos.y - 5.55) < 0.1 do landed = true
+	}
+	testing.expectf(t, landed && s.ball.grounded && abs(s.ball.pos.y - 5.55) < 0.1, "on the dark cloud (%v)", s.ball.pos)
+}

@@ -309,6 +309,14 @@ build_lab :: proc(r: ^Room) {
 	// (or just after), about 13, enough for the ledge on the far wall.
 	add_block(r, .Spring, {100, 29.5, 2, 0.5})
 	add_solid(r, {104, 18, 4, 1})
+	// From that ledge a climb on clouds (keep moving: they poof) up to a
+	// dark cloud that stays: rest there (a checkpoint). Landing on it makes
+	// it rain beneath: a downdraft that pushes you down.
+	add_block(r, .Cloud, {99, 14.5, 2.5, 0.5})
+	add_block(r, .Cloud, {94.5, 11.5, 2.5, 0.5})
+	add_block(r, .Cloud, {99, 8.5, 2.5, 0.5})
+	add_block(r, .Storm, {91, 6, 4, 0.5})
+	add_checkpoint(r, {93, 6})
 	// Bumpers over the pit: jump into one from a crumbling platform.
 	add_bumper(r, {91, 20}, 0.8)
 	add_bumper(r, {96.5, 18.5}, 0.8)

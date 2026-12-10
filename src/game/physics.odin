@@ -272,7 +272,7 @@ ball_forces :: proc(s: ^State, dt: f32) {
 	bt := &s.tuning.ball
 	b.vel.y += bt.gravity * gravity_scale(s) * dt
 	// The round ball feels a little of an updraft.
-	w := wind_at(s, b.pos)
+	w := wind_at(s, b.pos) + rain_at(s, b.pos)
 	if w != {} {
 		rel := b.vel - w
 		b.vel -= rel * min(bt.updraft_push * dt * 4, 1) * Vec2{0.2, 1}
@@ -362,7 +362,7 @@ disc_forces :: proc(s: ^State, dt: f32) {
 	a := b.tilt * math.RAD_PER_DEG
 	t := Vec2{math.cos(a), math.sin(a)} // along the plate; y down, so 45° has its right end lower
 	n := Vec2{-t.y, t.x}               // across it
-	rel := b.vel - wind_at(s, b.pos)
+	rel := b.vel - wind_at(s, b.pos) - rain_at(s, b.pos)
 	if b.in_water do rel -= water_flow(s, b.pos) // the plate rides the current too
 	vn := linalg.dot(rel, n)
 	vt := linalg.dot(rel, t)

@@ -83,6 +83,8 @@ Block_Tuning :: struct {
 	bumper_burst:   f32, // u/s a bumper knocks you away at, at once, however lightly you touch it...
 	bumper_burst_time: f32, // ...for this many s...
 	bumper_speed:   f32, // ...then carrying on at this
+	rain_time:      f32, // s a dark cloud rains after you land on it (and while you stand there)...
+	rain_speed:     f32, // ...a downdraft this fast (u/s) down to the first solid below
 }
 
 // Swimming (water.odin).
@@ -412,7 +414,7 @@ DEFAULT_TUNING :: Tuning {
 		fountain_grip = 8, fountain_center = 6,
 		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, whirl_depth_cue = 0.15,
 	},
-	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15},
+	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
 		splat_time = 0.9, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,

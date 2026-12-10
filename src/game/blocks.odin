@@ -21,6 +21,11 @@ Platforms with a behavior (the first batch of platform types):
   then falls for good (it's back when you respawn).
 - Cloud: top only (jump up through). Stand on it and it holds you
   cloud_wait s, then poofs away; it's back cloud_regrow s later.
+- Storm (dark cloud): top only like a cloud, but it stays: a rest stop on
+  a climb (a checkpoint can sit on one). Landing on it starts rain beneath
+  it for rain_time s (kept going while you stand there): a downdraft of
+  rain_speed down to the first solid below, which pushes the disc and a
+  rising ball down.
 - Spring: a pinball plunger. Landing launches you at spring_burst at once
   for spring_burst_time (like a hang move), then you carry on at
   spring_speed (about 9 u up). An up-swipe just before landing (the jump
@@ -39,6 +44,7 @@ Block_Kind :: enum {
 	Breakable,
 	Crumble, // cracked stone: shakes, then falls for good (back when you respawn)
 	Cloud,   // top only (jump up through): wobbles, poofs away, comes back
+	Storm,   // a dark cloud: top only, stays; landing on it starts rain below
 	Spring,
 	Ice,
 }
@@ -76,7 +82,7 @@ restore_crumbled :: proc(s: ^State) {
 
 // A top-only block (like a semisolid)?
 top_only :: proc(s: ^State, block: int) -> bool {
-	return block >= 0 && s.room.blocks[block].kind == .Cloud
+	return block >= 0 && (s.room.blocks[block].kind == .Cloud || s.room.blocks[block].kind == .Storm)
 }
 
 // A row (or column) of 1 u breakable tiles filling rect.
@@ -175,6 +181,9 @@ blocks_tick :: proc(s: ^State, dt: f32) {
 			}
 		case .Spring:
 			k.t += dt
+		case .Storm:
+			k.t = max(k.t - dt, 0) // rain left
+			k.gone_t += dt         // (rain's age, for drawing)
 		case .Breakable, .Ice:
 		}
 	}
@@ -263,6 +272,11 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 			}
 		case .Ice:
 			if c.normal.y < -0.6 do b.on_ice = true
+		case .Storm:
+			if c.normal.y < -0.6 {
+				if k.t == 0 do k.gone_t = 0 // a fresh shower
+				k.t = bt.rain_time          // raining while you're on it, and a while after
+			}
 		}
 		contacts[n] = c
 		n += 1
@@ -417,6 +431,16 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 				m := p + {c[2] * size.x, c[3] * size.y}
 				thick_line(r, a, m, line, {0.12, 0.12, 0.16, 1})
 			}
+		case .Storm:
+			draw_rain(r, s, b)
+			n := max(int(rect.w / 0.45), 3)
+			for i in 0 ..< n {
+				fi := (f32(i) + 0.5) / f32(n)
+				bump := math.sin(fi * math.PI)
+				c := world_to_px(s, {rect.x + rect.w * fi, rect.y + 0.3 - 0.2 * bump + 0.04 * math.sin(f32(i) * 2.1)})
+				disc_fill(r, c, (0.28 + 0.24 * bump) * k, {0.38, 0.42, 0.55, 1})
+			}
+			fill_rect(r, world_to_px(s, {rect.x + 0.15, rect.y + 0.3}), {(rect.w - 0.3) * k, 0.24 * k}, {0.38, 0.42, 0.55, 1})
 		case .Cloud:
 			// A white cloud of puffs; it wobbles before it goes, then poofs
 			// (puffs swell and fade), and fades back in.
@@ -493,5 +517,44 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 		p := world_to_px(s, d.pos)
 		sz := k * 0.22 * (1 - d.t / SHARD_LIFE)
 		fill_rect(r, p - sz * 0.5, {sz, sz}, d.col)
+	}
+}
+
+// The rain under a storm cloud: from its underside down to the first solid
+// top below (clouds don't stop it).
+rain_area :: proc(s: ^State, k: Block) -> Rect {
+	top := k.rect.y + k.rect.h
+	bottom := s.room.lo.y + s.room.size.y
+	for rect, i in s.room.live[:s.room.live_n] {
+		if top_only(s, s.room.live_block[i]) do continue
+		if rect.x + rect.w <= k.rect.x || rect.x >= k.rect.x + k.rect.w || rect.y < top do continue
+		bottom = min(bottom, rect.y)
+	}
+	return {k.rect.x, top, k.rect.w, bottom - top}
+}
+
+// The rain's velocity at p (u/s, y down): zero outside a shower.
+rain_at :: proc(s: ^State, p: Vec2) -> Vec2 {
+	for k in s.room.blocks[:s.room.block_n] {
+		if k.kind != .Storm || k.t <= 0 do continue
+		if in_rect(rain_area(s, k), p) do return {0, s.tuning.blocks.rain_speed}
+	}
+	return {}
+}
+
+draw_rain :: proc(r: ^sdl.Renderer, s: ^State, k: Block) {
+	if k.t <= 0 do return
+	ppu := px_per_u(s)
+	a := rain_area(s, k)
+	spd := s.tuning.blocks.rain_speed * 2.5 // drops fall faster than the air they push
+	fade := min(k.t, 1) * min(k.gone_t * 3, 1)
+	n := int(max(a.w * a.h / 1.5, 6))
+	t := f32(s.world_time)
+	for i in 0 ..< n {
+		fi := f32(i)
+		along := math.mod(t * spd * (0.8 + math.mod(fi * 0.37, 0.4)) + fi * 2.3, a.h)
+		x := a.x + math.mod(fi * 0.731 + fi * fi * 0.013, a.w)
+		p0 := world_to_px(s, {x, a.y + along})
+		thick_line(r, p0, p0 - Vec2{0, 0.5 * ppu}, max(ppu * 0.03, 1), {0.6, 0.75, 1, 0.45 * fade})
 	}
 }
