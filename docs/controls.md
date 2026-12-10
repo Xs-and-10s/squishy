@@ -296,24 +296,33 @@ has two over the runway, a full jump apart.
 East of the main room, through the gap at the bottom of its right wall
 (or the **LAB** overlay button, left of the island). Tuning: `blocks`.
 
-- **Ice** (the lab's first 10 u of floor): speeding up takes `ice_accel`
-  (0.5) of its usual strength, stopping and turning round only `ice_grip`
-  (0.12). Getting going is easy; stopping is the trouble.
-- **Breakable blocks** (tight 1 u tiles): whatever hurts a plain enemy
-  breaks one. A kick at it (E/W at a wall of them; N from below in the air;
-  S standing on one; SE/SW at a wall stay wall jumps), any dash into it (you
-  plow on through), ramming it at speed, a thump (digs straight down
-  through), an attacking double jump or Hang Tap jump rising into it, and
-  the shock underwater. Rolling into them just stops you.
-- **Crumbling platforms** over a spike pit (checkpoint just before it):
-  land and it shakes for `crumble_shake` (0.5 s), then falls; it grows back
-  `crumble_regrow` (3 s) later.
-- **Spring**: landing bounces you about 4 u (`spring_speed`). An up-swipe
+- **Ice floor** (the lab's first 10 u): speeding up takes `ice_accel`
+  (0.4) of its usual strength, stopping and turning round only `ice_grip`
+  (0.06). Getting going is easy; stopping is the trouble.
+- **Floating ice** (above the ice floor): a direct hit N or S (a kick N
+  from below, S standing on it, a thump, an attacking jump into it) cracks
+  it; the third hit breaks it. Sideways kicks don't.
+- **Breakable blocks** (tight 1 u tiles) break on purpose only: an attack
+  aimed at one. A kick at it (E/W at a wall of them; N from below in the
+  air; S standing on one; SE/SW at a wall stay wall jumps), a dash or Hang
+  Tap move driving into it (you plow on through), ramming it on the ground
+  at speed, a thump onto it (digs straight down), an attacking jump rising
+  into it, and the shock underwater. Only the one block aimed at breaks;
+  landing on them, rolling into them, jumping beside them never break any.
+- Over a spike pit (checkpoint just before it):
+  - **Clouds** (white puffs, top-only: jump up through them): stand on one
+    and it holds you `cloud_wait` (0.8 s), then poofs away; it's back
+    `cloud_regrow` (3 s) later.
+  - **Cracked stone** (the middle one): shakes `crumble_shake` (0.5 s),
+    then crumbles for good; it's back when you respawn.
+- **Spring**: a pinball plunger. Landing launches you at `spring_burst`
+  at once (like a Hang Tap move), then you carry on: about 9 u. An up-swipe
   just before landing (it waits, it isn't a jump off the spring) or within
-  `spring_window` (0.15 s) after the bounce boosts it to about 8 u
-  (`spring_boost`), enough for the ledge on the lab's far wall.
-- **Bumpers** over the pit: touching one knocks you straight away from its
-  middle at `bumper_speed`, ending any dash or thump.
+  `spring_window` (0.15 s) after the bounce: about 13 u, enough for the
+  ledge on the lab's far wall.
+- **Bumpers** over the pit: touch one, however lightly, and it launches you
+  straight away from its middle at full force (`bumper_burst`, then
+  `bumper_speed`), ending any dash or thump.
 
 ## Super jump
 

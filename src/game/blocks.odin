@@ -8,23 +8,28 @@ import sdl "vendor:sdl3"
 /*
 Platforms with a behavior (the first batch of platform types):
 
-- Breakable: tight 1 u blocks. Whatever hurts a plain enemy breaks one: a
-  kick at it (E/W at a wall of them (SE/SW stay wall jumps), N from below in the air, S standing on
-  one), an air or ground dash into it (you plow on through), ramming it at
-  speed_hit, a thump (you dig straight down through), an attacking double
-  jump or Hang Tap jump rising into it (you keep climbing), and the shock
-  underwater.
-- Crumble: stand on it and it shakes for blocks.crumble_shake s, then falls
-  away; it grows back blocks.crumble_regrow s later (not while you're in
-  the way).
-- Spring: landing on it bounces you to about blocks.spring_speed. An
-  up-swipe just before landing (the jump buffer) or just after the bounce
-  (blocks.spring_window) sends you to blocks.spring_boost instead, like
-  holding jump on SMW's springboard.
-- Ice: a floor you hardly grip: braking, turning round and friction take
-  blocks.ice_grip of their usual strength, speeding up blocks.ice_accel.
-- Bumpers (round, not blocks): touch one and it knocks you straight away
-  from its middle at blocks.bumper_speed, whatever you were doing.
+- Breakable: tight 1 u blocks, broken on purpose only: by an attack aimed
+  at one. A kick at it (E/W at a wall of them, N from below in the air, S
+  standing on one; SE/SW at a wall stay wall jumps), a dash or a Hang Tap
+  move driving into it, ramming it on the ground at speed_hit, a thump
+  onto it (you dig straight down), an attacking jump rising into it, and
+  the shock underwater. Only the one block the attack is aimed at breaks,
+  never its neighbours; landing, rolling and plain jumps never break one.
+- Floating ice (Ice with hits): cracks when hit N or S the same ways, and
+  breaks on the last hit (3). Ice on the ground never breaks.
+- Crumble: cracked stone. Stand on it and it shakes for crumble_shake s,
+  then falls for good (it's back when you respawn).
+- Cloud: top only (jump up through). Stand on it and it holds you
+  cloud_wait s, then poofs away; it's back cloud_regrow s later.
+- Spring: a pinball plunger. Landing launches you at spring_burst at once
+  for spring_burst_time (like a hang move), then you carry on at
+  spring_speed (about 9 u up). An up-swipe just before landing (the jump
+  buffer: it isn't a jump off the spring) or within spring_window after the
+  bounce carries on at spring_boost instead (about 13 u).
+- Ice floor: braking, turning round and friction take ice_grip of their
+  usual strength, speeding up ice_accel.
+- Bumpers (round): touch one, however lightly, and it launches you
+  straight away from its middle at bumper_burst, then bumper_speed.
 
 Blocks are solid like any other (kicks, walls, enemies all see them);
 Room.live holds the solids and blocks that are there right now.
@@ -32,16 +37,20 @@ Room.live holds the solids and blocks that are there right now.
 
 Block_Kind :: enum {
 	Breakable,
-	Crumble,
+	Crumble, // cracked stone: shakes, then falls for good (back when you respawn)
+	Cloud,   // top only (jump up through): wobbles, poofs away, comes back
 	Spring,
 	Ice,
 }
 
 Block :: struct {
-	kind: Block_Kind,
-	rect: Rect,
-	gone: bool,
-	t:    f32, // Crumble: s shaking (> 0) or s until it grows back (gone); Spring: s since a bounce
+	kind:   Block_Kind,
+	rect:   Rect,
+	gone:   bool,
+	t:      f32, // Crumble/Cloud: s shaking (> 0), or (Cloud, gone) s until it's back; Spring: s since a bounce
+	hits:   int, // Ice: direct hits (N/S) it takes to break, 0 = never (floor ice)
+	cracks: int, // ...and how many it has had
+	gone_t: f32, // s since it went (its poof, its fall)
 }
 
 Bumper :: struct {
@@ -50,10 +59,24 @@ Bumper :: struct {
 	t:   f32, // s since it last knocked you (its flash)
 }
 
-add_block :: proc(r: ^Room, kind: Block_Kind, rect: Rect) {
+add_block :: proc(r: ^Room, kind: Block_Kind, rect: Rect, hits := 0) {
 	if r.block_n >= MAX_BLOCKS do return
-	r.blocks[r.block_n] = {kind = kind, rect = rect, t = kind == .Spring ? 99 : 0}
+	r.blocks[r.block_n] = {kind = kind, rect = rect, t = kind == .Spring ? 99 : 0, hits = hits, gone_t = 99}
 	r.block_n += 1
+}
+
+// Crumbled stone comes back when you respawn (a pit can't be left
+// uncrossable).
+restore_crumbled :: proc(s: ^State) {
+	for &k in s.room.blocks[:s.room.block_n] do if k.kind == .Crumble && (k.gone || k.t > 0) {
+		k.gone, k.t, k.gone_t = false, 0, 99
+	}
+	refresh_live(&s.room)
+}
+
+// A top-only block (like a semisolid)?
+top_only :: proc(s: ^State, block: int) -> bool {
+	return block >= 0 && s.room.blocks[block].kind == .Cloud
 }
 
 // A row (or column) of 1 u breakable tiles filling rect.
@@ -85,15 +108,42 @@ refresh_live :: proc(r: ^Room) {
 	r.live_n = n
 }
 
-break_block :: proc(s: ^State, i: int) {
+// A direct hit on a block: a breakable one breaks; floating ice cracks
+// (blocks hits in all to break). Returns true if it broke.
+hit_block :: proc(s: ^State, i: int) -> bool {
 	k := &s.room.blocks[i]
-	if k.gone || k.kind != .Breakable do return
-	k.gone = true
+	if k.gone do return false
+	c := Vec2{k.rect.x + k.rect.w * 0.5, k.rect.y + k.rect.h * 0.5}
+	#partial switch k.kind {
+	case .Breakable:
+	case .Ice:
+		if k.hits <= 0 do return false
+		k.cracks += 1
+		if k.cracks < k.hits {
+			look_impact(&s.look, {0, -1}, 6, s.tuning.look)
+			haptic(s, 0.6, 1)
+			return false
+		}
+	case:
+		return false
+	}
+	k.gone, k.gone_t = true, 0
 	refresh_live(&s.room)
 	s.stats.broken += 1
-	c := Vec2{k.rect.x + k.rect.w * 0.5, k.rect.y + k.rect.h * 0.5}
-	shards_burst(s, c)
+	shards_burst(s, c, k.kind == .Ice ? ICE : BRICK)
 	haptic(s, 0.8, 1)
+	return true
+}
+
+// Can a block be hit (cracked or broken) from this side? side: the way
+// the hit goes (into the block).
+hittable :: proc(k: Block, side: Vec2) -> bool {
+	if k.gone do return false
+	#partial switch k.kind {
+	case .Breakable: return true
+	case .Ice:       return k.hits > 0 && side.x == 0 // floating ice: only N/S
+	}
+	return false
 }
 
 // Crumbling timers and the springs' bounce animation.
@@ -102,14 +152,18 @@ blocks_tick :: proc(s: ^State, dt: f32) {
 	changed := false
 	for &k in s.room.blocks[:s.room.block_n] {
 		switch k.kind {
-		case .Crumble:
+		case .Crumble, .Cloud:
+			k.gone_t += dt
+			shake := k.kind == .Cloud ? bt.cloud_wait : bt.crumble_shake
 			if !k.gone && k.t > 0 {
 				k.t += dt
-				if k.t >= bt.crumble_shake {
-					k.gone, k.t = true, bt.crumble_regrow
+				if k.t >= shake {
+					k.gone, k.gone_t = true, 0
+					k.t = k.kind == .Cloud ? bt.cloud_regrow : 0
+					if k.kind == .Crumble do shards_burst(s, {k.rect.x + k.rect.w * 0.5, k.rect.y}, CRACKED)
 					changed = true
 				}
-			} else if k.gone {
+			} else if k.gone && k.kind == .Cloud {
 				k.t -= dt
 				if k.t <= 0 {
 					k.t = 0
@@ -137,14 +191,19 @@ circle_hits_rect :: proc(p: Vec2, r: f32, rect: Rect) -> bool {
 	return linalg.length(closest_point(rect, p) - p) < r
 }
 
-// Is Squishy attacking right now, the way that breaks blocks (and hurts
-// plain enemies)?
-attacking :: proc(s: ^State) -> bool {
+// The way Squishy is attacking right now, if he is: a dash or a Hang Tap
+// move's burst (its direction), a thump (down), an attacking jump rising
+// (up), or rolling at ramming speed (sideways). Only a block that way can
+// be hit by it.
+attack_dir :: proc(s: ^State) -> (dir: Vec2, ok: bool) {
 	b := &s.ball
 	kt := &s.tuning.kick
-	if b.dash_t > 0 || b.burst_t > 0 || b.thump do return true
-	if b.double_attack && b.vel.y < 0 && kt.double_jump_attacks do return true
-	return s.tuning.ball.speed_hit > 0 && speed(b.vel) >= s.tuning.ball.speed_hit
+	if b.thump do return {0, 1}, true
+	if b.dash_t > 0 && b.dash_dir != {} do return linalg.normalize0(b.dash_dir), true
+	if b.burst_t > 0 && b.burst_vel != {} && !b.bumped do return linalg.normalize0(b.burst_vel), true
+	if b.double_attack && b.vel.y < 0 && kt.double_jump_attacks do return {0, -1}, true
+	if b.grounded && s.tuning.ball.speed_hit > 0 && abs(b.vel.x) >= s.tuning.ball.speed_hit do return {math.sign(b.vel.x), 0}, true
+	return {}, false
 }
 
 // After the ball's collision: what the blocks it touched do. Breaks the
@@ -152,11 +211,21 @@ attacking :: proc(s: ^State) -> bool {
 // plow on through), wakes crumbling ones you stand on, bounces you off
 // springs, and notes ice underfoot. Returns how many contacts remain
 // (broken blocks' contacts are dropped).
-block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, attack: bool) -> int {
+block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2, attack: bool) -> int {
 	b := &s.ball
 	bt := &s.tuning.blocks
 	b.on_ice = false
+	// The one block the attack is aimed at, if any (never its neighbours).
+	aim, aim_dot := -1, f32(0.6)
+	if attack {
+		for c, i in contacts {
+			if c.block < 0 do continue
+			d := linalg.dot(-c.normal, adir)
+			if d > aim_dot && hittable(s.room.blocks[c.block], -c.normal) do aim, aim_dot = i, d
+		}
+	}
 	broke := false
+	if aim >= 0 do broke = hit_block(s, contacts[aim].block)
 	bounced := false
 	n := 0
 	for c in contacts {
@@ -166,15 +235,11 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, attack: boo
 			continue
 		}
 		k := &s.room.blocks[c.block]
+		if k.gone do continue // broken just now
 		switch k.kind {
 		case .Breakable:
-			if attack {
-				break_block(s, c.block)
-				broke = true
-				continue
-			}
-		case .Crumble:
-			if c.normal.y < -0.6 && k.t == 0 && !k.gone {
+		case .Crumble, .Cloud:
+			if c.normal.y < -0.6 && k.t == 0 {
 				k.t = 0.0001 // starts shaking
 				haptic(s, 0.3, 0.3)
 			}
@@ -183,16 +248,17 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, attack: boo
 				bounced = true
 				boost := b.pending_t > 0 && b.pending_kick.y < -0.5
 				if boost do b.pending_t = 0
-				b.vel.y = -(boost ? bt.spring_boost : bt.spring_speed)
-				b.vel.x = before.x
-				b.spring_t = boost ? 0 : bt.spring_window
+				// Like a pinball plunger: full speed at once, then the carry.
 				b.grounded, b.coyote_t = false, 0
-				k.t = 0
+				b.thump = false
 				start_jump(s)
+				burst(s, {before.x, -bt.spring_burst}, boost ? bt.spring_boost : bt.spring_speed, bt.spring_burst_time)
+				b.spring_t = boost ? 0 : bt.spring_window
+				k.t = 0
 				refresh_air_moves(s)
 				log_event(s, boost ? Kick_Kind.Spring_Boost : Kick_Kind.Spring, {b.pos.x, k.rect.y}, {0, -1})
-				look_impact(&s.look, {0, -1}, abs(before.y) + 8, s.tuning.look)
-				haptic(s, boost ? 1 : 0.6, 0.5)
+				look_impact(&s.look, {0, -1}, 30, s.tuning.look)
+				haptic(s, 1, 1)
 				continue // not a floor: you're off again
 			}
 		case .Ice:
@@ -201,7 +267,7 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, attack: boo
 		contacts[n] = c
 		n += 1
 	}
-	if broke {
+	if broke && !bounced {
 		// Through it, at the speed you had.
 		b.vel = before
 	}
@@ -213,7 +279,8 @@ spring_kick :: proc(s: ^State, dir: Vec2) -> bool {
 	b := &s.ball
 	if b.spring_t <= 0 || dir.y > -0.5 do return false
 	b.spring_t = 0
-	b.vel.y = min(b.vel.y, -s.tuning.blocks.spring_boost)
+	if b.burst_t > 0 do b.burst_carry = s.tuning.blocks.spring_boost // still launching: it carries on faster
+	else do b.vel.y = min(b.vel.y, -s.tuning.blocks.spring_boost)
 	finish_kick(s, .Spring_Boost, b.pos + {0, ball_radius(s)}, {0, -1}, dir)
 	return true
 }
@@ -228,7 +295,7 @@ kick_block :: proc(s: ^State, dir: Vec2) -> bool {
 		r := ball_radius(s)
 		best, best_gap := -1, f32(math.F32_MAX)
 		for k, i in s.room.blocks[:s.room.block_n] {
-			if k.gone || k.kind != .Breakable do continue
+			if !hittable(k, -facing) do continue
 			q := closest_point(k.rect, b.pos)
 			v := b.pos - q
 			d := linalg.length(v)
@@ -240,11 +307,11 @@ kick_block :: proc(s: ^State, dir: Vec2) -> bool {
 	}
 	hit := -1
 	if dir.x != 0 && dir.y == 0 do hit = try(s, {-dir.x, 0}) // (SE/SW at a wall stay wall jumps)
-	if hit < 0 && dir.y < -0.5 && !b.grounded do hit = try(s, {0, 1})
-	if hit < 0 && dir.y > 0.5 && b.grounded do hit = try(s, {0, -1})
+	if hit < 0 && dir == {0, -1} && !b.grounded do hit = try(s, {0, 1})
+	if hit < 0 && dir == {0, 1} && b.grounded do hit = try(s, {0, -1})
 	if hit < 0 do return false
 	k := s.room.blocks[hit].rect
-	break_block(s, hit)
+	hit_block(s, hit)
 	if dir.y < -0.5 && dir.x == 0 {
 		b.vel.y = max(b.vel.y, 0) // a bonk: the rise ends
 	} else if dir.x != 0 && dir.y == 0 {
@@ -265,13 +332,16 @@ bumpers_tick :: proc(s: ^State) {
 		if dist >= u.r + r do continue
 		n := dist > 1e-4 ? d / dist : Vec2{0, -1}
 		b.pos = u.pos + n * (u.r + r + 0.01)
-		b.vel = n * s.tuning.blocks.bumper_speed
-		b.burst_t, b.dash_t, b.thump = 0, 0, false
+		b.dash_t, b.thump = 0, false
 		b.grounded = false
+		// Full force however lightly you touch it: a burst, like a hang move.
+		bt := &s.tuning.blocks
+		burst(s, n * bt.bumper_burst, bt.bumper_speed, bt.bumper_burst_time)
+		b.bumped = true
 		u.t = 0
 		log_event(s, Kick_Kind.Bumper, u.pos + n * u.r, n)
-		look_impact(&s.look, n, s.tuning.blocks.bumper_speed, s.tuning.look)
-		haptic(s, 0.9, 0.8)
+		look_impact(&s.look, n, 30, s.tuning.look)
+		haptic(s, 1, 1)
 	}
 }
 
@@ -286,7 +356,7 @@ ground_grip :: proc(s: ^State, accel := false) -> f32 {
 shock_blocks :: proc(s: ^State, radius: f32) {
 	for k, i in s.room.blocks[:s.room.block_n] {
 		if k.gone || k.kind != .Breakable do continue
-		if linalg.length(closest_point(k.rect, s.ball.pos) - s.ball.pos) <= radius do break_block(s, i)
+		if linalg.length(closest_point(k.rect, s.ball.pos) - s.ball.pos) <= radius do hit_block(s, i)
 	}
 }
 
@@ -297,19 +367,21 @@ SHARD_LIFE :: 0.6
 Shard :: struct {
 	pos, vel: Vec2,
 	t:        f32,
+	col:      [4]f32,
 }
 
-shards_burst :: proc(s: ^State, c: Vec2) {
+shards_burst :: proc(s: ^State, c: Vec2, col: [4]f32) {
 	for i in 0 ..< 6 {
 		j := (s.shard_next + i) % SHARD_N
 		a := f32(i) / 6 * math.TAU + 0.4
-		s.shards[j] = {c + Vec2{math.cos(a), math.sin(a)} * 0.25, Vec2{math.cos(a) * 5, math.sin(a) * 5 - 6}, 0}
+		s.shards[j] = {c + Vec2{math.cos(a), math.sin(a)} * 0.25, Vec2{math.cos(a) * 5, math.sin(a) * 5 - 6}, 0, col}
 	}
 	s.shard_next = (s.shard_next + 6) % SHARD_N
 }
 
 BRICK :: [4]f32{0.62, 0.45, 0.32, 1}
 ICE :: [4]f32{0.65, 0.88, 0.98, 0.9}
+CRACKED :: [4]f32{0.5, 0.52, 0.58, 1}
 
 draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 	k := px_per_u(s)
@@ -331,27 +403,46 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 			fill_rect(r, p + {0, size.y - inset}, {size.x, inset}, {0.35, 0.24, 0.17, 1})
 			fill_rect(r, p + {size.x - inset, 0}, {inset, size.y}, {0.38, 0.26, 0.18, 1})
 		case .Crumble:
-			if b.gone {
-				// Growing back: a faint outline filling in.
-				g := 1 - clamp(b.t / max(bt.crumble_regrow, 0.01), 0, 1)
-				if g > 0.5 {
-					p := world_to_px(s, {rect.x, rect.y})
-					fill_rect(r, p, Vec2{rect.w, rect.h} * k, {0.6, 0.5, 0.4, 0.25 * (g - 0.5) * 2})
-				}
-				continue
-			}
+			if b.gone do continue // (its pieces are shards)
 			shake: Vec2
 			if b.t > 0 do shake = {math.sin(t * 90) * 0.06, math.cos(t * 77) * 0.03}
 			p := world_to_px(s, {rect.x, rect.y} + shake)
 			size := Vec2{rect.w, rect.h} * k
-			fill_rect(r, p, size, {0.55, 0.47, 0.38, 1})
-			// Cracks.
-			for i in 0 ..< int(rect.w) + 1 {
-				x := p.x + (f32(i) + 0.35) * k
-				if x > p.x + size.x - 2 do break
-				thick_line(r, {x, p.y}, {x + k * 0.15, p.y + size.y * 0.6}, line, {0.25, 0.2, 0.15, 0.9})
+			// Cracked stone: the solids' stone, lighter, with dark cracks.
+			fill_rect(r, p, size, {0.36, 0.38, 0.45, 1})
+			fill_rect(r, p, {size.x, k * 0.07}, {0.62, 0.65, 0.74, 1})
+			cracks := [?][4]f32{{0.2, 0.1, 0.45, 0.55}, {0.45, 0.0, 0.62, 0.8}, {0.7, 0.2, 0.85, 0.5}, {0.62, 0.5, 0.78, 1.0}}
+			for c in cracks {
+				a := p + {c[0] * size.x, c[1] * size.y}
+				m := p + {c[2] * size.x, c[3] * size.y}
+				thick_line(r, a, m, line, {0.12, 0.12, 0.16, 1})
 			}
-			fill_rect(r, p, {size.x, k * 0.06}, {0.75, 0.66, 0.55, 1})
+		case .Cloud:
+			// A white cloud of puffs; it wobbles before it goes, then poofs
+			// (puffs swell and fade), and fades back in.
+			a: f32 = 1
+			swell: f32 = 1
+			if b.gone {
+				pf := clamp(b.gone_t / 0.3, 0, 1)
+				a, swell = 1 - pf, 1 + 0.6 * pf
+				back := 1 - clamp(b.t / 0.5, 0, 1) // fading back in over its last 0.5 s
+				if pf >= 1 do a, swell = back * 0.6, 1
+			}
+			if a <= 0.01 do continue
+			wob: f32 = 0
+			if !b.gone && b.t > 0 do wob = math.sin(t * 40) * 0.05
+			// Puffs, biggest in the middle and riding higher, on a flat base.
+			n := max(int(rect.w / 0.45), 3)
+			for i in 0 ..< n {
+				fi := (f32(i) + 0.5) / f32(n)
+				bump := math.sin(fi * math.PI)
+				cx := rect.x + rect.w * fi
+				cy := rect.y + 0.3 - 0.18 * bump + 0.04 * math.sin(f32(i) * 2.1) + wob
+				rad := (0.26 + 0.22 * bump) * swell
+				disc_fill(r, world_to_px(s, {cx, cy}), rad * k, {0.97, 0.98, 1, 0.92 * a})
+			}
+			base := world_to_px(s, {rect.x + 0.15, rect.y + 0.3 + wob})
+			fill_rect(r, base, {(rect.w - 0.3) * k, 0.22 * k * swell}, {0.97, 0.98, 1, 0.92 * a})
 		case .Spring:
 			// A pad on a coil; it squashes right after a bounce.
 			squash := 1 - 0.5 * clamp(1 - b.t / 0.15, 0, 1)
@@ -367,9 +458,20 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 			}
 			fill_rect(r, base + {0, -h - k * 0.12}, {w, k * 0.16}, {0.95, 0.35, 0.4, 1})
 		case .Ice:
+			if b.gone do continue
 			p := world_to_px(s, {rect.x, rect.y})
 			size := Vec2{rect.w, rect.h} * k
-			fill_rect(r, p, size, SOLID)
+			if b.hits > 0 {
+				// Floating ice: a clear block, cracking with each hit.
+				fill_rect(r, p, size, {0.6, 0.85, 0.97, 0.85})
+				for c in 0 ..< b.cracks {
+					x0 := p.x + size.x * (0.3 + 0.25 * f32(c))
+					thick_line(r, {x0, p.y}, {x0 - k * 0.2, p.y + size.y * 0.55}, line, {1, 1, 1, 0.95})
+					thick_line(r, {x0 - k * 0.2, p.y + size.y * 0.55}, {x0 + k * 0.1, p.y + size.y}, line, {1, 1, 1, 0.95})
+				}
+			} else {
+				fill_rect(r, p, size, SOLID)
+			}
 			fill_rect(r, p, {size.x, min(k * 0.4, size.y)}, ICE) // a sheet of ice on top
 			fill_rect(r, p, {size.x, k * 0.07}, {1, 1, 1, 0.9})
 			// Glints.
@@ -390,6 +492,6 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 	for d in s.shards do if d.t < SHARD_LIFE {
 		p := world_to_px(s, d.pos)
 		sz := k * 0.22 * (1 - d.t / SHARD_LIFE)
-		fill_rect(r, p - sz * 0.5, {sz, sz}, BRICK)
+		fill_rect(r, p - sz * 0.5, {sz, sz}, d.col)
 	}
 }

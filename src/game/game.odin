@@ -85,6 +85,7 @@ Ball :: struct {
 	shock_fx:     f32,  // s since the last shock (its ring), < 0 = none
 	spring_t:     f32,  // s left to boost a spring's bounce with an up-swipe
 	on_ice:       bool, // standing on ice (blocks.ice_grip)
+	bumped:       bool, // the burst under way is a bumper's (not an attack)
 	whirl:        int,  // in a whirlpool: its flow index + 1 (0 = none)...
 	whirl_phase:  f32,  // ...where in the swing (sin = side, cos < 0 = the back half)
 }

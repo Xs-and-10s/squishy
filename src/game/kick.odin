@@ -128,6 +128,7 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 		if k < s.room.live_n {
 			rect = s.room.live[k]
 			block = s.room.live_block[k]
+			if top_only(s, block) && (facing.y >= 0 || b.pos.y >= rect.y || b.drop_t > 0) do continue
 		} else {
 			// A semisolid's top is a floor, from above (and not while
 			// dropping through).
@@ -469,10 +470,11 @@ hang_move :: proc(s: ^State, dir: Vec2) -> bool {
 // kick.hang_burst_time it flies at full speed (vel), no gravity, no
 // control, then eases to carry along the same line. A wall, floor or
 // ceiling in the way ends it.
-burst :: proc(s: ^State, vel: Vec2, carry: f32) {
+burst :: proc(s: ^State, vel: Vec2, carry: f32, time: f32 = -1) {
 	b := &s.ball
 	b.vel, b.burst_vel, b.burst_carry = vel, vel, carry
-	b.burst_t = s.tuning.kick.hang_burst_time
+	b.bumped = false
+	b.burst_t = time > 0 ? time : s.tuning.kick.hang_burst_time
 	b.burst_len = b.burst_t
 	b.burst_from, b.burst_at = b.pos, s.frame_time
 }

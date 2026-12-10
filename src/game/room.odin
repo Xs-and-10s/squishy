@@ -286,24 +286,29 @@ closest_point :: proc(rect: Rect, p: Vec2) -> Vec2 {
 build_lab :: proc(r: ^Room) {
 	r.lab = {67, 29.5}
 	add_solid(r, {108, 0, 2, 32}) // the lab's far wall
-	// Ice: the floor's next 10 u. Roll on, try to stop.
+	// Ice: the floor's next 10 u. Roll on, try to stop. Above it a floating
+	// ice block: kick it N from below (or S standing on it, or thump it):
+	// it cracks, and the third hit breaks it.
 	add_block(r, .Ice, {65, 30, 10, 2})
+	add_block(r, .Ice, {69, 25.5, 3, 1}, hits = 3)
 	add_solid(r, {75, 30, 35, 2})
 	// A wall of breakable blocks across the way (kick E, dash or ram it;
 	// or jump over), and a shelf of them overhead: kick N from below, or
 	// thump down through it from on top.
 	add_breakables(r, {78, 27, 1, 3})
 	add_breakables(r, {81, 25, 4, 1})
-	// Crumbling platforms over a spike pit. The checkpoint's before it.
+	// Over a spike pit (the checkpoint's before it): two clouds that poof
+	// away and come back, and between them cracked stone that crumbles for
+	// good (back when you respawn).
 	add_checkpoint(r, {86, 30})
 	add_spikes(r, {88, 29.55, 10, 0.45}, {0, -1})
-	add_block(r, .Crumble, {88.5, 26, 2.5, 0.5})
+	add_block(r, .Cloud, {88.5, 26, 2.5, 0.5})
 	add_block(r, .Crumble, {92, 25, 2.5, 0.5})
-	add_block(r, .Crumble, {95.5, 26, 2.5, 0.5})
-	// A spring: a plain bounce is about 4 u; with an up-swipe as you land,
-	// about 8, enough for the ledge on the far wall.
+	add_block(r, .Cloud, {95.5, 26, 2.5, 0.5})
+	// A spring: a plain bounce is about 9 u; with an up-swipe as you land
+	// (or just after), about 13, enough for the ledge on the far wall.
 	add_block(r, .Spring, {100, 29.5, 2, 0.5})
-	add_solid(r, {104, 22, 4, 1})
+	add_solid(r, {104, 18, 4, 1})
 	// Bumpers over the pit: jump into one from a crumbling platform.
 	add_bumper(r, {91, 20}, 0.8)
 	add_bumper(r, {96.5, 18.5}, 0.8)

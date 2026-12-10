@@ -2748,21 +2748,106 @@ breakable_blocks :: proc(t: ^testing.T) {
 	testing.expectf(t, r.stats.broken == 0 && r.ball.pos.x < 78, "a plain roll just stops (%v)", r.ball.pos)
 }
 
-// [platforms] A crumbling platform holds you a moment, shakes, falls, and
-// grows back.
+// [platforms, Mark's round 2] Breaking is on purpose: landing on a block
+// from a jump, jumping and double jumping beside a wall of them, never
+// break any; a dash breaks only the one block it hits.
 @(test)
-crumbling_platform :: proc(t: ^testing.T) {
+breakable_only_on_purpose :: proc(t: ^testing.T) {
+	l := setup({20, 29.5})
+	defer free(l)
+	l.ball.pos, l.ball.vel, l.ball.grounded = {83, 20}, {0, 6}, false
+	run(l, 1)
+	testing.expectf(t, l.stats.broken == 0 && l.ball.grounded, "landed on the shelf (%v, %v broken)", l.ball.pos, l.stats.broken)
+
+	w := setup({77.45, 29.5})
+	defer free(w)
+	game.swipe(w, dir_deg(-90))
+	run(w, 0.2)
+	game.swipe(w, dir_deg(-90)) // double jump
+	w.key_move = 1
+	run(w, 1)
+	testing.expectf(t, w.stats.broken == 0, "jumping beside the wall broke %v", w.stats.broken)
+
+	d := setup({20, 29.5})
+	defer free(d)
+	d.ball.pos, d.ball.vel, d.ball.grounded = {75.5, 28.5}, {}, false
+	game.tick(d, DT)
+	game.start_hang(d)
+	run(d, 0.2)
+	game.swipe(d, dir_deg(0))
+	run(d, 0.15)
+	testing.expectf(t, d.stats.broken == 1, "the dash broke %v blocks", d.stats.broken)
+}
+
+// [platforms, Mark's round 2] Floating ice cracks when kicked N from below,
+// and the third hit breaks it.
+@(test)
+floating_ice_cracks :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel = {93.25, 24.4}, {}
+	ice: ^game.Block
+	for &b in s.room.blocks[:s.room.block_n] do if b.kind == .Ice && b.hits > 0 do ice = &b
+	for i in 0 ..< 3 {
+		s.ball.pos, s.ball.vel, s.ball.grounded = {70.5, 27}, {}, false
+		s.ball.kick_cd = 0
+		game.tick(s, DT)
+		game.swipe(s, dir_deg(-90))
+		testing.expect_value(t, last_kick(s), game.Kick_Kind.Break)
+		testing.expect_value(t, ice.gone, i == 2)
+		run(s, 0.5)
+	}
+	testing.expect_value(t, ice.cracks, 3)
+	// Sideways kicks don't crack it.
+	a := setup({20, 29.5})
+	defer free(a)
+	a.ball.pos, a.ball.vel, a.ball.grounded = {68.2, 26}, {}, false
+	game.tick(a, DT)
+	game.swipe(a, dir_deg(0))
+	for &b in a.room.blocks[:a.room.block_n] do if b.kind == .Ice && b.hits > 0 do testing.expect_value(t, b.cracks, 0)
+}
+
+// [platforms] A cloud holds you a moment, poofs away and comes back;
+// cracked stone crumbles for good, until you respawn.
+@(test)
+clouds_and_crumbling_stone :: proc(t: ^testing.T) {
+	find :: proc(s: ^game.State, x: f32) -> ^game.Block {
+		for &b in s.room.blocks[:s.room.block_n] do if b.rect.x == x do return &b
+		return nil
+	}
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {89.75, 25.4}, {}
 	run(s, 0.3)
-	k := &s.room.blocks[0]
-	for &b in s.room.blocks[:s.room.block_n] do if b.kind == .Crumble && b.rect.x == 92 do k = &b
-	testing.expect(t, s.ball.grounded && !k.gone && k.t > 0, "standing on it, shaking")
+	c := find(s, 88.5)
+	testing.expect(t, c.kind == .Cloud && s.ball.grounded && !c.gone && c.t > 0, "on the cloud, waiting")
+	run(s, 0.3)
+	testing.expect(t, s.ball.grounded && !c.gone, "still holds at 0.6 s")
 	run(s, 0.4)
-	testing.expectf(t, k.gone && !s.ball.grounded, "it fell (%v)", s.ball.pos)
-	run(s, s.tuning.blocks.crumble_regrow + 2) // (the splat on the spikes below is in slow motion)
-	testing.expect(t, !k.gone, "grew back")
+	testing.expectf(t, c.gone && !s.ball.grounded, "poofed (%v)", s.ball.pos)
+	run(s, s.tuning.blocks.cloud_regrow + 2) // (the splat on the spikes below is in slow motion)
+	testing.expect(t, !c.gone, "the cloud's back")
+
+	st := setup({20, 29.5})
+	defer free(st)
+	st.ball.pos, st.ball.vel = {93.25, 24.4}, {}
+	k := find(st, 92)
+	run(st, 1.2)
+	testing.expect(t, k.kind == .Crumble && k.gone, "the stone crumbled")
+	run(st, 3)
+	// It fell onto the spikes: after the respawn the stone is back.
+	for i := 0; i < 1200 && (st.life.dying || st.life.fade_in > 0); i += 1 do game.tick(st, DT)
+	testing.expect(t, !k.gone, "back after the respawn")
+
+	// A cloud is top-only: jump up through it from below.
+	u := setup({20, 29.5})
+	defer free(u)
+	u.ball.pos, u.ball.vel, u.ball.grounded = {89.75, 27.5}, {0, -14}, false
+	top := f32(99)
+	for i := 0; i < 120 && !(u.ball.grounded && u.ball.vel.y >= 0 && i > 10); i += 1 {
+		game.tick(u, DT)
+		top = min(top, u.ball.pos.y)
+	}
+	testing.expectf(t, top < 25 && u.ball.grounded && abs(u.ball.pos.y - 25.55) < 0.05, "up through the cloud and onto it (%v)", u.ball.pos)
 }
 
 // [platforms] A spring bounces you about 4 u; an up-swipe as you land
@@ -2787,11 +2872,11 @@ spring_bounce_and_boost :: proc(t: ^testing.T) {
 		return 29 - top
 	}
 	plain := apex(false, false)
-	testing.expectf(t, plain > 3 && plain < 5, "plain bounce %v u", plain)
+	testing.expectf(t, plain > 8 && plain < 10.5, "plain bounce %v u", plain)
 	before := apex(true, false)
 	after := apex(false, true)
-	testing.expectf(t, before > 7, "boost from a swipe just before landing: %v u", before)
-	testing.expectf(t, after > 7, "boost from a swipe just after: %v u", after)
+	testing.expectf(t, before > 12, "boost from a swipe just before landing: %v u", before)
+	testing.expectf(t, after > 12, "boost from a swipe just after: %v u", after)
 }
 
 // [platforms] A bumper knocks you straight away from its middle.
@@ -2806,7 +2891,16 @@ bumper_knocks :: proc(t: ^testing.T) {
 		if last_kick(s) == .Bumper {knocked = true; break}
 	}
 	testing.expect(t, knocked, "hit the bumper")
-	testing.expectf(t, s.ball.vel.y < -12, "knocked up (%v)", s.ball.vel)
+	testing.expectf(t, s.ball.vel.y < -30, "knocked up at full force at once (%v)", s.ball.vel)
+	// A graze off its side: full force too, sideways.
+	g := setup({20, 29.5})
+	defer free(g)
+	g.ball.pos, g.ball.vel, g.ball.grounded = {91 - 1.24, 20}, {0.5, 0}, false
+	for _ in 0 ..< 30 {
+		game.tick(g, DT)
+		if last_kick(g) == .Bumper do break
+	}
+	testing.expectf(t, g.ball.vel.x < -30, "grazed: knocked away at full force (%v)", g.ball.vel)
 }
 
 // [platforms] With real thumbs: a flick E at the block wall breaks it, and

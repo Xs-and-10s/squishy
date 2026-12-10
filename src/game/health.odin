@@ -95,6 +95,7 @@ respawn :: proc(s: ^State) {
 	s.life = {checkpoint = cp, healed_at = healed, mercy_t = ht.respawn_mercy, fade_in = ht.fade_time}
 	// Every finger starts over (the touches during the splat were ignored).
 	gestures.init(&s.recognizer, s.tuning.gestures)
+	restore_crumbled(s)
 	note_input(s, "respawn")
 }
 

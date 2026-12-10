@@ -77,9 +77,10 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	ledge_pop(s)
 	contacts: [MAX_CONTACTS]Contact
 	b.drop_t = max(b.drop_t - dt, 0)
-	attack, before := attacking(s), b.vel
+	adir, attack := attack_dir(s)
+	before := b.vel
 	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb, b.drop_t > 0)
-	n = block_contacts(s, contacts[:n], before, attack)
+	n = block_contacts(s, contacts[:n], before, adir, attack)
 	bumpers_tick(s)
 	b.spring_t = max(b.spring_t - dt, 0)
 
@@ -520,6 +521,8 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 			if k < n_solid {
 				rect = s.room.live[k]
 				block = s.room.live_block[k]
+				// A cloud is top-only, like a semisolid.
+				if top_only(s, block) && (drop || pos.y >= rect.y || vel.y < 0) do continue
 			} else {
 				rect = s.room.semis[k - n_solid]
 				if drop || pos.y >= rect.y || vel.y < 0 do continue
