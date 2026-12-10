@@ -380,6 +380,25 @@ feel is `water.fountain_*`):
   checkpoint, with no post). The sandbox has one, on the step under the
   spiked enemy's ledge (retry the sidewind from there). RST on the overlay resets health and checkpoints too.
 
+## Landscape
+
+Upright and sideways both work. The screen's short side always shows
+`view_short` (12 u), so the scale is the same either way: upright shows 12 u
+across and about 26 down, sideways 26 across and 12 down, and every pt
+distance (swipe lengths, the column, the thumb fence) feels the same.
+
+- The column follows Squishy sideways too (Mark's pick): the same rules,
+  measured from him.
+- The camera frames differently sideways (`camera_land`): more look-ahead
+  (`lookahead`, `lead_max`), the window a bit lower, and Squishy can sit
+  lower (`ball_max_y` 0.8: Reachability is upright only). Near the room's
+  floor the room's bottom edge still holds the view.
+- The HUD keeps to iOS's safe area: health pips and the overlay start past
+  the island's side, the debug buttons end before the other side, and the
+  stats line sits above the home bar.
+- Turning the phone drops every finger (a held move thumb stops) and lets
+  the camera find the floor again.
+
 ## Debug overlay: what your touches were read as
 
 Under the state line, the last four touches as the game read them, newest
@@ -403,7 +422,4 @@ either lets go of every held finger.
   by hand. Feel on a real phone is unknown.
 - The disc collides as a circle; flying it edge-on through a gap narrower
   than the ball doesn't work yet.
-- Water and orientation-based secrets are out of
-  scope for the sandbox. Portrait and landscape both work: the screen's
-  short side always shows `view_short` (12 u), so upright shows more height
-  and sideways more width.
+- Orientation-based secrets are out of scope for the sandbox.

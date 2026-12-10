@@ -18,6 +18,17 @@ import "../gestures"
 
 TUNING_FILE :: #load("../../tuning.json5")
 
+// The camera's framing held sideways: only 12 u of height, more width, and
+// no iOS Reachability to keep clear of.
+Camera_Shape :: struct {
+	lookahead:     f32, // s (camera_lookahead)
+	lead_max:      f32, // u (camera_lead_max)
+	ground_y:      f32, // camera_ground_y
+	window_top:    f32, // camera_window_top
+	window_bottom: f32, // camera_window_bottom
+	ball_max_y:    f32, // camera_ball_max_y
+}
+
 Tuning :: struct {
 	sim_hz:           int, // fixed physics ticks per second
 	view_short:       f32, // u of world across the screen's short side
@@ -37,6 +48,7 @@ Tuning :: struct {
 	camera_fall_y:    f32, // ...it's here: the view leads down to where you'll land
 	camera_ball_max_y: f32, // the ball never sits lower than this fraction of the screen (0 top, 1 bottom)
 	camera_edge_margin: f32, // the ball never sits closer than this fraction of the width to a side (shows solid beyond the room)
+	camera_land:      Camera_Shape, // held sideways (landscape) these replace the camera_* above
 	neutral_pt:       f32, // pt each side of the ball's x: Squishy's own column (no move; hang tap, dash charge)
 	neutral_speed_pt: f32, // ...wider by this many pt per u/s of speed, for touches landing there...
 	neutral_lead:     f32, // ...and stretched this many s ahead of a moving ball
@@ -320,6 +332,7 @@ DEFAULT_TUNING :: Tuning {
 	camera_fall_y    = 0.4,
 	camera_ball_max_y = 0.7,
 	camera_edge_margin = 0.25,
+	camera_land = {lookahead = 0.45, lead_max = 5, ground_y = 0.65, window_top = 0.25, window_bottom = 0.72, ball_max_y = 0.8},
 	neutral_pt       = 30,
 	neutral_speed_pt = 3,
 	neutral_lead     = 0.15,

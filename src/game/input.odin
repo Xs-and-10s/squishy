@@ -205,7 +205,7 @@ DEBUG_BUTTON_PT :: 44
 debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	w := s.screen.x / s.px_per_pt
 	gap: f32 = 8
-	return {w - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
+	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
 debug_press :: proc(s: ^State, b: Debug_Button) {

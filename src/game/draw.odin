@@ -22,7 +22,7 @@ GRID      :: [4]f32{1, 1, 1, 0.035}
 draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	w, h: c.int
 	sdl.GetRenderOutputSize(r, &w, &h)
-	s.screen = {f32(w), f32(h)}
+	set_screen(s, {f32(w), f32(h)})
 
 	gradient_rect(r, {0, 0}, s.screen, BG_TOP, BG_BOTTOM)
 	draw_grid(r, s)
@@ -350,7 +350,8 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	// Text: the recent gestures and kicks, and the ball's state.
 	ts := text_scale(s)
 	line := 10 * ts
-	x, y := 12 * pt, max(12 * pt + safe_top(s), 40 * pt) // (below the health pips)
+	sl, _ := safe_side(s)
+	x, y := 12 * pt + sl, max(12 * pt + safe_top(s), 40 * pt) // (below the health pips)
 	form := [Form]string{.Ball = "ball", .Disc = "disc", .Duck = "duck"}
 	at := b.grounded ? "ground" : (b.sliding ? "wall slide" : "air")
 	state := fmt.ctprintf("%s  tilt %s  speed %.1f  %s%s", form[b.form], tilt_name(b.tilt), speed(b.vel), at, is_critical(s) ? "  CRITICAL" : "")
@@ -382,7 +383,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		text(r, s, p.x + (size.x - 3 * cw) * 0.5, p.y + (size.y - cw) * 0.5, labels[b], {1, 1, 1, 0.7})
 	}
 	stats := fmt.ctprintf("defeated %d  ouch %d  hp %d/%d", s.stats.defeated, s.stats.ouches, max(s.tuning.health.hits - s.life.wounds, 0), s.tuning.health.hits)
-	text(r, s, x, s.screen.y - line * 1.6, stats, {1, 1, 1, 0.5})
+	text(r, s, x, s.screen.y - line * 1.6 - s.safe[3] * pt * 0.6, stats, {1, 1, 1, 0.5}) // (clear of the home bar)
 }
 
 tilt_name :: proc(t: f32) -> string {
@@ -395,7 +396,26 @@ tilt_name :: proc(t: f32) -> string {
 	return "?"
 }
 
-// Room for the notch / Dynamic Island when the phone is upright.
+// Room for the notch / Dynamic Island when the phone is upright (px).
 safe_top :: proc(s: ^State) -> f32 {
-	return s.screen.y > s.screen.x ? 40 * s.px_per_pt : 0
+	return landscape(s) ? 0 : max(s.safe[1], 40) * s.px_per_pt
+}
+
+// px in from the left and right edges for the HUD: sideways the island
+// and the rounded corners are at the sides.
+safe_side :: proc(s: ^State) -> (left, right: f32) {
+	return s.safe[0] * s.px_per_pt, s.safe[2] * s.px_per_pt
+}
+
+// The screen's size (px). Turning the phone drops every finger (their
+// points no longer mean the same place) and lets the camera find the floor
+// again for the new framing.
+set_screen :: proc(s: ^State, size: Vec2) {
+	old := s.screen
+	s.screen = size
+	if old.x > 0 && (old.x > old.y) != (size.x > size.y) {
+		cancel_touches(s)
+		s.cam.has_floor = false
+		note_input(s, "turned: %s", landscape(s) ? "landscape" : "portrait")
+	}
 }

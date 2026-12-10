@@ -182,6 +182,7 @@ State :: struct {
 	key_move:    f32, // desktop: arrow keys / A, D
 	px_per_pt:   f32, // render pixels per point
 	screen:      Vec2, // render pixels; draw() fills it in
+	safe:        [4]f32, // pt the system needs at the left, top, right, bottom (notch, rounded corners, home bar); the app fills it in
 	log:         [LOG_N]Kick_Log, // recent gestures and kicks, newest first
 	input_log:   [INPUT_LOG_N]Input_Line, // what the touches were read as (debug overlay)
 	last_tilt:   f32,

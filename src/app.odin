@@ -143,7 +143,7 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 	case .MOUSE_BUTTON_DOWN, .MOUSE_BUTTON_UP, .MOUSE_MOTION:
 		when !IS_MOBILE do desktop_mouse(app, event)
 
-	case .WINDOW_RESIZED, .WINDOW_PIXEL_SIZE_CHANGED, .WINDOW_DISPLAY_SCALE_CHANGED:
+	case .WINDOW_RESIZED, .WINDOW_PIXEL_SIZE_CHANGED, .WINDOW_DISPLAY_SCALE_CHANGED, .WINDOW_SAFE_AREA_CHANGED:
 		update_scale(app)
 
 	// Touches go to the game in points, with SDL's event time.
@@ -190,6 +190,13 @@ update_scale :: proc(app: ^App) {
 	sdl.GetWindowSize(app.window, &w, nil)
 	sdl.GetWindowSizeInPixels(app.window, &pw, nil)
 	app.game.px_per_pt = w > 0 ? f32(pw) / f32(w) : 1
+	// The safe area (notch / island, rounded corners, home bar), as insets.
+	h: c.int
+	sdl.GetWindowSize(app.window, &w, &h)
+	r: sdl.Rect
+	if sdl.GetWindowSafeArea(app.window, &r) && w > 0 {
+		app.game.safe = {f32(r.x), f32(r.y), f32(w - r.x - r.w), f32(h - r.y - r.h)}
+	}
 }
 
 app_quit :: proc "c" (appstate: rawptr, result: sdl.AppResult) {

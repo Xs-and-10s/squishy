@@ -2582,3 +2582,104 @@ phone_water_fountain_steer :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, landed, "landed on the west semisolid (%v)", s.ball.pos)
 }
+
+// An iPhone 15 held sideways: 2556 x 1179 px, the island's side and the
+// home bar kept clear (safe area insets, pt).
+phone_land :: proc(pos: game.Vec2) -> ^game.State {
+	s := setup(pos)
+	s.screen = {2556, 1179}
+	s.px_per_pt = 3
+	s.safe = {59, 0, 59, 21}
+	for _ in 0 ..< 30 do thumb_frame(s)
+	return s
+}
+
+// [landscape 3] Sideways the camera frames for 12 u of height: on a floor
+// Squishy sits at camera_land.ground_y, and falling he never sinks below
+// camera_land.ball_max_y (no Reachability sideways).
+@(test)
+landscape_camera_framing :: proc(t: ^testing.T) {
+	s := phone_land({21.5, 14.5}) // the checkpoint's step: room below it
+	defer free(s)
+	for _ in 0 ..< 180 do thumb_frame(s)
+	testing.expectf(t, abs(screen_frac(s).y - s.tuning.camera_land.ground_y) < 0.03, "on the floor at %v down", screen_frac(s).y)
+	s.ball.pos, s.ball.vel = {58, 3}, {}
+	lowest: f32
+	for _ in 0 ..< 120 {
+		thumb_frame(s)
+		if !s.ball.grounded do lowest = max(lowest, screen_frac(s).y)
+	}
+	testing.expectf(t, lowest <= s.tuning.camera_land.ball_max_y + 0.01, "sank to %v", lowest)
+	// Rolling right, the lead looks further ahead than upright can.
+	r := phone_land({32, 29.5})
+	defer free(r)
+	r.key_move = 1
+	for _ in 0 ..< 70 do thumb_frame(r)
+	testing.expectf(t, r.cam.lead > s.tuning.camera_lead_max + 0.8, "lead %v", r.cam.lead)
+}
+
+// [landscape 1, 5] Sideways the column still follows Squishy: a thumb's
+// distance from him sets the speed (the fence), and a touch on him in the
+// air is the Hang Tap.
+@(test)
+landscape_thumb_fence_and_hang :: proc(t: ^testing.T) {
+	s := phone_land({32, 29.5})
+	defer free(s)
+	for _ in 0 ..< 90 do thumb_frame(s)
+	th := thumb_down(s, 1, ball_pt(s) + {70, 100})
+	for _ in 0 ..< 80 do thumb_frame(s)
+	near := s.ball.vel.x
+	testing.expectf(t, near > 2 && near < s.tuning.ball.roll_max - 2, "thumb near: %v u/s", near)
+	thumb_move(&th, {80, 0}, 10)
+	for _ in 0 ..< 30 do thumb_frame(s)
+	testing.expectf(t, s.ball.vel.x > near + 3, "thumb far: %v u/s (near %v)", s.ball.vel.x, near)
+	thumb_up(&th)
+
+	a := phone_land({34, 29.5})
+	defer free(a)
+	a.ball.pos, a.ball.vel, a.ball.coyote_t = {34, 18}, {}, 0
+	for _ in 0 ..< 3 do thumb_frame(a)
+	tap := thumb_down(a, 2, ball_pt(a) + {0, 60})
+	testing.expect(t, a.ball.hang_t > 0, "a touch on Squishy's column in the air starts the hang")
+	thumb_up(&tap)
+}
+
+// [landscape 2] The HUD keeps clear of the island's side and the rounded
+// corners: debug buttons inside the right inset, pips past the left one.
+@(test)
+landscape_safe_area :: proc(t: ^testing.T) {
+	s := phone_land({20, 29.5})
+	defer free(s)
+	w := s.screen.x / s.px_per_pt
+	for b in game.Debug_Button {
+		q := game.debug_button_rect(s, b)
+		testing.expectf(t, q.x + q.w <= w - s.safe[2] && q.x >= s.safe[0], "%v at %v", b, q)
+	}
+	// A touch on a button is the button, not a move.
+	q := game.debug_button_rect(s, .Restart)
+	th := thumb_down(s, 7, {q.x + q.w * 0.5, q.y + q.h * 0.5})
+	for _ in 0 ..< 10 do thumb_frame(s)
+	testing.expect_value(t, s.ball.move, f32(0))
+	thumb_up(&th)
+}
+
+// [landscape 4] Turning the phone drops held fingers: a move thumb held
+// while upright doesn't keep him rolling sideways.
+@(test)
+turning_drops_fingers :: proc(t: ^testing.T) {
+	s := phone({32, 29.5})
+	defer free(s)
+	for _ in 0 ..< 30 do thumb_frame(s)
+	th := thumb_down(s, 1, ball_pt(s) + {120, 150})
+	for _ in 0 ..< 30 do thumb_frame(s)
+	testing.expect(t, s.ball.move > 0, "moving")
+	game.set_screen(s, {2556, 1179})
+	for _ in 0 ..< 60 do thumb_frame(s)
+	testing.expect_value(t, s.ball.move, f32(0))
+	testing.expectf(t, abs(s.ball.vel.x) < 1, "stopped (%v)", s.ball.vel.x)
+	// The finger's later events don't bring it back.
+	thumb_move(&th, {5, 0}, 3)
+	thumb_up(&th)
+	for _ in 0 ..< 10 do thumb_frame(s)
+	testing.expect_value(t, s.ball.move, f32(0))
+}
