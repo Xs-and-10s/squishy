@@ -102,7 +102,8 @@ Kick_Tuning :: struct {
 
 	full_jump_speed: f32, // launch speed when the swipe is full length (ground_speed is a short flick's)
 	full_jump_in:   f32, // inches of swipe for a full jump (physical, on the glass)
-	pt_per_inch:    f32, // screen points per inch (iPhones: about 153 to 163)
+	pt_per_inch:    f32, // screen points per inch the jump lengths were tuned with...
+	pt_per_inch_ref: f32, // ...on a device with this many real ones (scaled to each device's real value; device.odin)
 	jump_grow_time: f32, // s after launch the jump keeps growing while the swipe goes on
 	coyote:         f32, // s after rolling off an edge that a ground jump still works
 	coast:          f32, // s after letting go of a direction before friction starts (keeps speed for a swipe)
@@ -167,6 +168,8 @@ Disc_Tuning :: struct {
 	lift:            f32, // fraction of the across-face speed it loses that becomes along-edge speed
 	max_speed:       f32,
 	air_control:     f32, // accel from holding left/right in disc form
+	wall_slide:      f32, // flying into a wall: back to a ball, wall sliding this many s without holding (0 = off)
+	hits_enemies:    bool, // flying into an enemy: back to a ball; plain ones take a hit, spiked ones hurt you
 	ride_gravity:    f32, // in a sidewind, tilted downwind side down (riding): gravity times this...
 	ride_speed:      f32, // ...carried along at this times the wind's speed...
 	ride_grip:       f32, // ...1/s, how fast it takes that speed...
@@ -247,7 +250,7 @@ DEFAULT_TUNING :: Tuning {
 		reach = 0.6, enemy_reach = 1.3, cone = 50,
 		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false,
 		ground_speed = 12.5, ground_lateral = 5,
-		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
+		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, pt_per_inch_ref = 153.33, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
 		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 14, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
@@ -259,7 +262,7 @@ DEFAULT_TUNING :: Tuning {
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
 	},
 	disc = {
-		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_pull = 14, ride_damp = 6, exit_push = 40,
+		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, wall_slide = 1, hits_enemies = true, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_pull = 14, ride_damp = 6, exit_push = 40,
 		max_speed = 22, air_control = 6, enter_keep = 1,
 		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
 	},

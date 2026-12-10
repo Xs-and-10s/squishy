@@ -92,7 +92,7 @@ app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.A
 
 	game.init(&app.game, game.load_tuning())
 	update_scale(app)
-	platform_init(app.window)
+	platform_init(app.window, &app.game)
 
 	app.last_ticks = sdl.GetTicksNS()
 	log.info("Squishy started")

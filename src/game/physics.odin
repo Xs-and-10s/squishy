@@ -114,7 +114,17 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	// can't be cut short by a jump.
 	s.recognizer.hold_band_swipes = s.tuning.kick.ground_band_waits && b.grounded
 	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
-	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && b.move == f32(b.wall_side)
+	// A disc flown into a wall: back to a ball, straight into a wall slide
+	// (held there for disc.wall_slide s without holding toward the wall).
+	if b.form == .Disc && !b.grounded && b.wall_side != 0 && s.tuning.disc.wall_slide > 0 {
+		set_form(s, .Ball)
+		b.disc_slide_t = s.tuning.disc.wall_slide
+		b.wall_stick_t = 0
+	}
+	b.disc_slide_t = max(b.disc_slide_t - dt, 0)
+	if b.grounded || b.move == -f32(b.wall_side) || b.kick_cd > 0 do b.disc_slide_t = 0
+	if b.disc_slide_t > 0 && b.wall_side != 0 do b.vel.x = f32(b.wall_side) * 0.5 // stay pressed on
+	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && (b.move == f32(b.wall_side) || b.disc_slide_t > 0)
 
 	if b.grounded || b.vel.y >= 0 do b.double_attack = false
 	// A thump lands: sideways speed gone, enemies close by hurt.

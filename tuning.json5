@@ -95,7 +95,10 @@
     ground_speed: 12.5,
     full_jump_speed: 20,
     full_jump_in: 0.75,
-    pt_per_inch: 160,     // iPhones are about 153 to 163 pt per inch
+    pt_per_inch: 160,     // points per inch the jump lengths were tuned with, on...
+    pt_per_inch_ref: 153.33, // ...a phone with this many real ones (Mark's: 460 ppi at 3x). Each device
+                          // scales it by its real value (src/game/device.odin), so a jump is the
+                          // same inches of thumb everywhere
     jump_grow_time: 0.25, // s after launch the swipe can still grow the jump
     ground_lateral: 5,    // diagonal swipes push sideways
     coyote: 0.1,          // s after rolling off an edge that a ground jump still works
@@ -201,6 +204,10 @@
     lift: 0.55,
     max_speed: 22,
     air_control: 6,       // holding left/right in disc form
+    wall_slide: 1,        // flying into a wall: back to a ball and straight into a wall slide, held
+                          // this many s without holding toward the wall (0 = off: drop like a log)
+    hits_enemies: true,   // flying into an enemy: back to a ball and bounce off; a plain one takes
+                          // a hit like a kick, a spiked one hurts you
     // Sidewinds. Riding pose = tilted 45° downwind side down (wind blowing right: right side
     // down): the wind pushes on its face, out and up, so it's light and carried along, held
     // in the band. Tilted the other way, it's pushed down and out. On edge (vertical) it's

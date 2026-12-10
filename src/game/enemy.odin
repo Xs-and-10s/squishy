@@ -111,6 +111,24 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 	for &other, i in s.enemies do if &other == e do idx = i
 	kt := &s.tuning.kick
 
+	// Flying the disc into it: back to a ball. A plain one takes a hit, like
+	// a kick, and you bounce off; a spiked one hurts you (an ouch).
+	if b.form == .Disc && s.tuning.disc.hits_enemies {
+		set_form(s, .Ball)
+		if e.spiked {
+			bump_off(s, n)
+		} else {
+			hit_enemy(s, idx, linalg.normalize0(-n))
+			b.burst_t = 0
+			b.vel = n * bt.bump + Vec2{0, -bt.bump * 0.5}
+			if !b.grounded && kt.enemy_refresh do refresh_air_moves(s)
+			log_event(s, Kick_Kind.Enemy, e.pos, -n)
+			look_impact(&s.look, n, 12, s.tuning.look)
+			haptic(s, 1, 0.9)
+		}
+		return
+	}
+
 	// Thumping down onto it: hurt it and bounce up (spiked: bounce off
 	// unhurt, unless thump_hits_spiked).
 	if b.thump {

@@ -1504,3 +1504,71 @@ down_swipe_on_ground_no_jump :: proc(t: ^testing.T) {
 	run(s, 0.25)
 	testing.expectf(t, s.stats.kicks[.Jump_Fallback] == 1, "buffered up-swipe didn't jump (%v)", s.log[0].kind)
 }
+
+// [polish 1] Real points per inch per device, scaled to the phone the
+// jumps were tuned on: unchanged on a 460 ppi 3x iPhone (Mark's), the same
+// inches of thumb elsewhere.
+@(test)
+device_points_per_inch :: proc(t: ^testing.T) {
+	Case :: struct { model: string, scale, want: f32 }
+	for c in ([]Case{
+		{"iPhone16,1", 3, 160},     // 15 Pro: the tuning phone
+		{"iPhone17,3", 3, 160},     // 16
+		{"iPhone14,4", 3, 165.6},   // 13 mini: smaller points per inch... more of them
+		{"iPhone12,1", 2, 170.1},   // 11 (326 ppi, 2x)
+		{"iPhone16,1", 2.6, 184.6}, // Display Zoom: bigger points
+		{"iPad13,1", 2, 137.7},
+		{"iPad14,1", 2, 170.1},     // iPad mini 6
+		{"arm64", 2, 160},          // not a phone: the tuning stays
+	}) {
+		s := new(game.State)
+		game.init(s, game.DEFAULT_TUNING)
+		game.apply_device_pt_per_inch(s, game.device_pt_per_inch(c.model, c.scale))
+		testing.expectf(t, abs(s.tuning.kick.pt_per_inch - c.want) < 0.2, "%v at %v: %v, want %v", c.model, c.scale, s.tuning.kick.pt_per_inch, c.want)
+		free(s)
+	}
+}
+
+// [polish 2] Flying the disc into a wall: back to a ball and straight into
+// a wall slide (no holding needed for disc.wall_slide s), ready to jump.
+@(test)
+disc_into_wall_wall_slides :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {47, 12}, {10, 0}, 0
+	game.tick(s, DT)
+	game.spin(s, 0)
+	for i := 0; i < 120 && s.ball.form == .Disc; i += 1 do game.tick(s, DT)
+	testing.expect_value(t, s.ball.form, game.Form.Ball)
+	run(s, 0.1)
+	testing.expectf(t, s.ball.sliding && s.ball.wall_side == 1, "wall sliding (side %v)", s.ball.wall_side)
+	run(s, 0.4)
+	testing.expectf(t, s.ball.sliding && s.ball.vel.y <= s.tuning.ball.wall_slide + 0.01, "still sliding slowly (%v)", s.ball.vel)
+	// A wall jump from it: S climbs.
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Same_Wall_Jump)
+}
+
+// [polish 2] Flying the disc into an enemy: back to a ball, bounced off.
+// A plain one takes a hit; a spiked one hurts you.
+@(test)
+disc_into_enemy :: proc(t: ^testing.T) {
+	for spiked in ([]bool{false, true}) {
+		s := setup({20, 29.5})
+		i := spiked ? 1 : 0
+		e := &s.enemies[i]
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = e.pos + {-1.6, -0.15}, {8, 0}, 0
+		game.tick(s, DT)
+		game.spin(s, 0)
+		hp := e.hp
+		for k := 0; k < 60 && s.ball.form == .Disc; k += 1 do game.tick(s, DT)
+		testing.expect_value(t, s.ball.form, game.Form.Ball)
+		testing.expectf(t, s.ball.vel.x < 0, "bounced back (%v)", s.ball.vel)
+		if spiked {
+			testing.expectf(t, s.stats.ouches == 1 && e.hp == hp, "spiked: ouches %v hp %v", s.stats.ouches, e.hp)
+		} else {
+			testing.expectf(t, (e.hp < hp || !e.alive) && s.stats.ouches == 0, "plain: hp %v -> %v, ouches %v", hp, e.hp, s.stats.ouches)
+		}
+		free(s)
+	}
+}
