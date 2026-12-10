@@ -160,7 +160,7 @@ on_wall :: proc(s: ^State) -> bool {
 // tall, not a platform's edge) in a room that turns the learning aids on:
 // the glow and the climb/leap arrows. Returns its side.
 wall_aid_side :: proc(s: ^State) -> int {
-	if !s.room.wall_aids || s.ball.grounded || s.ball.form != .Ball do return 0
+	if !s.room.wall_aids || s.ball.grounded || s.ball.in_water || s.ball.form != .Ball do return 0
 	side, w := wall_near(s)
 	if side == 0 || w.rect.h < s.tuning.kick.wall_aid_height do return 0
 	return side

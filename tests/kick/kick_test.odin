@@ -2359,3 +2359,33 @@ phone_debug_water_button :: proc(t: ^testing.T) {
 	thumb_up(&btn)
 	testing.expectf(t, abs(s.ball.pos.x - s.room.water_spawn.x) < 0.5, "by the water (%v)", s.ball.pos)
 }
+
+// [water 3, 1] The shock fires on the column touch's lift; a wiggle from
+// the column makes the disc without a shock.
+@(test)
+phone_water_wiggle_no_shock :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 22}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(s)
+	wig := thumb_down(s, 1, ball_pt(s))
+	testing.expect_value(t, s.stats.kicks[.Shock], 0) // not on the touch
+	thumb_move(&wig, {20, 0}, 4)
+	thumb_move(&wig, {-20, 0}, 4)
+	thumb_up(&wig)
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	testing.expect_value(t, s.stats.kicks[.Shock], 0)
+}
+
+// [water 3, 2] No wall-jump hints underwater.
+@(test)
+water_no_wall_hints :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {-53.5, 20}, {}
+	run(s, 0.05)
+	testing.expect(t, s.ball.in_water, "in the water")
+	s.ball.pos = {-12.5, 20} // beside the east bank's wall, under water
+	run(s, 0.05)
+	testing.expect_value(t, game.wall_aid_side(s), 0)
+}

@@ -42,8 +42,10 @@ touch :: proc(s: ^State, e: Touch_Event) {
 		// hang tap; on the ground it charges a dash; in water it's the shock.
 		gestures.set_charge(&s.recognizer, e.id)
 		if s.ball.in_water {
-			if shock(s) do note_input(s, "col touch: SHOCK")
-			else do note_input(s, "col touch: shock recharging")
+			// The shock charges (invisibly) while the finger is down and
+			// fires on its lift, unless it became a swipe or a wiggle.
+			s.ball.shock_finger = e.id
+			note_input(s, "col touch: shock armed")
 		} else if s.ball.grounded {
 			s.ball.charge_finger, s.ball.charge_t = e.id, 0
 			note_input(s, "col touch: charge")
@@ -63,7 +65,17 @@ touch :: proc(s: ^State, e: Touch_Event) {
 			}
 		}
 	}
-	for g in gestures.take(&s.recognizer) do handle_gesture(s, g)
+	for g in gestures.take(&s.recognizer) {
+		if g.finger == s.ball.shock_finger && (g.kind == .Swipe || g.kind == .Spin) do s.ball.shock_finger = 0
+		handle_gesture(s, g)
+	}
+	if (e.phase == .Up || e.phase == .Cancel) && e.id == s.ball.shock_finger {
+		s.ball.shock_finger = 0
+		if e.phase == .Up && s.ball.in_water {
+			if shock(s) do note_input(s, "col lift: SHOCK")
+			else do note_input(s, "col lift: shock recharging")
+		}
+	}
 	// Its own swipe (fired on the lift) has been handled; once it's off the
 	// screen no later touch is the hang's finger, whatever its id.
 	if (e.phase == .Up || e.phase == .Cancel) && e.id == s.ball.hang_finger do s.ball.hang_finger = 0

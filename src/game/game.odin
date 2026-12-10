@@ -79,6 +79,7 @@ Ball :: struct {
 	stroke_queue: int,  // ...strokes waiting for it (a chained swipe)...
 	stroke_dir:   Vec2, // ...and which way
 	shock_cd:     f32,  // s until the next shock (water.odin)
+	shock_finger: u64,  // a finger on Squishy's column in water: shocks on its lift
 	shock_fx:     f32,  // s since the last shock (its ring), < 0 = none
 }
 

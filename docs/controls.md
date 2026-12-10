@@ -313,7 +313,8 @@ opening at its top, drop to the east bank and roll in. Numbers under
   double jumps or air dashes underwater. S/SE/SW on a semisolid still drops
   through.
 - **Shock** (replaces the Hang Tap and the dash charge in water): touch
-  Squishy's column for an electric ring that hurts plain enemies within
+  Squishy's column and lift (it fires on the lift, so a wiggle there makes
+  the disc without a shock) for an electric ring that hurts plain enemies within
   `shock_radius` of him and stuns and shoves spiked ones (`shock_cd`
   apart). There's a plain and a spiked enemy on the seabed to try it on.
 - **Surface hop:** an up-stroke with your center within `hop_depth` of the
@@ -323,6 +324,7 @@ opening at its top, drop to the east bank and roll in. Numbers under
 - **Disc:** keeps most of its speed (`disc_drag`, ~75% a second) and
   hardly sinks: the way to glide far.
 - **H2O** (overlay button) drops you on the east bank by the water.
+- No wall-jump hints (glow, arrows) underwater.
 - **Look:** each stroke is a jellyfish bell pulse (the goo pushes out the
   back); sinking, the bell flattens a little.
 
