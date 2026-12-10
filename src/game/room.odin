@@ -31,6 +31,7 @@ Wind :: struct {
 Room :: struct {
 	size:       Vec2,
 	start:      Vec2,
+	warp:       Vec2, // the debug warp's drop point (overlay corner button)
 	solids:     [MAX_SOLIDS]Rect,
 	solid_n:    int,
 	winds:      [MAX_WINDS]Wind,
@@ -43,6 +44,7 @@ build_room :: proc(s: ^State) {
 	r^ = {}
 	r.size = {64, 32}
 	r.start = {20, 29.5}
+	r.warp = {16, 5} // in the sidewind's band, at its upwind end
 	r.wall_aids = true // the sandbox teaches wall jumps
 
 	// Shell. The floor's top is at y = 30.

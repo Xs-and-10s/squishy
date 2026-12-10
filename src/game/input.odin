@@ -22,6 +22,15 @@ Touch_Phase :: gestures.Touch_Phase
 Touch_Event :: gestures.Touch
 
 touch :: proc(s: ^State, e: Touch_Event) {
+	// Debug buttons in the overlay's top-right corner (warp, restart). The
+	// touch is never fed to the recognizer, so its moves and lift are
+	// ignored too.
+	if e.phase == .Down && s.tuning.debug_overlay {
+		for b in Debug_Button do if in_rect(debug_button_rect(s, b), e.pos) {
+			debug_press(s, b)
+			return
+		}
+	}
 	gestures.feed(&s.recognizer, e)
 	// iOS reuses touch ids (SDL's id is the UITouch object, which UIKit
 	// recycles): a new touch can carry the id of the tap that began the
@@ -163,4 +172,41 @@ fence_speed :: proc(s: ^State) -> f32 {
 pt_per_speed :: proc(s: ^State) -> f32 {
 	lead := px_per_u(s) / max(s.px_per_pt, 0.01) * s.tuning.neutral_lead
 	return max(lead + s.tuning.neutral_speed_pt * 0.5, 0.1)
+}
+
+// The overlay's debug buttons, right to left from the top-right corner.
+Debug_Button :: enum {
+	Restart, // the room as it started: ball at the start, enemies back
+	Warp,    // drop into the sidewind's upwind end, at rest, Hang Tap ready
+}
+
+DEBUG_BUTTON_PT :: 44
+
+// A debug button's rect, in pt: in the strip beside the notch / Dynamic
+// Island (above the overlay's status line), where play touches don't go.
+// A tap there is fine; only a swipe down from the corner opens Control
+// Center.
+debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
+	w := s.screen.x / s.px_per_pt
+	gap: f32 = 8
+	return {w - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
+}
+
+debug_press :: proc(s: ^State, b: Debug_Button) {
+	// Every finger starts over: a held move thumb is let go.
+	gestures.init(&s.recognizer, s.tuning.gestures)
+	switch b {
+	case .Restart:
+		stats := s.stats
+		s.enemies = {}
+		build_room(s)
+		reset_ball(s)
+		s.stats = stats
+		note_input(s, "debug: restart")
+	case .Warp:
+		reset_ball(s)
+		s.ball.pos = s.room.warp
+		s.camera = s.room.warp
+		note_input(s, "debug: warp to sidewind")
+	}
 }

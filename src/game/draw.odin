@@ -342,6 +342,16 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		text(r, s, x, y, fmt.ctprintf("%s", kick_name(e.kind)), {1, 0.95, 0.7, a})
 		y += line
 	}
+	// The debug buttons (top-right corner).
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP"}
+	for b in Debug_Button {
+		q := debug_button_rect(s, b)
+		p := Vec2{q.x, q.y} * s.px_per_pt
+		size := Vec2{q.w, q.h} * s.px_per_pt
+		fill_rect(r, p, size, {1, 1, 1, 0.12})
+		cw := f32(sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE) * ts
+		text(r, s, p.x + (size.x - 3 * cw) * 0.5, p.y + (size.y - cw) * 0.5, labels[b], {1, 1, 1, 0.7})
+	}
 	stats := fmt.ctprintf("defeated %d  ouch %d", s.stats.defeated, s.stats.ouches)
 	text(r, s, x, s.screen.y - line * 1.6, stats, {1, 1, 1, 0.5})
 }

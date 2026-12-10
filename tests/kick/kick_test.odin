@@ -1793,3 +1793,43 @@ phone_hang_wiggle_anywhere :: proc(t: ^testing.T) {
 		free(s)
 	}
 }
+
+// [PR 6] Debug warp: a tap on the overlay's WRP corner button drops
+// Squishy at rest in the sidewind with Hang Tap ready; a column touch then
+// starts the hang. The button tap moves nothing and is no swipe.
+@(test)
+phone_debug_warp :: proc(t: ^testing.T) {
+	s := phone({34, 29.5})
+	defer free(s)
+	s.ball.used_hang = true
+	mv := thumb_down(s, 1, ball_pt(s) + {120, 150}) // a held move thumb
+	q := game.debug_button_rect(s, .Warp)
+	btn := thumb_down(s, 2, {q.x + q.w * 0.5, q.y + q.h * 0.5})
+	thumb_up(&btn)
+	testing.expect(t, abs(s.ball.pos.x - s.room.warp.x) < 0.5 && abs(s.ball.pos.y - s.room.warp.y) < 0.5, "warped to the sidewind")
+	testing.expect(t, !s.ball.used_hang && s.ball.hang_t == 0, "hang tap ready")
+	testing.expect(t, s.stats.kicks == {}, "the button tap is no kick")
+	thumb_up(&mv)
+	for _ in 0 ..< 3 do thumb_frame(s)
+	col := thumb_down(s, 3, ball_pt(s))
+	testing.expect(t, s.ball.hang_t > 0, "column touch hangs after the warp")
+	thumb_up(&col)
+}
+
+// [PR 6] Debug restart: RST puts the ball back at the start and the
+// enemies back, keeping the stats.
+@(test)
+phone_debug_restart :: proc(t: ^testing.T) {
+	s := phone({44, 20})
+	defer free(s)
+	for &e in s.enemies do if e.alive && !e.spiked do e.alive, e.respawn = false, 99
+	s.stats.defeated = 1
+	q := game.debug_button_rect(s, .Restart)
+	btn := thumb_down(s, 2, {q.x + 1, q.y + 1})
+	thumb_up(&btn)
+	alive := 0
+	for e in s.enemies do if e.alive do alive += 1
+	testing.expect_value(t, alive, 2)
+	testing.expect(t, abs(s.ball.pos.x - s.room.start.x) < 0.5, "ball back at the start")
+	testing.expect_value(t, s.stats.defeated, 1)
+}

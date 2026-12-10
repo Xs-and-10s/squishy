@@ -272,6 +272,13 @@ the touch that began the hang (`hang_dash_arm` for dashes, `hang_arm` for
 the rest), so the hang was given back and it was a plain swipe. `col touch: HANG` / `charge` / `hang used up` say what a
 touch on the column did; `wiggle 12: flat` a disc wiggle.
 
+Two buttons sit in the top-right corner, beside the Dynamic Island (only
+while the overlay is on). **WRP** drops Squishy at rest into the
+sidewind's upwind end with Hang Tap ready, to practise the sidewind,
+Hang Tap and updraft chain without the climb. **RST** restarts: the ball
+back at the start and the enemies back (the stats are kept). A tap on
+either lets go of every held finger.
+
 ## Not tested yet
 
 - Everything here was tuned headless (unit tests and rendered frames), not
