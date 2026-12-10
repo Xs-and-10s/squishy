@@ -141,9 +141,15 @@
                           // rest this long, or tap and lift first, before a sideways swipe dashes.
                           // Quicker, it's a plain swipe (no dash, hang given back). Jumps and the
                           // thump (N/NE/NW/S) stay one-motion
-    hang_high: 22,
-    hang_oblique: 18,
-    hang_dash: 18,
+    // Every hang move launches explosively, like the thump: for hang_burst_time it flies
+    // at its burst speed (no gravity, no steering), then eases to its carry speed.
+    hang_burst_time: 0.12,
+    hang_high: 32,        // N: burst (u/s)...
+    hang_high_carry: 14,  // ...then this (about the old high jump's height in all)
+    hang_oblique: 32,     // NE/NW along the diagonal
+    hang_oblique_carry: 11,
+    hang_dash: 32,        // E/W, and SE/SW during a hang
+    hang_dash_carry: 12,
     thump_speed: 32,      // S after a hang: straight down, sideways speed killed; hurts what it lands on
     thump_radius: 1.5,    // u: landing hurts enemies this near
     thump_hits_spiked: false, // spiked ones too (else you bounce off them unhurt)
@@ -192,6 +198,16 @@
     lift: 0.55,
     max_speed: 22,
     air_control: 6,       // holding left/right in disc form
+    // Sidewinds. Riding pose = tilted 45° downwind side down (wind blowing right: right side
+    // down): the wind pushes on its face, out and up, so it's light and carried along, held
+    // in the band. Tilted the other way, it's pushed down and out. On edge (vertical) it's
+    // just blown along and drops; flat it slices through.
+    ride_gravity: 0.1,    // riding: gravity times this
+    ride_speed: 1.1,      // ...carried at this times the wind's speed
+    ride_grip: 2.5,       // ...1/s: how fast it picks that speed up
+    ride_pull: 14,        // ...pulled toward the band's middle (per u off it)
+    ride_damp: 6,         // ...and bobbing there dies away this fast
+    exit_push: 40,        // tilted upwind side down: pushed down out of the wind this hard
     enter_keep: 1,        // velocity kept on turning into a disc
     duck_on_ground: true, // spin on the ground: duck into a flat slide
     duck_radius: 0.6,     // ducked collider, times the ball's (slides under low gaps)
@@ -213,6 +229,13 @@
     color_rim: [0.55, 0.85, 1.0, 0.9],   // the edge (denser, like a meniscus)
     color_core: [0.1, 0.35, 0.95, 0.45], // deep inside (clearer)
     wall_glow: 0.5,       // on a wall the goo glows this much (0 = off)
+    // Hang tap light (additive triangles, src/game/fx.odin).
+    hang_ring_far: 3.2,   // the white ring starts this many radii out...
+    hang_ring_near: 1.25, // ...and closes to this as the hang runs out
+    hang_glow_size: 1.6,  // the core glow grows by this many radii as it closes
+    hang_star_len: 3,     // the starburst's long rays reach this many radii past the goo at full charge
+    launch_fx_time: 0.3,  // s a hang move's shockwave lasts (its flash half that)
+    streak_len: 6,        // the launch streak trails this many radii behind
     detail: 96,           // texels across the blob
     blobs: 8,             // satellite blobs round the core
     wobble_stiff: 260,

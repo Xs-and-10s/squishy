@@ -83,7 +83,14 @@ band on the overlay) doesn't move you. Touching it:
   quicker sideways swipe that just started on the column is a plain swipe:
   no dash, and the hang is given back. (`hang_arm` > 0 does the same for
   every direction, except upward ones with `hang_quick_up`.) Heavy slow motion (`hang_scale`, about 8x
-  slower) for `hang_time` (1 s), once per airtime. Then swipe: **N** high
+  slower) for `hang_time` (1 s), once per airtime. The slow motion is the
+  whole world's (enemies, wind, the goo), not just Squishy's; touches stay
+  in real time. A glowing white ring closes in and a pointed starburst
+  grows from the goo as the hang runs down (additive triangles, no shader:
+  `look.hang_*`). Every hang move then launches explosively, like the
+  thump: `hang_burst_time` (0.12 s) at its burst speed (32 u/s) with no
+  gravity, then it eases to its carry speed (`hang_*_carry`), with a flash,
+  a shockwave and a streak. Then swipe: **N** high
   jump, **NE/NW** oblique jump, **E/W** dash, **S** ground thump:
   sideways speed killed, straight down at `thump_speed`; it hurts the enemy
   it lands on (bouncing you up) and any within `thump_radius` (1 u) of where
@@ -198,10 +205,20 @@ The disc is a flat plate: air across its face is resisted hard
 (`disc.normal_drag`), along its edge barely (`disc.plane_drag`), and some of
 the across-face speed it loses becomes along-edge speed downhill
 (`disc.lift`, strongest at 45°, none flat or on edge). Because it pushes
-against the *air*, an **updraft** (the green column on the right) lifts it
+against the *air*, an **updraft** (the green column on the right, floor to
+ceiling: ride it up flat and it pins you to the ceiling, still a disc) lifts it
 like a sail. The round ball barely feels the updraft.
 
 - **Spin again** (from the band) in the air to change the tilt.
+- **Sidewind** across the top of the room (above the spiked enemy's
+  platform, blowing right). Riding pose: tilt 45° with the downwind side
+  down (right side down here). The wind pushes on the face, out and up, so
+  it's light (`ride_gravity`), carried at about the wind's speed
+  (`ride_speed`) and pulled softly toward the band's middle (`ride_pull`,
+  `ride_damp`): it rides you over the wall's top into the updraft. Tilt the
+  other 45° to get pushed down and out (`exit_push`). On edge it's just
+  blown along and drops; flat it slices through. Mirrored for a wind
+  blowing left.
 - Measured headless: dropped into the updraft, the flat disc rises about
   11 u in 2 s and is still climbing (about 6 u/s); 45° dives out of it
   sideways; on edge it just drops.

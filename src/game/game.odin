@@ -55,6 +55,12 @@ Ball :: struct {
 	charge_finger: u64, // a finger held on Squishy's column on the ground (dash charge)
 	charge_t:     f32,
 	dash_t:       f32, // s of dash left (no gravity)
+	burst_t:      f32, // s left of a hang move's burst: held at full speed, no gravity...
+	burst_vel:    Vec2, // ...this velocity...
+	burst_carry:  f32,  // ...then it eases to this speed along it
+	burst_len:    f32,  // the burst's whole length (s), for drawing the streak
+	burst_from:   Vec2, // where the last burst launched (drawing: the shockwave)...
+	burst_at:     f64,  // ...and when (frame_time)
 	used_double:  bool, // air moves spent this airtime
 	used_dash:    bool,
 	sliding:      bool, // wall slide
@@ -147,6 +153,7 @@ State :: struct {
 	tick:        u64,
 	accumulator: f64,
 	frame_time:  f64,
+	world_time:  f64, // the world's clock: slows with the hang tap (world_scale)
 
 	// Input.
 	recognizer:  gestures.Recognizer,
@@ -194,14 +201,24 @@ update :: proc(s: ^State, dt: f64) {
 			break
 		}
 	}
-	look_update(s, f32(dt))
+	look_update(s, f32(dt) * world_scale(s))
+}
+
+// How fast the world's clock runs: kick.hang_scale during a hang tap (heavy
+// slow motion for everything, The Matrix style), else 1.
+world_scale :: proc(s: ^State) -> f32 {
+	return s.ball.hang_t > 0 ? s.tuning.kick.hang_scale : 1
 }
 
 tick :: proc(s: ^State, dt: f32) {
 	s.tick += 1
 	s.ball.move = move_intent(s)
+	// Hang tap slow motion is the whole world's (enemies, wind, the goo),
+	// not just Squishy's. Touch timing stays in real time.
+	w := world_scale(s)
+	s.world_time += f64(dt * w)
 	ball_tick(s, dt)
-	enemies_tick(s, dt)
+	enemies_tick(s, dt * w)
 	camera_tick(s, dt)
 }
 

@@ -1311,3 +1311,135 @@ phone_hang_tap_then_dash_with_a_recycled_touch_id :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// [round 3, 1] Every hang move launches like the thump: full burst speed
+// at once (no gravity eating N), so 0.1 s in it has gone about 3 u along
+// its line, whichever way. Then it eases off: N still tops out about where
+// the old high jump did.
+@(test)
+hang_moves_launch_explosively :: proc(t: ^testing.T) {
+	Move :: struct { deg: f32, kind: game.Kick_Kind }
+	for m in ([]Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {180, .Hang_Dash}, {45, .Air_Dash}, {90, .Thump}}) {
+		s := setup({34, 29.5})
+		// Upward moves away from the spiked enemy's platform overhead.
+		at := m.deg > 180 ? game.Vec2{44, 18} : {34, 18}
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = at, {0, 3}, 0
+		game.tick(s, DT)
+		testing.expect(t, game.start_hang(s), "hang")
+		run(s, 0.1)
+		p0 := s.ball.pos
+		d := game.snap8(dir_deg(m.deg))
+		game.swipe(s, d)
+		testing.expectf(t, s.stats.kicks[m.kind] == 1, "%v: no %v (%v)", m.deg, m.kind, s.log[0].kind)
+		run(s, 0.1)
+		went := linalg_dot(s.ball.pos - p0, d)
+		testing.expectf(t, went > 2.9, "%v: only %v u along in 0.1 s", m.deg, went)
+		if m.deg == 270 {
+			top := s.ball.pos.y
+			for _ in 0 ..< 120 {
+				game.tick(s, DT)
+				top = min(top, s.ball.pos.y)
+			}
+			testing.expectf(t, p0.y - top > 5.5 && p0.y - top < 8.5, "N rose %v u", p0.y - top)
+		}
+		free(s)
+	}
+}
+
+linalg_dot :: proc(a, b: game.Vec2) -> f32 {
+	return a.x * b.x + a.y * b.y
+}
+
+// [round 3, 2] The hang's slow motion is the whole world's: the enemies
+// (and the wind's streaks, the goo) run on the slowed clock too.
+@(test)
+hang_slows_the_whole_world :: proc(t: ^testing.T) {
+	travel :: proc(hang: bool) -> (enemy: f32, world: f64) {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = {50, 10}, {}, 0
+		run(s, 0.3) // the enemy gets going
+		if hang do game.start_hang(s)
+		x0, w0 := s.enemies[0].pos.x, s.world_time
+		run(s, 0.25)
+		return abs(s.enemies[0].pos.x - x0), s.world_time - w0
+	}
+	e_slow, w_slow := travel(true)
+	e_norm, w_norm := travel(false)
+	k := game.DEFAULT_TUNING.kick.hang_scale
+	testing.expectf(t, e_slow < e_norm * k * 1.5 && e_slow > 0, "enemy moved %v in a hang, %v without", e_slow, e_norm)
+	testing.expectf(t, abs(w_slow - w_norm * f64(k)) < 0.01, "world clock %v in a hang, %v without", w_slow, w_norm)
+}
+
+// [round 3, 4] The updraft reaches the ceiling: a flat disc rides it up and
+// is pressed there, still a disc.
+@(test)
+updraft_pins_the_disc_to_the_ceiling :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {57.5, 26}, {}, 0
+	game.tick(s, DT)
+	game.spin(s, 0)
+	run(s, 5)
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	testing.expectf(t, s.ball.ceiling && s.ball.pos.y < 2 + s.tuning.ball.radius + 0.1, "pinned to the ceiling (at %v)", s.ball.pos)
+	run(s, 1)
+	testing.expectf(t, s.ball.ceiling && s.ball.form == .Disc, "still pinned (at %v, %v)", s.ball.pos, s.ball.form)
+}
+
+// [round 3, 5, redone] The sidewind across the top of the room (x 12 to
+// 54, y 2 to 8, blowing right). Riding pose = 45° downwind side down: it's
+// carried along, held in the band, over the wall's top (x 52, top y 6)
+// and out into the updraft. 45° the other way drops out fast; on edge it's
+// blown along a little and drops. Mirrored for a wind blowing left.
+Wind_Run :: struct {
+	in_band_t: f32, // s spent in the band before first leaving it
+	x_end:     f32,
+	left_by:   f32, // x where it first left the band
+}
+
+wind_run :: proc(tilt: f32, start, vel: game.Vec2, wind_x: f32, secs: f32) -> Wind_Run {
+	s := setup({20, 29.5})
+	defer free(s)
+	for &w in s.room.winds[:s.room.wind_n] do if w.vel.x != 0 do w.vel.x = wind_x
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = start, vel, 0
+	game.tick(s, DT)
+	game.spin(s, tilt)
+	r := Wind_Run{left_by = -1}
+	entered := false
+	for t := f32(0); t < secs; t += DT {
+		game.tick(s, DT)
+		p := s.ball.pos
+		inside := p.x >= 12 && p.x <= 54 && p.y >= 2 && p.y <= 8
+		entered ||= inside
+		if entered && r.left_by < 0 {
+			if inside do r.in_band_t = t
+			else do r.left_by = p.x
+		}
+	}
+	r.x_end = s.ball.pos.x
+	return r
+}
+
+@(test)
+sidewind_riding_pose :: proc(t: ^testing.T) {
+	// Blowing right, right side down: rides all the way and over the wall.
+	ride := wind_run(45, {16, 5}, {}, 10, 5)
+	testing.expectf(t, ride.left_by > 53.5, "fell out of the band at x %v", ride.left_by)
+	testing.expectf(t, ride.x_end > 54, "didn't clear the wall (ended at x %v)", ride.x_end)
+	// Jumping up into it (rising fast) and going disc: caught, held in.
+	caught := wind_run(45, {20, 9}, {0, -9}, 10, 2)
+	testing.expectf(t, caught.left_by < 0 || caught.left_by > 35, "jumped in, fell out at x %v", caught.left_by)
+	// The other 45°: out and down, fast.
+	out := wind_run(135, {16, 5}, {}, 10, 1)
+	testing.expectf(t, out.left_by >= 0 && out.in_band_t < 0.4, "135 stayed in %v s", out.in_band_t)
+	// On edge: blown right, then drops out.
+	edge := wind_run(90, {16, 5}, {}, 10, 1.5)
+	testing.expectf(t, edge.left_by > 16.5 && edge.in_band_t < 1, "vertical: in %v s, left at x %v", edge.in_band_t, edge.left_by)
+	// Mirrored: blowing left, left side down rides left.
+	west := wind_run(135, {48, 5}, {}, -10, 3.5)
+	testing.expectf(t, west.left_by < 0 || west.left_by < 13, "west ride fell out at x %v", west.left_by)
+	testing.expectf(t, west.x_end < 20, "west ride ended at x %v", west.x_end)
+	westout := wind_run(45, {48, 5}, {}, -10, 1)
+	testing.expectf(t, westout.in_band_t < 0.4, "west, 45 stayed in %v s", westout.in_band_t)
+}

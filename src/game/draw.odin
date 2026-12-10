@@ -26,10 +26,12 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 
 	gradient_rect(r, {0, 0}, s.screen, BG_TOP, BG_BOTTOM)
 	draw_grid(r, s)
-	draw_updrafts(r, s)
+	draw_winds(r, s)
 	draw_solids(r, s)
 	draw_enemies(r, s)
+	draw_hang_glow(r, s)
 	draw_metaball(r, s, s.ball.pos, s.tuning.ball.radius)
+	draw_hang_burst(r, s)
 	draw_wall_hints(r, s)
 	if s.tuning.debug_overlay do draw_overlay(r, s)
 	sdl.RenderPresent(r)
@@ -154,19 +156,33 @@ draw_wall_hints :: proc(r: ^sdl.Renderer, s: ^State) {
 	text(r, s, base2.x - 2 * ts, base2.y + 0.7 * k, "leap", col)
 }
 
-draw_updrafts :: proc(r: ^sdl.Renderer, s: ^State) {
+draw_winds :: proc(r: ^sdl.Renderer, s: ^State) {
 	k := px_per_u(s)
-	for u in s.room.updrafts[:s.room.updraft_n] {
-		a := u.area
+	for z in s.room.winds[:s.room.wind_n] {
+		a := z.area
 		p := world_to_px(s, {a.x, a.y})
-		fill_rect(r, p, Vec2{a.w, a.h} * k, {0.5, 0.9, 0.8, 0.06})
-		// Streaks rising at the air's speed.
-		for i in 0 ..< 14 {
+		up := abs(z.vel.y) >= abs(z.vel.x)
+		tint := up ? [4]f32{0.5, 0.9, 0.8, 0.06} : [4]f32{0.6, 0.8, 1, 0.05}
+		fill_rect(r, p, Vec2{a.w, a.h} * k, tint)
+		// Streaks moving with the air, on the world's clock (they slow in
+		// a hang tap too).
+		spd := linalg.length(z.vel)
+		if spd <= 0 do continue
+		d := z.vel / spd
+		span := up ? a.h : a.w
+		n := int(max(a.w * a.h / 9, 8))
+		for i in 0 ..< n {
 			fi := f32(i)
-			x := a.x + math.mod(fi * 2.37, a.w)
-			y := a.y + a.h - math.mod(f32(s.frame_time) * u.speed * (0.7 + math.mod(fi * 0.31, 0.6)) + fi * 3.1, a.h)
-			p0 := world_to_px(s, {x, y})
-			thick_line(r, p0, p0 + {0, 0.8 * k}, max(k * 0.05, 1.5), {0.6, 1, 0.9, 0.25})
+			along := math.mod(f32(s.world_time) * spd * (0.7 + math.mod(fi * 0.31, 0.6)) + fi * 3.1, span)
+			across := math.mod(fi * 2.37, up ? a.w : a.h)
+			q: Vec2
+			if up {
+				q = {a.x + across, z.vel.y < 0 ? a.y + a.h - along : a.y + along}
+			} else {
+				q = {z.vel.x > 0 ? a.x + along : a.x + a.w - along, a.y + across}
+			}
+			p0 := world_to_px(s, q)
+			thick_line(r, p0, p0 - d * 0.8 * k, max(k * 0.05, 1.5), {0.6, 1, 0.9, 0.25})
 		}
 	}
 }
@@ -181,7 +197,7 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 		if e.flash > 0 do col = {1, 1, 1, 1}
 		if e.spiked {
 			for i in 0 ..< 8 {
-				a := f32(i) / 8 * math.TAU + f32(s.frame_time)
+				a := f32(i) / 8 * math.TAU + f32(s.world_time)
 				d := Vec2{math.cos(a), math.sin(a)}
 				tip := p + d * rad * 1.45
 				side := Vec2{-d.y, d.x} * rad * 0.3
@@ -277,10 +293,6 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 
 	// Hang: a ring that runs down. Charge: a ring that fills.
 	rad := s.tuning.ball.radius * px_per_u(s)
-	if b.hang_t > 0 {
-		k := b.hang_t / s.tuning.kick.hang_time
-		ring(r, ball_px, rad * (1.4 + k), {1, 1, 1, 0.3 + 0.5 * k})
-	}
 	if b.charge_finger != 0 {
 		k := min(b.charge_t / max(s.tuning.kick.dash_charge, 0.01), 1)
 		ring(r, ball_px, rad * 1.5, k >= 1 ? [4]f32{1, 0.9, 0.3, 0.9} : [4]f32{1, 1, 1, 0.25 + 0.4 * k})

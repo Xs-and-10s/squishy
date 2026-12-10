@@ -129,6 +129,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 	// ladder); the hang and double jump come back.
 	if b.double_attack && b.vel.y < 0 && !e.spiked && kt.double_jump_attacks {
 		hit_enemy(s, idx, {0, -1})
+		b.burst_t = 0
 		b.vel.y = min(b.vel.y, -kt.double_jump_speed)
 		b.used_double, b.used_hang = false, false
 		log_event(s, Kick_Kind.Enemy, e.pos, {0, -1})
@@ -188,6 +189,7 @@ thump_land :: proc(s: ^State) {
 bump_off :: proc(s: ^State, n: Vec2) {
 	b := &s.ball
 	bt := &s.tuning.ball
+	b.burst_t = 0
 	b.vel = n * bt.bump + Vec2{0, -bt.bump * 0.5}
 	b.hit_flash = 0.3
 	s.stats.ouches += 1

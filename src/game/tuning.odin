@@ -114,9 +114,13 @@ Kick_Tuning :: struct {
 	hang_quick_up:  bool, // with hang_arm > 0: N/NE/NW in one motion still count (the hang's big jump)
 	hang_dash_arm:  f32, // s the same for dashes (E/W/SE/SW) only: a quicker sideways swipe that began on the
 	                     // column is a plain swipe (no dash, hang given back); jumps and thump stay one-motion
-	hang_high:      f32, // after a hang: N = straight-up high jump...
+	hang_burst_time: f32, // s every hang move flies at its full (burst) speed, no gravity, then eases to its carry
+	hang_high:      f32, // after a hang: N = straight-up high jump, burst speed...
+	hang_high_carry: f32, // ...then this
 	hang_oblique:   f32, // ...NE/NW = an oblique jump this fast along the diagonal...
-	hang_dash:      f32, // ...E/W = a dash...
+	hang_oblique_carry: f32,
+	hang_dash:      f32, // ...E/W (and SE/SW) = a dash...
+	hang_dash_carry: f32,
 	thump_speed:    f32, // ...S = ground thump: straight down this fast, sideways speed killed
 	thump_radius:   f32, // u: landing a thump hurts enemies this near (0 = only the one you land on)
 	attack_pop:     f32, // thumping or down-dashing onto an enemy pops you up this fast (about a full jump)
@@ -162,6 +166,12 @@ Disc_Tuning :: struct {
 	lift:            f32, // fraction of the across-face speed it loses that becomes along-edge speed
 	max_speed:       f32,
 	air_control:     f32, // accel from holding left/right in disc form
+	ride_gravity:    f32, // in a sidewind, tilted downwind side down (riding): gravity times this...
+	ride_speed:      f32, // ...carried along at this times the wind's speed...
+	ride_grip:       f32, // ...1/s, how fast it takes that speed...
+	ride_pull:       f32, // ...1/s^2 per u, pulled toward the middle of the wind band...
+	ride_damp:       f32, // ...1/s, and bobbing up and down there dies away this fast
+	exit_push:       f32, // in a sidewind, tilted upwind side down: pushed down out of it this hard (u/s^2)
 	enter_keep:      f32, // fraction of velocity kept on turning into a disc
 	duck_on_ground:  bool, // spin on the ground: duck into a flat slide
 	duck_radius:     f32, // collider radius while ducked, times the ball's
@@ -182,6 +192,12 @@ Look_Tuning :: struct {
 	color_rim:       [4]f32, // goo at its edge (denser, like a meniscus)
 	color_core:      [4]f32, // goo deep inside
 	wall_glow:       f32, // on a wall, the goo glows this much (0 = off)
+	hang_ring_far:   f32, // hang tap: the white ring starts this many radii out...
+	hang_ring_near:  f32, // ...and closes to this as the hang runs out
+	hang_glow_size:  f32, // the core glow grows by this many radii as it closes
+	hang_star_len:   f32, // the starburst's long rays reach this many radii past the goo at full charge
+	launch_fx_time:  f32, // s the launch's shockwave lasts (its flash half that)
+	streak_len:      f32, // the launch streak trails this many radii behind
 	detail:          int, // texels across the blob's texture (sharper edge, more CPU)
 	blobs:           int, // satellite blobs around the core (more = rounder, wobblier)
 	wobble_stiff:    f32, // satellites' spring back to shape
@@ -227,7 +243,7 @@ DEFAULT_TUNING :: Tuning {
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
-		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_quick_up = true, hang_dash_arm = 0.15, hang_high = 22, hang_oblique = 18, hang_dash = 18,
+		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 14, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
 		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
 		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
@@ -237,13 +253,13 @@ DEFAULT_TUNING :: Tuning {
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
 	},
 	disc = {
-		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55,
+		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_pull = 14, ride_damp = 6, exit_push = 40,
 		max_speed = 22, air_control = 6, enter_keep = 1,
 		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
 	},
 	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
 	look = {
-		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5,
+		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6,
 		detail = 96, blobs = 8,
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
