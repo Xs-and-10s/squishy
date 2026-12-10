@@ -107,8 +107,12 @@ up still jumps off the ground you just left (it beats a same-wall jump off
 the ledge's side).
 
 **Braking** (turning round, or landing against your motion) scales with
-how far from Squishy your finger is: `brake_near` (0.3x) just outside
-Squishy's column, full `brake` at `brake_reach_pt` (120 pt) beyond it.
+how far from Squishy your finger is: `brake_near` (0.6x) just outside
+Squishy's column, full `brake` (80) at `brake_reach_pt` (120 pt) beyond it.
+Faster than `roll_max` it's a skid (`skid`, 1.5x): momentum dies fast when
+you ask to go the other way (Mario 64). Letting go stops on
+`ground_friction` (28) after the `coast`. In the air, `air_accel` (42)
+steers and `air_brake` (70) turns you round.
 
 Details:
 

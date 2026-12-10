@@ -62,11 +62,14 @@
     critical_jump: 1.2,   // jump speed times this at critical speed
     fall_gravity: 1.5,    // gravity times this while falling (SMW: heavier down than up)
     wall_slide: 2,        // in the air, holding into a wall: stick and slide down this slowly
-    brake: 60,            // turning round (or landing against your motion), finger far away...
-    brake_near: 0.3,      // ...times this with the finger just outside Squishy's column
+    brake: 80,            // turning round (or landing against your motion), finger far away...
+    brake_near: 0.6,      // ...times this with the finger just outside Squishy's column
     brake_reach_pt: 120,  // pt beyond the column for full braking
-    ground_friction: 18,  // slowing down with nothing held
-    air_accel: 20,
+    skid: 1.5,            // turning round faster than roll_max: braking times this (Mario 64-style
+                          // skid: momentum dies fast when you ask to go the other way)
+    ground_friction: 28,  // slowing down with nothing held (after `coast` at speed)
+    air_accel: 42,        // holding left/right in the air
+    air_brake: 70,        // ...against your sideways motion: a quick turnaround
     air_max: 9,
     air_drag: 0.15,
     bounce: 0.35,         // 0 = no bounce on hard landings, 1 = superball

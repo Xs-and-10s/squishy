@@ -78,8 +78,10 @@ Ball_Tuning :: struct {
 	brake:           f32, // decel when holding against your motion, finger far from Squishy...
 	brake_near:      f32, // ...times this with the finger just outside Squishy's column
 	brake_reach_pt:  f32, // pt beyond the column at which braking is full
+	skid:            f32, // turning round faster than roll_max: braking times this (a skid that kills momentum)
 	ground_friction: f32, // decel with nothing held
 	air_accel:       f32,
+	air_brake:       f32, // in the air, holding against your sideways motion: decel this hard (a turnaround)
 	air_max:         f32, // air control won't push past this (kicks can)
 	air_drag:        f32, // fraction of speed lost per second in the air
 	bounce:          f32, // restitution on hard impacts (0 = none, 1 = perfect)
@@ -241,8 +243,8 @@ DEFAULT_TUNING :: Tuning {
 		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
 		critical_speed = 12.5, critical_jump = 1.2,
 		fall_gravity = 1.5, wall_slide = 2,
-		brake = 60, brake_near = 0.3, brake_reach_pt = 120, ground_friction = 18,
-		air_accel = 20, air_max = 9, air_drag = 0.15,
+		brake = 80, brake_near = 0.6, brake_reach_pt = 120, skid = 1.5, ground_friction = 28,
+		air_accel = 42, air_brake = 70, air_max = 9, air_drag = 0.15,
 		bounce = 0.35, bounce_min = 9,
 		speed_hit = 12.5, bump = 7, updraft_push = 0.25,
 	},

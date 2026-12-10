@@ -1572,3 +1572,49 @@ disc_into_enemy :: proc(t: ^testing.T) {
 		free(s)
 	}
 }
+
+// [polish 3] Less slippery: turning round at top speed skids to a stop
+// fast even with the thumb just outside Squishy's column; letting go stops
+// sooner; in the air, holding the other way turns you round quickly.
+@(test)
+snappier_turnarounds :: proc(t: ^testing.T) {
+	stop_time :: proc(v0: f32, offset_pt: f32, hold: bool) -> f32 {
+		s := setup({33, 29.5})
+		defer free(s)
+		s.screen = {1179, 2556}
+		s.px_per_pt = 3
+		run(s, 0.3)
+		s.ball.vel = {v0, 0}
+		if hold {
+			ball_pt := game.world_to_px(s, s.ball.pos).x / 3
+			s.recognizer.fingers[0] = {active = true, id = 5, role = .Move, pos = {ball_pt - offset_pt, 400}}
+		}
+		for i := 0; i < 240; i += 1 {
+			game.tick(s, DT)
+			if s.ball.vel.x <= 0.01 do return f32(i + 1) * DT
+		}
+		return 99
+	}
+	near := stop_time(s_run_max(), 70, true)
+	testing.expectf(t, near < 0.25, "turning at top speed, thumb near: %v s to stop", near)
+	let_go := stop_time(9, 0, false)
+	testing.expectf(t, let_go < 0.4, "let go at 9 u/s: %v s to stop", let_go)
+
+	s := setup({34, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {9, 0}, 0
+	s.key_move = -1
+	turned := f32(99)
+	for i := 0; i < 120; i += 1 {
+		game.tick(s, DT)
+		if s.ball.vel.x <= -5 {
+			turned = f32(i + 1) * DT
+			break
+		}
+	}
+	testing.expectf(t, turned < 0.3, "air turnaround 9 -> -5 u/s took %v s", turned)
+}
+
+s_run_max :: proc() -> f32 {
+	return game.DEFAULT_TUNING.ball.run_max
+}
