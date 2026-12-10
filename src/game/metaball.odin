@@ -231,6 +231,11 @@ draw_metaball :: proc(r: ^sdl.Renderer, s: ^State, center: Vec2, radius: f32) {
 		rim = linalg.lerp(rim, [4]f32{1, 0.5, 0.5, rim.a}, k)
 		core = linalg.lerp(core, [4]f32{0.9, 0.15, 0.2, core.a}, k)
 	}
+	if wounded(s) {
+		// Wounded: dimmer, a little grey.
+		rim = linalg.lerp(rim, [4]f32{0.6, 0.7, 0.8, rim.a * 0.8}, 0.4)
+		core = linalg.lerp(core, [4]f32{0.25, 0.3, 0.5, core.a * 0.8}, 0.4)
+	}
 	if lt.wall_glow > 0 && wall_aid_side(s) != 0 {
 		// On a wall: a soft green-white glow, so you can see you're stuck on.
 		rim = linalg.lerp(rim, [4]f32{0.7, 1, 0.85, 1}, lt.wall_glow)
@@ -242,6 +247,9 @@ draw_metaball :: proc(r: ^sdl.Renderer, s: ^State, center: Vec2, radius: f32) {
 		rim = linalg.lerp(rim, [4]f32{0.85, 1, 1, 1}, glow)
 		core = linalg.lerp(core, [4]f32{0.3, 0.7, 1, 0.6}, glow * 0.6)
 	}
+	_, _, alpha := ball_look(s)
+	rim.a *= alpha
+	core.a *= alpha
 	iso := l.iso
 	deep := iso * 2.2
 	soft := iso * 0.12 // edge softness, in field units

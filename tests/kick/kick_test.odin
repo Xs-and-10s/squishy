@@ -316,7 +316,7 @@ kick_enemy :: proc(t: ^testing.T) {
 spin_in_air_makes_a_disc_and_landing_ends_it :: proc(t: ^testing.T) {
 	s := setup({14, 29.5})
 	defer free(s)
-	s.ball.pos = {40, 20}
+	s.ball.pos = {45, 21} // clear of the overhang's spikes
 	s.ball.vel = {}
 	run(s, 0.02)
 	game.spin(s, 38) // snaps to 45
@@ -1937,4 +1937,138 @@ camera_looks_down_on_a_fall :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, lowest <= s.tuning.camera_ball_max_y + 0.01, "sank to %v", lowest)
 	testing.expectf(t, fast_frac < 0.5, "at full fall he sat %v down the screen", fast_frac)
+}
+
+// [health 1, 2, 6] With spikes_kill off (Sonic style), landing on the
+// overhang's spikes wounds Squishy and
+// throws him up; during mercy they don't hurt; after it, the second hit
+// splats him. Touches during the splat are ignored, and he reforms at the
+// start (no checkpoint touched), healed, with Hang Tap ready.
+@(test)
+phone_spikes_wound_then_splat :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.tuning.health.spikes_kill = false
+	s.ball.pos, s.ball.vel, s.ball.grounded = {41.5, 22}, {}, false
+	hit := false
+	for _ in 0 ..< 60 {
+		thumb_frame(s)
+		if s.life.wounds > 0 {hit = true; break}
+	}
+	testing.expect(t, hit, "the spikes hurt")
+	testing.expectf(t, s.ball.vel.y < -5, "thrown up (%v)", s.ball.vel)
+	testing.expect(t, s.life.mercy_t > 0 && !s.life.dying, "wounded, in mercy")
+	// Still in mercy: sitting on the spikes does nothing.
+	s.ball.pos, s.ball.vel = {41.5, 24.4}, {}
+	thumb_frame(s)
+	testing.expect_value(t, s.life.wounds, 1)
+	s.ball.pos, s.ball.vel = {46, 29.5}, {} // off them till mercy ends
+	for s.life.mercy_t > 0 do thumb_frame(s)
+	testing.expectf(t, s.life.wounds == 1, "still wounded after mercy (%v, %v)", s.life.wounds, s.ball.pos)
+	s.ball.pos, s.ball.vel = {41.5, 24.4}, {}
+	thumb_frame(s)
+	testing.expect(t, s.life.dying, "second hit splats")
+	col := thumb_down(s, 7, ball_pt(s))
+	testing.expect(t, s.ball.hang_t == 0, "no hang while splatting")
+	thumb_up(&col)
+	for _ in 0 ..< 120 do thumb_frame(s)
+	testing.expect(t, !s.life.dying && s.life.wounds == 0, "reformed, healed")
+	testing.expectf(t, abs(s.ball.pos.x - s.room.start.x) < 0.5, "at the start (%v)", s.ball.pos)
+	testing.expect(t, !s.ball.used_hang, "hang tap ready")
+}
+
+// [health 3, 4] Touching a checkpoint makes it the respawn point and heals.
+@(test)
+checkpoint_heals_and_respawns :: proc(t: ^testing.T) {
+	s := setup({19.6, 14.5}) // the step under the spiked enemy's ledge
+	defer free(s)
+	game.bump_off(s, {-1, 0})
+	testing.expect_value(t, s.life.wounds, 1)
+	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
+	run(s, 0.1)
+	testing.expect_value(t, s.life.checkpoint, 2)
+	testing.expect_value(t, s.life.wounds, 0)
+	s.life.mercy_t = 0
+	game.bump_off(s, {-1, 0})
+	s.life.mercy_t = 0
+	game.bump_off(s, {-1, 0})
+	testing.expect(t, s.life.dying, "splat")
+	run(s, 2)
+	testing.expectf(t, abs(s.ball.pos.x - 21.5) < 0.2 && s.ball.pos.y < 15, "back at the checkpoint (%v)", s.ball.pos)
+}
+
+// [health 2] In mercy Squishy passes through an enemy (no bump, no hit).
+@(test)
+mercy_passes_through_enemies :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.bump_off(s, {-1, 0})
+	testing.expect_value(t, s.life.wounds, 1)
+	v := s.ball.vel
+	game.bump_off(s, {1, 0})
+	testing.expect_value(t, s.life.wounds, 1)
+	testing.expect(t, s.ball.vel == v, "no knockback in mercy")
+}
+
+// [health round 2, 6] Spikes kill in one hit (Mega Man X): floor and
+// ceiling. Mercy protects you from them.
+@(test)
+spikes_kill_in_one_hit :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {41.5, 23}, {}, false
+	run(s, 0.4)
+	testing.expect(t, s.life.dying, "floor spikes kill at full health")
+
+	c := setup({20, 29.5})
+	defer free(c)
+	c.ball.pos, c.ball.vel, c.ball.grounded = {50, 21}, {0, -12}, false
+	run(c, 0.4)
+	testing.expect(t, c.life.dying, "ceiling spikes (under the right platform) kill")
+
+	m := setup({20, 29.5})
+	defer free(m)
+	game.bump_off(m, {-1, 0}) // wounded: in mercy
+	m.ball.pos, m.ball.vel, m.ball.grounded = {41.5, 23}, {}, false
+	run(m, 0.4)
+	testing.expect(t, !m.life.dying && m.life.wounds == 1, "mercy protects from spikes")
+}
+
+// [health round 2, 3] Healing grows him back: smoothly, not a snap.
+@(test)
+healing_grows_back :: proc(t: ^testing.T) {
+	s := setup({19.6, 14.5})
+	defer free(s)
+	game.bump_off(s, {-1, 0})
+	run(s, 0.6)
+	_, small, _ := game.ball_look(s)
+	r := s.tuning.ball.radius
+	testing.expectf(t, abs(small - r * s.tuning.health.wound_scale) < 0.03, "wounded size %v", small)
+	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
+	game.tick(s, DT)
+	game.tick(s, DT)
+	_, early, _ := game.ball_look(s)
+	testing.expectf(t, early < r * 0.85, "grows, not a snap (%v)", early)
+	run(s, 0.6)
+	_, full, _ := game.ball_look(s)
+	testing.expectf(t, abs(full - r) < 0.02, "full size again (%v)", full)
+}
+
+// [health round 3, 2] Each checkpoint heals once: walking back to it
+// wounded doesn't heal again (it still saves).
+@(test)
+checkpoint_heals_once :: proc(t: ^testing.T) {
+	s := setup({19.6, 14.5})
+	defer free(s)
+	game.bump_off(s, {-1, 0})
+	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
+	run(s, 0.1)
+	testing.expect_value(t, s.life.wounds, 0)
+	s.ball.pos = {19.6, 14.5}
+	run(s, 1.5) // mercy over
+	game.bump_off(s, {-1, 0})
+	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
+	run(s, 0.1)
+	testing.expect_value(t, s.life.wounds, 1)
+	testing.expect_value(t, s.life.checkpoint, 2)
 }

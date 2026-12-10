@@ -163,8 +163,8 @@ Details:
   straight stroke is `swipe_early` (70 pt) long, whichever comes first.
 - **Speed is an attack** (no charge move): touching an enemy at
   `ball.speed_hit` (12.5 u/s, critical speed) or faster hurts it, unless
-  it's spiked. Slower, or spiked, you're bumped off. There's no player
-  health yet; bumps count as "ouch" on the overlay.
+  it's spiked. Slower, or spiked, you're bumped off, and that's a hit
+  (see Health below).
 - The plain enemy on the dais goes down in one kick, the spiked one in two.
 - Kicking while a disc turns you back into a ball first.
 
@@ -281,6 +281,30 @@ like a sail. The round ball barely feels the updraft.
 - **Into an enemy** (`disc.hits_enemies`): back to a ball and bounced off.
   A plain enemy takes a hit, like a kick; a spiked one hurts you.
 
+## Health and the fail loop
+
+- **Hits** (`health` in tuning.json5): being bumped off an enemy is a
+  hit. The first
+  one wounds Squishy: the goo is drawn smaller (`wound_scale`) and dimmer,
+  the hitbox stays the same. For `mercy` (1.2 s) after a hit nothing hurts
+  you: he flickers and passes through enemies. The pips at the top left
+  show the hits you have left.
+- **The last hit** (`hits`, 2) splats him: goo droplets in slow motion
+  (`splat_time` 0.9 s, `splat_scale`), a fade (`fade_time`), and he reforms at the
+  last checkpoint, healed, with Hang Tap ready. No lives, no game over.
+  Touches during the splat are ignored.
+- **Spikes** (floors, ceilings, walls; they point away from what they sit
+  on) kill in one hit, Mega Man X style (`spikes_kill`; false makes them an
+  ordinary hit that throws you off). Mercy protects you from them. The
+  sandbox has a strip on top of the low overhang and one under the high
+  platform on the right.
+- **Healing** grows the goo back to full size with a little wobble.
+- **Checkpoints** are the glowing posts: touch one and it lights up and
+  becomes where you reform. Each one heals you once (`checkpoint_heals_once`):
+  after that its orb dims, and walking back to it saves but doesn't heal. The sandbox has one by the start and one
+  on the step under the spiked enemy's ledge (retry the sidewind from
+  there). RST on the overlay resets health and checkpoints too.
+
 ## Debug overlay: what your touches were read as
 
 Under the state line, the last four touches as the game read them, newest
@@ -304,7 +328,7 @@ either lets go of every held finger.
   by hand. Feel on a real phone is unknown.
 - The disc collides as a circle; flying it edge-on through a gap narrower
   than the ball doesn't work yet.
-- Water, health and orientation-based secrets are out of
+- Water and orientation-based secrets are out of
   scope for the sandbox. Portrait and landscape both work: the screen's
   short side always shows `view_short` (12 u), so upright shows more height
   and sideways more width.

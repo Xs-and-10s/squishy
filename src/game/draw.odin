@@ -28,11 +28,19 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_grid(r, s)
 	draw_winds(r, s)
 	draw_solids(r, s)
+	draw_spikes(r, s)
+	draw_checkpoints(r, s)
 	draw_enemies(r, s)
-	draw_hang_glow(r, s)
-	draw_metaball(r, s, s.ball.pos, s.tuning.ball.radius)
-	draw_hang_burst(r, s)
+	if !s.life.dying {
+		draw_hang_glow(r, s)
+		c, rad, _ := ball_look(s)
+		draw_metaball(r, s, c, rad)
+		draw_hang_burst(r, s)
+	}
+	draw_splat(r, s)
 	draw_wall_hints(r, s)
+	draw_fade(r, s)
+	draw_health(r, s)
 	if s.tuning.debug_overlay do draw_overlay(r, s)
 	sdl.RenderPresent(r)
 }
@@ -352,7 +360,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		cw := f32(sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE) * ts
 		text(r, s, p.x + (size.x - 3 * cw) * 0.5, p.y + (size.y - cw) * 0.5, labels[b], {1, 1, 1, 0.7})
 	}
-	stats := fmt.ctprintf("defeated %d  ouch %d", s.stats.defeated, s.stats.ouches)
+	stats := fmt.ctprintf("defeated %d  ouch %d  hp %d/%d", s.stats.defeated, s.stats.ouches, max(s.tuning.health.hits - s.life.wounds, 0), s.tuning.health.hits)
 	text(r, s, x, s.screen.y - line * 1.6, stats, {1, 1, 1, 0.5})
 }
 

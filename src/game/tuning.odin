@@ -51,6 +51,22 @@ Tuning :: struct {
 	look:     Look_Tuning,
 	abilities: Abilities,
 	assist:   Assist_Tuning,
+	health:   Health_Tuning,
+}
+
+// Getting hurt (health.odin).
+Health_Tuning :: struct {
+	hits:        int, // hits you can take: the last one sends you back to the checkpoint
+	mercy:       f32, // s after a hit when nothing hurts you (you pass through enemies)
+	wound_scale: f32, // wounded, the goo is drawn this big (the hitbox stays the same)
+	checkpoint_reach: f32, // u from a checkpoint post's foot that touches it
+	splat_time:  f32, // s the splat plays (slow motion)...
+	splat_scale: f32, // ...the world's clock times this meanwhile
+	fade_time:   f32, // s the screen fades out, then in again at the checkpoint
+	respawn_mercy: f32, // s of mercy after reforming
+	spike_knock: f32, // u/s you're thrown off spikes
+	checkpoint_heals_once: bool, // each checkpoint heals once (no backtracking to heal); false = every touch heals
+	spikes_kill: bool, // spikes kill in one hit (Mega Man X); false = an ordinary hit (Sonic)
 }
 
 // Platformer forgiveness: small helps you don't notice, only miss when gone.
@@ -313,6 +329,10 @@ DEFAULT_TUNING :: Tuning {
 		apex_band = 3, apex_gravity = 0.5,
 		corner_nudge = 0.3, corner_absorb = true,
 		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false,
+	},
+	health = {
+		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
+		splat_time = 0.9, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,
 	},
 }
 

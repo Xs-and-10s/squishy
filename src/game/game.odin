@@ -152,6 +152,7 @@ State :: struct {
 	look:        Look, // metaball body (metaball.odin); drawing only
 	camera:      Vec2, // world point at the screen's center, u
 	cam:         Camera, // the camera's own state (camera.odin)
+	life:        Life,   // health, checkpoint, the splat (health.odin)
 
 	// Clock.
 	tick:        u64,
@@ -211,6 +212,7 @@ update :: proc(s: ^State, dt: f64) {
 // How fast the world's clock runs: kick.hang_scale during a hang tap (heavy
 // slow motion for everything, The Matrix style), else 1.
 world_scale :: proc(s: ^State) -> f32 {
+	if s.life.dying && s.life.dead_t < s.tuning.health.splat_time do return s.tuning.health.splat_scale
 	return s.ball.hang_t > 0 ? s.tuning.kick.hang_scale : 1
 }
 
@@ -221,9 +223,10 @@ tick :: proc(s: ^State, dt: f32) {
 	// not just Squishy's. Touch timing stays in real time.
 	w := world_scale(s)
 	s.world_time += f64(dt * w)
-	ball_tick(s, dt)
+	if !s.life.dying do ball_tick(s, dt)
 	enemies_tick(s, dt * w)
-	camera_tick(s, dt)
+	health_tick(s, dt)
+	if !s.life.dying do camera_tick(s, dt)
 }
 
 // Pixels per u: the screen's short side shows view_short u. Held upright
