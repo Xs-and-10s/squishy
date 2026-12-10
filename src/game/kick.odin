@@ -63,7 +63,17 @@ swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 	dir := snap8(raw)
 	b.kick = info
 	b.kick.dir = linalg.normalize0(raw)
+	in_hang := b.hang_t > 0
+	quick := false
+	defer {
+		names := [8]string{"E", "SE", "S", "SW", "W", "NW", "N", "NE"}
+		k := int(math.round(math.atan2(dir.y, dir.x) / (math.PI / 4))) %% 8
+		what := kick_name(s.log[0].kind) if s.log[0].at == s.frame_time else "nothing (waits)"
+		note_input(s, "%s %.0fpt%s %.2fs%s: %s", names[k], info.len, info.charge ? " col" : "", info.hold,
+			in_hang ? (quick ? " quick!" : " hang") : "", what)
+	}
 	if b.hang_t > 0 && info.finger != 0 && info.finger == b.hang_finger && info.hold < f64(s.tuning.kick.hang_arm) {
+		quick = true
 		// A quick swipe that just happened to start on Squishy's column:
 		// not a hang move. Take the hang back; it's a plain swipe.
 		b.hang_t, b.used_hang = 0, false

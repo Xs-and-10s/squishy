@@ -101,6 +101,7 @@ Gesture :: struct {
 	finger: u64, // the touch id; finger_down says if it's still on the screen
 	len:   f32, // Swipe: pt from where the stroke started to where it fired
 	hold:  f64, // Swipe: s a charge finger was held still before the stroke
+	charge: bool, // the finger landed on Squishy's column (set_charge)
 }
 
 Role :: enum u8 {
@@ -371,7 +372,7 @@ stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 	if early > 0 && f.reversals == 0 && t - f.t0 <= cfg.swipe_max_time {
 		d := p - f.start
 		if linalg.length(d) >= early {
-			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held})
+			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held, charge = f.charge})
 			f.role = .Spent
 			f.spent_at, f.can_slide = p, true
 		}
@@ -401,7 +402,7 @@ sample_segment :: proc(r: ^Recognizer, f: ^Finger, next: Vec2, t: f64) {
 			a := math.atan2(f.axis.y, f.axis.x) * math.DEG_PER_RAD
 			if a < 0 do a += 180
 			if a >= 180 do a -= 180
-			emit(r, {finger = f.id, kind = .Spin, pos = f.start, angle = a, time = f.t0})
+			emit(r, {finger = f.id, kind = .Spin, pos = f.start, angle = a, time = f.t0, charge = f.charge})
 			f.role = .Spent
 		}
 	}
@@ -425,7 +426,7 @@ lifted :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
 	case .Stroke:
 		d := f.pos - f.start
 		if f.reversals == 0 && dur <= cfg.swipe_max_time && linalg.length(d) >= cfg.swipe_min {
-			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held})
+			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held, charge = f.charge})
 		}
 	case .Move, .Spent:
 	}

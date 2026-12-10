@@ -305,6 +305,14 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	state := fmt.ctprintf("%s  tilt %s  speed %.1f  %s%s", form[b.form], tilt_name(b.tilt), speed(b.vel), at, is_critical(s) ? "  CRITICAL" : "")
 	text(r, s, x, y, state, {1, 1, 1, 0.8})
 	y += line * 1.4
+	// What the touches were read as (newest first).
+	for &l in s.input_log {
+		if l.n == 0 do continue
+		age := f32(s.frame_time - l.at)
+		text(r, s, x, y, fmt.ctprintf("%s", string(l.buf[:l.n])), {0.7, 0.9, 1, clamp(1 - age / 6, 0.25, 1)})
+		y += line
+	}
+	y += line * 0.4
 	for e, i in s.log {
 		if e.at == 0 do continue
 		age := f32(s.frame_time - e.at)

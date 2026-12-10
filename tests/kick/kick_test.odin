@@ -1104,3 +1104,54 @@ phone_hang_moves :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+
+// [hang N] Jump, hang tap (tap and lift), swipe N: the hang's high jump,
+// a fixed strength whatever the swipe's length: about 6 u up.
+@(test)
+phone_jump_hang_high_jump :: proc(t: ^testing.T) {
+	for l in ([]f32{50, 90, 200}) {
+		s := phone({34, 29.5})
+		j := thumb_down(s, 1, ball_pt(s) + {60, 140})
+		thumb_move(&j, {0, -120}, 6)
+		thumb_up(&j)
+		for i := 0; i < 60 && s.ball.vel.y < 0; i += 1 do thumb_frame(s)
+		y0 := s.ball.pos.y
+		tap := thumb_down(s, 2, ball_pt(s) + {0, 140})
+		for _ in 0 ..< 3 do thumb_frame(s)
+		thumb_up(&tap)
+		for _ in 0 ..< 8 do thumb_frame(s)
+		sw := thumb_down(s, 3, ball_pt(s) + {60, 140})
+		thumb_move(&sw, {0, -l}, 5)
+		thumb_up(&sw)
+		top := s.ball.pos.y
+		for _ in 0 ..< 90 {
+			thumb_frame(s)
+			top = min(top, s.ball.pos.y)
+		}
+		testing.expect_value(t, s.stats.kicks[.Hang_High_Jump], 1)
+		testing.expectf(t, y0 - top > 5.5, "swipe %v pt: rose %v u", l, y0 - top)
+		free(s)
+	}
+}
+
+// Rolling at critical speed, the other thumb rests on the column and
+// wiggles: a duck slide that keeps going.
+@(test)
+phone_duck_slide_at_critical_speed :: proc(t: ^testing.T) {
+	s := phone({33, 29.5})
+	defer free(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
+	for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
+	testing.expect(t, game.is_critical(s), "reached critical speed")
+	band := thumb_down(s, 2, ball_pt(s) + {0, 100})
+	for _ in 0 ..< 6 do thumb_frame(s)
+	thumb_move(&band, {22, 4}, 4)
+	thumb_move(&band, {-22, -4}, 4)
+	thumb_up(&band)
+	thumb_up(&mv)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	for _ in 0 ..< 20 do thumb_frame(s)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	testing.expect(t, s.ball.vel.x > 10, "still sliding fast")
+}

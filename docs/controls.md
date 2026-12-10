@@ -202,6 +202,16 @@ like a sail. The round ball barely feels the updraft.
   (only where there's room).
 - Holding left/right steers the disc a little (`disc.air_control`).
 
+## Debug overlay: what your touches were read as
+
+Under the state line, the last four touches as the game read them, newest
+first: `N 85pt col 0.04s quick!: double jump` means a swipe N, 85 pt long,
+starting on Squishy's column (`col`), held 0.04 s first; `hang` means it
+came during a hang tap, `quick!` that it started moving too soon after
+the touch that began the hang (`hang_arm`), so the hang was dropped and it
+was a plain swipe. `col touch: HANG` / `charge` / `hang used up` say what a
+touch on the column did; `wiggle 12: flat` a disc wiggle.
+
 ## Not tested yet
 
 - Everything here was tuned headless (unit tests and rendered frames), not

@@ -29,11 +29,19 @@ touch :: proc(s: ^State, e: Touch_Event) {
 		gestures.set_charge(&s.recognizer, e.id)
 		if s.ball.grounded {
 			s.ball.charge_finger, s.ball.charge_t = e.id, 0
+			note_input(s, "col touch: charge")
+		} else if s.ball.used_hang {
+			note_input(s, "col touch: hang used up")
+		} else if !s.tuning.kick.hang_on_wall && on_wall(s) {
+			note_input(s, "col touch: wall, no hang")
 		} else if s.tuning.kick.hang_on_wall || !on_wall(s) {
 			// (On a wall it's just where a wall-jump swipe starts.) Only the
 			// touch that actually begins a hang is its finger: a later touch
 			// on the column during the hang is a hang move's swipe.
-			if start_hang(s) do s.ball.hang_finger = e.id
+			if start_hang(s) {
+				s.ball.hang_finger = e.id
+				note_input(s, "col touch: HANG")
+			}
 		}
 	}
 	for g in gestures.take(&s.recognizer) do handle_gesture(s, g)
@@ -57,9 +65,10 @@ cancel_touches :: proc(s: ^State) {
 handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 	switch g.kind {
 	case .Swipe:
-		swipe(s, g.dir, {finger = g.finger, from = g.pos, len = g.len, hold = g.hold}) // logs the kick, or "swipe" when nothing was in reach
+		swipe(s, g.dir, {finger = g.finger, from = g.pos, len = g.len, hold = g.hold, charge = g.charge}) // logs the kick, or "swipe" when nothing was in reach
 	case .Spin:
 		log_event(s, g.kind)
+		note_input(s, "wiggle %.0f: %s", g.angle, tilt_name(gestures.snap_tilt(g.angle)))
 		spin(s, g.angle)
 	case .Tap:
 		if s.ball.form != .Ball {

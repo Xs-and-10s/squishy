@@ -9,6 +9,7 @@ screen, so a swipe's direction is used as-is.
 */
 package game
 
+import "core:fmt"
 import "core:math/linalg"
 
 import "../gestures"
@@ -93,6 +94,26 @@ Swipe_Info :: struct {
 	dir:    Vec2, // unit, as swiped (not snapped)
 	len:    f32,  // pt when it fired
 	hold:   f64,  // s held still before the stroke (charge fingers)
+	charge: bool, // started on Squishy's column
+}
+
+INPUT_LOG_N :: 4
+
+// One line of the overlay's input readout, newest first.
+Input_Line :: struct {
+	buf: [96]u8,
+	n:   int,
+	at:  f64,
+}
+
+// Notes what a touch was read as, for the overlay ("swipe N 85pt column
+// hold 0.04s -> double jump"), so a playtest shows why a move did or
+// didn't happen.
+note_input :: proc(s: ^State, format: string, args: ..any) {
+	for i := INPUT_LOG_N - 1; i > 0; i -= 1 do s.input_log[i] = s.input_log[i - 1]
+	l := &s.input_log[0]
+	l.n = len(fmt.bprintf(l.buf[:], format, ..args))
+	l.at = s.frame_time
 }
 
 Kick_Log :: struct {
@@ -133,6 +154,7 @@ State :: struct {
 	px_per_pt:   f32, // render pixels per point
 	screen:      Vec2, // render pixels; draw() fills it in
 	log:         [LOG_N]Kick_Log, // recent gestures and kicks, newest first
+	input_log:   [INPUT_LOG_N]Input_Line, // what the touches were read as (debug overlay)
 	last_tilt:   f32,
 	haptics:     [MAX_HAPTICS]Haptic,
 	haptic_n:    int,
