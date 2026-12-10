@@ -5,7 +5,7 @@ opposite-wall jumps), a dais with a one-kick enemy, a clear runway to build
 up to critical speed, a low overhang (kick the ceiling), an updraft floor to
 ceiling (the disc sails up it and is pinned to the ceiling), a sidewind
 across the top (a vertical disc sails right on it), a two-kick spiked
-enemy up high, spikes on the overhang, two checkpoints and two semisolid platforms.
+enemy up high, spikes on the overhang, a checkpoint and two semisolid platforms.
 
 Coordinates in u, y down. Edit the numbers here to reshape the room.
 */
@@ -108,9 +108,9 @@ build_room :: proc(s: ^State) {
 	// the updraft. Tilt the other way to drop out of it.
 	add_wind(r, {{12, 2, 42, 6}, {10, 0}, 14})
 
-	// Checkpoints: the start, and the step under the spiked enemy's ledge
-	// (retry the sidewind from there).
-	add_checkpoint(r, {r.start.x + 2, 30})
+	// A checkpoint on the step under the spiked enemy's ledge (retry the
+	// sidewind from there). The level's start is the implicit first
+	// checkpoint: no post there.
 	add_checkpoint(r, {21.5, 15})
 
 	spawn_enemy(s, {pos = {28, 28.45}, x0 = 25.6, x1 = 30.4, spiked = false})

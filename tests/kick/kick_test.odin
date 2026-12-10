@@ -1986,7 +1986,7 @@ checkpoint_heals_and_respawns :: proc(t: ^testing.T) {
 	testing.expect_value(t, s.life.wounds, 1)
 	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
 	run(s, 0.1)
-	testing.expect_value(t, s.life.checkpoint, 2)
+	testing.expect_value(t, s.life.checkpoint, 1)
 	testing.expect_value(t, s.life.wounds, 0)
 	s.life.mercy_t = 0
 	game.bump_off(s, {-1, 0})
@@ -2070,7 +2070,7 @@ checkpoint_heals_once :: proc(t: ^testing.T) {
 	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
 	run(s, 0.1)
 	testing.expect_value(t, s.life.wounds, 1)
-	testing.expect_value(t, s.life.checkpoint, 2)
+	testing.expect_value(t, s.life.checkpoint, 1)
 }
 
 // [semisolids] Jump up through a semisolid platform from below and land on

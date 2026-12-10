@@ -310,9 +310,9 @@ has two over the runway, a full jump apart.
 - **Healing** grows the goo back to full size with a little wobble.
 - **Checkpoints** are the glowing posts: touch one and it lights up and
   becomes where you reform. Each one heals you once (`checkpoint_heals_once`):
-  after that its orb dims, and walking back to it saves but doesn't heal. The sandbox has one by the start and one
-  on the step under the spiked enemy's ledge (retry the sidewind from
-  there). RST on the overlay resets health and checkpoints too.
+  after that its orb dims, and walking back to it saves but doesn't heal. Until you touch one, you reform at the level's start (an implicit
+  checkpoint, with no post). The sandbox has one, on the step under the
+  spiked enemy's ledge (retry the sidewind from there). RST on the overlay resets health and checkpoints too.
 
 ## Debug overlay: what your touches were read as
 
