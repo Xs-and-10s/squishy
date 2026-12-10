@@ -1068,3 +1068,39 @@ phone_quick_band_swipe_no_dash :: proc(t: ^testing.T) {
 	thumb_up(&th)
 	testing.expect_value(t, s.stats.kicks[.Hang_Dash], 1)
 }
+
+// Every hang move, by every way a thumb does it: tap the column and lift,
+// then swipe with a new touch (starting on the column, or off it); or rest
+// on the column, then swipe with that same finger.
+@(test)
+phone_hang_moves :: proc(t: ^testing.T) {
+	Path :: enum { Tap_Then_Band_Swipe, Tap_Then_Off_Swipe, Rest_Then_Swipe }
+	Move :: struct { deg: f32, kind: game.Kick_Kind }
+	moves := []Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {45, .Air_Dash}, {90, .Thump}}
+	for path in Path {
+		for m in moves {
+			s := phone({34, 29.5})
+			s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
+			for _ in 0 ..< 3 do thumb_frame(s)
+			d := dir_deg(m.deg) * 90
+			switch path {
+			case .Tap_Then_Band_Swipe, .Tap_Then_Off_Swipe:
+				tap := thumb_down(s, 1, ball_pt(s) + {0, 140})
+				for _ in 0 ..< 3 do thumb_frame(s)
+				thumb_up(&tap)
+				for _ in 0 ..< 8 do thumb_frame(s)
+				off := path == .Tap_Then_Off_Swipe ? game.Vec2{110, 0} : {}
+				sw := thumb_down(s, 2, ball_pt(s) + {0, 140} + off)
+				thumb_move(&sw, d, 5)
+				thumb_up(&sw)
+			case .Rest_Then_Swipe:
+				sw := thumb_down(s, 1, ball_pt(s) + {0, 140})
+				for _ in 0 ..< 12 do thumb_frame(s)
+				thumb_move(&sw, d, 5)
+				thumb_up(&sw)
+			}
+			testing.expectf(t, s.stats.kicks[m.kind] == 1, "%v, swipe %v: no %v (log %v %v %v)", path, m.deg, m.kind, s.log[0].kind, s.log[1].kind, s.log[2].kind)
+			free(s)
+		}
+	}
+}

@@ -340,9 +340,9 @@ grow_jump :: proc(s: ^State) {
 
 // Hang tap: in the air, a touch on Squishy's column stops you for
 // kick.hang_time, once per airtime. Then a swipe picks the move.
-start_hang :: proc(s: ^State) {
+start_hang :: proc(s: ^State) -> bool {
 	b := &s.ball
-	if !s.tuning.abilities.hang || b.grounded || b.used_hang || b.form != .Ball do return
+	if !s.tuning.abilities.hang || b.grounded || b.used_hang || b.form != .Ball do return false
 	b.used_hang = true
 	b.hang_t = s.tuning.kick.hang_time
 	b.dash_t = 0
@@ -350,6 +350,7 @@ start_hang :: proc(s: ^State) {
 	log_event(s, Kick_Kind.Hang, b.pos)
 	look_impact(&s.look, {0, -1}, 6, s.tuning.look)
 	haptic(s, 0.5, 0.9)
+	return true
 }
 
 // A swipe during a hang: N high jump, NE/NW oblique jump, E/W dash, S drop.
