@@ -1155,3 +1155,20 @@ phone_duck_slide_at_critical_speed :: proc(t: ^testing.T) {
 	testing.expect_value(t, s.ball.form, game.Form.Duck)
 	testing.expect(t, s.ball.vel.x > 10, "still sliding fast")
 }
+
+// One motion from the column in the air: up is the hang's big jump
+// (hang_quick_up); sideways stays a plain swipe (no dash).
+@(test)
+phone_one_motion_from_the_column :: proc(t: ^testing.T) {
+	for deg in ([]f32{270, 0}) {
+		s := phone({34, 29.5})
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
+		for _ in 0 ..< 3 do thumb_frame(s)
+		th := thumb_down(s, 1, ball_pt(s) + {0, 140})
+		thumb_move(&th, dir_deg(deg) * 90, 5)
+		thumb_up(&th)
+		if deg == 270 do testing.expect_value(t, s.stats.kicks[.Hang_High_Jump], 1)
+		else do testing.expect(t, s.stats.kicks[.Hang_Dash] == 0 && !s.ball.used_hang, "no dash, hang kept")
+		free(s)
+	}
+}

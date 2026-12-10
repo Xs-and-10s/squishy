@@ -131,6 +131,8 @@
     hang_arm: 0.1,        // s the touch must rest on the column before its own swipe is a hang move;
                           // quicker, it was just a swipe that started there (a second finger's
                           // swipe always counts)
+    hang_quick_up: true,  // ...except N/NE/NW: touch the column and swipe up in one motion = the
+                          // hang's big jump (sideways/down in one motion stay plain swipes)
     hang_high: 22,
     hang_oblique: 18,
     hang_dash: 18,

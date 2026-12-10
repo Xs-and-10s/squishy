@@ -72,7 +72,8 @@ swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 		note_input(s, "%s %.0fpt%s %.2fs%s: %s", names[k], info.len, info.charge ? " col" : "", info.hold,
 			in_hang ? (quick ? " quick!" : " hang") : "", what)
 	}
-	if b.hang_t > 0 && info.finger != 0 && info.finger == b.hang_finger && info.hold < f64(s.tuning.kick.hang_arm) {
+	quick_up_ok := s.tuning.kick.hang_quick_up && dir.y < -0.5
+	if b.hang_t > 0 && info.finger != 0 && info.finger == b.hang_finger && info.hold < f64(s.tuning.kick.hang_arm) && !quick_up_ok {
 		quick = true
 		// A quick swipe that just happened to start on Squishy's column:
 		// not a hang move. Take the hang back; it's a plain swipe.
