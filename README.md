@@ -25,7 +25,7 @@ project, headless screenshot tool) is copied from `lostlink`.
 | `src/desktop_input.odin`  | Desktop only: the mouse is a finger; arrow keys / A, D roll.            |
 | `src/gestures/`           | The recognizer: touches in, Tap / Swipe / Spin out, finger roles. No SDL. |
 | `src/game/game.odin`      | Game state, fixed-tick clock.                                           |
-| `src/game/water.odin`     | Swimming: strokes, the surface hop, the splash, the disc in water.      |
+| `src/game/water.odin`     | Swimming: strokes, the surface hop, the splash, the disc in water; currents, fountain, vortex. |
 | `src/game/health.odin`    | Hits, mercy, the splat and respawn, checkpoints, floor spikes.          |
 | `src/game/camera.odin`    | The camera: eased lead, SMW-style height hold, fall look-down, guards.  |
 | `src/game/input.odin`     | Gestures to actions; hold-left/right-of-the-ball movement.              |

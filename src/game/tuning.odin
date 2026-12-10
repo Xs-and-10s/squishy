@@ -82,6 +82,8 @@ Water_Tuning :: struct {
 	disc_gravity: f32, // ...and how much of its gravity it keeps
 	bell:         f32, // sinking, the goo flattens this much (the jellyfish bell)
 	pulse:        f32, // a stroke's goo pulse, as strong as a kick times this
+	fountain_grip:   f32, // 1/s: a fountain's spray takes over your speed this fast...
+	fountain_center: f32, // ...and pulls you to its middle (1/s²)
 }
 
 // Getting hurt (health.odin).
@@ -371,6 +373,7 @@ DEFAULT_TUNING :: Tuning {
 		shock_radius = 2.5, shock_cd = 0.8, shock_show = 0.1, shock_ramp = 0.15, shock_stun = 1.5, shock_push = 6,
 		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
 		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
+		fountain_grip = 8, fountain_center = 6,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,

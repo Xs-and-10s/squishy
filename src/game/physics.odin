@@ -67,6 +67,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	case .Duck:
 		duck_forces(s, sdt)
 	}
+	fountain_forces(s, sdt)
 
 	// Move and collide.
 	b.pos += b.vel * sdt
@@ -355,6 +356,7 @@ disc_forces :: proc(s: ^State, dt: f32) {
 	t := Vec2{math.cos(a), math.sin(a)} // along the plate; y down, so 45° has its right end lower
 	n := Vec2{-t.y, t.x}               // across it
 	rel := b.vel - wind_at(s, b.pos)
+	if b.in_water do rel -= water_flow(s, b.pos) // the plate rides the current too
 	vn := linalg.dot(rel, n)
 	vt := linalg.dot(rel, t)
 	dvn := -vn * min(dc.normal_drag * dt, 1)

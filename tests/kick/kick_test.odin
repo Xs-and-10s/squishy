@@ -2,6 +2,7 @@
 package kick_test
 
 import "core:math"
+import "core:math/linalg"
 import "core:testing"
 
 import game "../../src/game"
@@ -2165,7 +2166,7 @@ water_splash_and_slow_sink :: proc(t: ^testing.T) {
 water_strokes :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 24}, {}, false
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-19, 26}, {}, false
 	run(s, 0.1)
 	testing.expect(t, s.ball.in_water, "in the water")
 	y0 := s.ball.pos.y
@@ -2203,21 +2204,21 @@ water_surface_hop_onto_the_bank :: proc(t: ^testing.T) {
 water_disc_glides :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel, s.ball.grounded = {-45, 18}, {10, 0}, false
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-14, 27}, {-10, 0}, false
 	game.tick(s, DT)
 	game.spin(s, 0) // disc- (flat)
 	testing.expect_value(t, s.ball.form, game.Form.Disc)
-	s.ball.vel = {10, 0}
+	s.ball.vel = {-10, 0}
 	run(s, 1)
-	testing.expectf(t, s.ball.vel.x > 5.5, "the disc kept %v u/s", s.ball.vel.x)
+	testing.expectf(t, -s.ball.vel.x > 5.5, "the disc kept %v u/s", s.ball.vel.x)
 
 	b := setup({20, 29.5})
 	defer free(b)
-	b.ball.pos, b.ball.vel, b.ball.grounded = {-45, 18}, {10, 0}, false
+	b.ball.pos, b.ball.vel, b.ball.grounded = {-14, 27}, {-10, 0}, false
 	game.tick(b, DT)
-	b.ball.vel = {10, 0}
+	b.ball.vel = {-10, 0}
 	run(b, 1)
-	testing.expectf(t, b.ball.vel.x < 2, "the ball kept %v u/s", b.ball.vel.x)
+	testing.expectf(t, -b.ball.vel.x < 2, "the ball kept %v u/s", b.ball.vel.x)
 }
 
 // [water] The way in: from the shaft's top, left through the opening, down
@@ -2240,7 +2241,7 @@ water_room_way_in :: proc(t: ^testing.T) {
 phone_water_stroke :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 24}, {}, false
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-19, 26}, {}, false
 	for _ in 0 ..< 30 do thumb_frame(s)
 	th := thumb_down(s, 1, ball_pt(s) + {80, 120})
 	thumb_stroke(&th, {0, -90}, 2)
@@ -2253,7 +2254,7 @@ phone_water_stroke :: proc(t: ^testing.T) {
 water_semi_drop :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel = {-45.5, 21.5}, {}
+	s.ball.pos, s.ball.vel = {-18.5, 22.5}, {}
 	run(s, 0.6)
 	testing.expect(t, s.ball.in_water && s.ball.grounded, "standing on the underwater semisolid")
 	game.swipe(s, dir_deg(90))
@@ -2276,7 +2277,7 @@ water_semi_drop :: proc(t: ^testing.T) {
 phone_water_chain_strokes :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 26}, {}, false
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-19, 26.5}, {}, false
 	for _ in 0 ..< 30 do thumb_frame(s)
 	th := thumb_down(s, 1, ball_pt(s) + {90, 150})
 	thumb_stroke(&th, {0, -170}, 2)
@@ -2313,7 +2314,7 @@ phone_water_shock :: proc(t: ^testing.T) {
 water_seabed_strokes_no_kicks :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel = {-30, 29.5}, {}
+	s.ball.pos, s.ball.vel = {-22.5, 29.5}, {}
 	run(s, 0.3)
 	testing.expect(t, s.ball.in_water && s.ball.grounded, "on the seabed")
 	for d in ([3]f32{-90, -45, -135}) {
@@ -2366,7 +2367,7 @@ phone_debug_water_button :: proc(t: ^testing.T) {
 phone_water_wiggle_no_shock :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 22}, {}, false
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-19, 26}, {}, false
 	for _ in 0 ..< 3 do thumb_frame(s)
 	wig := thumb_down(s, 1, ball_pt(s))
 	testing.expect_value(t, s.stats.kicks[.Shock], 0) // not on the touch
@@ -2397,7 +2398,7 @@ water_no_wall_hints :: proc(t: ^testing.T) {
 phone_water_shock_stages :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
-	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 22}, {}, false
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-19, 26}, {}, false
 	for _ in 0 ..< 3 do thumb_frame(s)
 	held := thumb_down(s, 1, ball_pt(s))
 	testing.expect(t, game.shock_build(s) == 0, "armed, nothing shown yet")
@@ -2409,7 +2410,7 @@ phone_water_shock_stages :: proc(t: ^testing.T) {
 
 	q := phone({20, 29.5})
 	defer free(q)
-	q.ball.pos, q.ball.vel, q.ball.grounded = {-30, 22}, {}, false
+	q.ball.pos, q.ball.vel, q.ball.grounded = {-19, 26}, {}, false
 	for _ in 0 ..< 3 do thumb_frame(q)
 	wig := thumb_down(q, 1, ball_pt(q))
 	shown := false
@@ -2423,4 +2424,115 @@ phone_water_shock_stages :: proc(t: ^testing.T) {
 	}
 	thumb_up(&wig)
 	testing.expect(t, !shown, "a wiggle never shows the build-up")
+}
+
+// [water sections] The current in the middle carries you west, and the disc
+// rides it too; swimming against it barely holds you.
+@(test)
+water_current_carries :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-24, 20}, {}, false
+	run(s, 1)
+	testing.expectf(t, s.ball.pos.x < -27, "carried west (%v)", s.ball.pos)
+
+	a := setup({20, 29.5})
+	defer free(a)
+	a.ball.pos, a.ball.vel, a.ball.grounded = {-24, 20}, {}, false
+	a.key_move = 1
+	run(a, 1)
+	testing.expectf(t, a.ball.pos.x < -24 && a.ball.pos.x > s.ball.pos.x + 2, "swimming against it (%v vs %v)", a.ball.pos, s.ball.pos)
+
+	d := setup({20, 29.5})
+	defer free(d)
+	d.ball.pos, d.ball.vel, d.ball.grounded = {-24, 20}, {}, false
+	game.tick(d, DT)
+	game.spin(d, 0) // disc-
+	d.ball.vel = {}
+	run(d, 1)
+	testing.expect_value(t, d.ball.form, game.Form.Disc)
+	testing.expectf(t, d.ball.vel.x < -2, "the disc rides the current (%v u/s)", d.ball.vel.x)
+
+	// Under the current the water is still.
+	u := setup({20, 29.5})
+	defer free(u)
+	u.ball.pos, u.ball.vel, u.ball.grounded = {-24, 27}, {}, false
+	run(u, 0.5)
+	testing.expectf(t, abs(u.ball.pos.x + 24) < 0.3, "still under the current (%v)", u.ball.pos)
+}
+
+// [water sections] The upwelling lifts you to the surface, the fountain
+// throws you above it, and holding E lands you on the semisolid there.
+@(test)
+water_upwelling_fountain :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {-37.5, 29.5}, {}
+	top := s.ball.pos.y
+	for _ in 0 ..< 360 {
+		game.tick(s, DT)
+		top = min(top, s.ball.pos.y)
+	}
+	testing.expectf(t, top < 7, "lifted out by the fountain (top %v)", top)
+	s.key_move = 1
+	landed := false
+	for _ in 0 ..< 240 {
+		game.tick(s, DT)
+		if s.ball.pos.x > -34.5 do s.key_move = 0
+		if s.ball.grounded && abs(s.ball.pos.y - 7) < 0.6 && s.ball.pos.x > -35 do landed = true
+	}
+	testing.expectf(t, landed, "landed on the high semisolid (%v)", s.ball.pos)
+}
+
+// [water sections] The vortex carries you round its middle and draws you in;
+// strokes get you out.
+@(test)
+water_vortex_circulates :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	c := game.Vec2{-47, 22}
+	s.ball.pos, s.ball.vel, s.ball.grounded = c + {0, -3.5}, {}, false
+	prev := math.atan2(s.ball.pos.y - c.y, s.ball.pos.x - c.x)
+	turned: f32
+	far: f32
+	for _ in 0 ..< 360 {
+		game.tick(s, DT)
+		d := s.ball.pos - c
+		a := math.atan2(d.y, d.x)
+		da := a - prev
+		if da > math.PI do da -= math.TAU
+		if da < -math.PI do da += math.TAU
+		turned += da
+		prev = a
+		far = max(far, linalg.length(d))
+	}
+	testing.expectf(t, turned > math.PI, "went round (%v rad)", turned)
+	testing.expectf(t, far < 4.5, "stayed in (%v)", far)
+	// Out with strokes east.
+	for _ in 0 ..< 6 {
+		game.swipe(s, dir_deg(0))
+		run(s, 0.2)
+	}
+	run(s, 0.5)
+	testing.expectf(t, s.ball.pos.x > -41, "stroked out (%v)", s.ball.pos)
+}
+
+// [water sections] With a real thumb: ride the upwelling, then hold the
+// move thumb W at the top to land on the west semisolid.
+@(test)
+phone_water_fountain_steer :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-37.5, 29}, {}, false
+	for _ in 0 ..< 200 do thumb_frame(s)
+	testing.expectf(t, s.ball.pos.y < 9 && !s.ball.in_water, "in the fountain (%v)", s.ball.pos)
+	mv := thumb_down(s, 1, ball_pt(s) + {-150, 160})
+	landed := false
+	for i := 0; i < 120 && s.ball.pos.x > -38.5; i += 1 do thumb_frame(s)
+	thumb_up(&mv)
+	for _ in 0 ..< 120 {
+		thumb_frame(s)
+		if s.ball.grounded && abs(s.ball.pos.y - 10) < 0.6 && s.ball.pos.x < -38 do landed = true
+	}
+	testing.expectf(t, landed, "landed on the west semisolid (%v)", s.ball.pos)
 }

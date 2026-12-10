@@ -328,6 +328,24 @@ opening at its top, drop to the east bank and roll in. Numbers under
   hardly sinks: the way to glide far.
 - **H2O** (overlay button) drops you on the east bank by the water.
 - No wall-jump hints (glow, arrows) underwater.
+
+### Water sections
+
+Four kinds of water, east to west (`Room.flows`, room.odin; the fountain's
+feel is `water.fountain_*`):
+
+- **Placid** by the east bank: still water, a semisolid underwater to
+  stand on, and the two underwater enemies.
+- **Current** through the middle (6 u/s west, y 17 to 24): the water's
+  drag pulls you toward the water's speed, so you're carried. Swimming and
+  strokes are relative to the water: swimming against it barely holds you.
+  Swim over or under it; the disc rides it too.
+- **Upwelling + fountain**: water rising from the seabed to the surface,
+  then a column of spray above it that throws you past the semisolids.
+  Steer out of it (hold a direction) onto the one either side; fall back in
+  and it lifts you again.
+- **Vortex** in the west end: you go round its middle (clockwise) and are
+  drawn in. A few strokes get you out.
 - **Look:** each stroke is a jellyfish bell pulse (the goo pushes out the
   back); sinking, the bell flattens a little.
 

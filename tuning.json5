@@ -345,5 +345,7 @@
     disc_gravity: 0.3,    // ...and hardly sinks
     bell: 0.12,           // sinking, the goo flattens this much (the jellyfish bell)
     pulse: 0.8,           // a stroke's goo pulse (1 = as strong as a kick)
+    fountain_grip: 8,     // 1/s: above an upwelling the fountain's spray takes over your speed this fast...
+    fountain_center: 6,   // ...and pulls you to its middle (current/vortex speeds are per zone in room.odin)
   },
 }

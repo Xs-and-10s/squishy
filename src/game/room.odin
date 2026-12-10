@@ -22,6 +22,7 @@ MAX_CHECKPOINTS :: 8
 MAX_SPIKES :: 8
 MAX_SEMIS :: 8
 MAX_WATERS :: 4
+MAX_FLOWS :: 8
 
 // A zone of moving air: an updraft (vel up) or a sidewind (vel sideways).
 // The disc feels all of it (it sails); the round ball a little.
@@ -45,6 +46,8 @@ Room :: struct {
 	semi_n:     int,
 	waters:     [MAX_WATERS]Rect, // water: its top is the surface
 	water_n:    int,
+	flows:      [MAX_FLOWS]Flow, // moving water: currents, upwellings, fountains, vortices (water.odin)
+	flow_n:     int,
 	winds:      [MAX_WINDS]Wind,
 	wind_n:     int,
 	checkpoints: [MAX_CHECKPOINTS]Vec2, // a post's foot, on a floor: touch it to respawn there (heals)
@@ -128,8 +131,8 @@ build_room :: proc(s: ^State) {
 	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
 	// Underwater: a plain one on the seabed (shock it) and a spiked one
 	// (the shock only stuns it).
-	spawn_enemy(s, {pos = {-38, 29.45}, x0 = -42, x1 = -34, spiked = false})
-	spawn_enemy(s, {pos = {-22, 29.45}, x0 = -25, x1 = -18, spiked = true})
+	spawn_enemy(s, {pos = {-28, 29.45}, x0 = -31, x1 = -25, spiked = false})
+	spawn_enemy(s, {pos = {-17, 29.45}, x0 = -20, x1 = -14, spiked = true})
 }
 
 // A strip of spikes, in whole 1 u tiles (a block's size), two teeth each:
@@ -166,8 +169,25 @@ build_water_room :: proc(r: ^Room) {
 	add_water(r, {-54, 14, 42, 16})  // the water: surface at y 14
 	add_semi(r, {-44, 10.5, 6, 0.35})
 	add_semi(r, {-29, 10.5, 6, 0.35})
-	add_semi(r, {-37, 7.5, 5, 0.35})
-	add_semi(r, {-48, 22, 5, 0.35})  // and one underwater, to stand on
+	add_semi(r, {-35, 7.5, 6, 0.35}) // beside the fountain (it throws you up past it)
+
+	// Four kinds of water, east to west (the way you swim in):
+	// placid by the east bank, with a semisolid underwater to stand on...
+	add_semi(r, {-21, 23, 5, 0.35})
+	// ...a current flowing west through the middle (swim under or over it)...
+	add_flow(r, {kind = .Current, area = {-34, 17, 12, 7}, vel = {-6, 0}})
+	// ...an upwelling from the seabed to the surface, and a fountain above
+	// it that throws you up (onto the semisolid at y 7.5)...
+	add_flow(r, {kind = .Current, area = {-40, 14, 5, 16}, vel = {0, -10}})
+	add_flow(r, {kind = .Fountain, area = {-40, 6, 5, 8}, vel = {0, -16}})
+	// ...and a vortex in the west end: round and round, drawn in.
+	add_flow(r, {kind = .Vortex, area = {-52, 17, 10, 10}, spin = 7, core = 1.5, inflow = 3.5})
+}
+
+add_flow :: proc(r: ^Room, f: Flow) {
+	if r.flow_n >= MAX_FLOWS do return
+	r.flows[r.flow_n] = f
+	r.flow_n += 1
 }
 
 add_water :: proc(r: ^Room, rect: Rect) {

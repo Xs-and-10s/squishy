@@ -63,15 +63,18 @@ water_tick :: proc(s: ^State, dt: f32) {
 water_forces :: proc(s: ^State, dt: f32) {
 	b := &s.ball
 	wt := &s.tuning.water
+	flow := water_flow(s, b.pos)
 	b.vel.y += s.tuning.ball.gravity * wt.gravity * dt
-	// Swim: holding a direction eases toward swim_speed that way.
-	if b.move != 0 && b.vel.x * b.move < wt.swim_speed {
+	// Swim: holding a direction eases toward swim_speed that way (through
+	// the water, so a current carries you while you swim).
+	if b.move != 0 && (b.vel.x - flow.x) * b.move < wt.swim_speed {
 		b.vel.x += b.move * wt.swim_accel * dt
 	}
-	b.vel *= 1 - min(wt.drag * dt, 1)
-	b.vel.y = min(b.vel.y, wt.sink_max)
+	// The drag pulls you toward the water's own speed (still water: rest).
+	b.vel -= (b.vel - flow) * min(wt.drag * dt, 1)
+	b.vel.y = min(b.vel.y, flow.y + wt.sink_max)
 	// On the bottom: no rolling at land speed, but a held direction still swims.
-	if b.grounded && b.move == 0 do b.vel.x -= b.vel.x * min(wt.drag * 2 * dt, 1)
+	if b.grounded && b.move == 0 do b.vel.x -= (b.vel.x - flow.x) * min(wt.drag * 2 * dt, 1)
 }
 
 // The disc in water: the usual plate, then the water's (light) drag and
@@ -80,8 +83,9 @@ water_disc :: proc(s: ^State, dt: f32) {
 	b := &s.ball
 	wt := &s.tuning.water
 	b.vel.y -= s.tuning.ball.gravity * s.tuning.disc.gravity_scale * (1 - wt.disc_gravity) * dt
-	b.vel *= 1 - min(wt.disc_drag * dt, 1)
-	b.vel.y = min(b.vel.y, wt.sink_max)
+	flow := water_flow(s, b.pos)
+	b.vel -= (b.vel - flow) * min(wt.disc_drag * dt, 1)
+	b.vel.y = min(b.vel.y, flow.y + wt.sink_max)
 }
 
 // A swipe in the water: a stroke that way (or a surface hop). Returns
@@ -221,6 +225,137 @@ draw_water :: proc(r: ^sdl.Renderer, s: ^State) {
 			q := world_to_px(s, {x, y})
 			if i > 0 do thick_line(r, prev, q, max(ppu * 0.05, 1.5), {0.7, 0.9, 1, 0.7})
 			prev = q
+		}
+	}
+}
+
+/*
+Moving water (Room.flows), four kinds of water in the water room:
+- placid: no flow at all.
+- Current: the water in its area moves at vel (west through the middle, or
+  up from the seabed: an upwelling). Water drag pulls you toward the
+  water's speed, not toward stillness, so you're carried; swimming and
+  strokes are relative to the water.
+- Fountain: above the surface over an upwelling, a column of spray that
+  lifts you (any form) toward vel, and keeps you in its middle.
+- Vortex: a whirlpool round the area's center (radius area.w/2). Spins at
+  up to spin u/s at the core's edge (slower inside, fading to nothing at the
+  rim) and draws you in at inflow u/s. Stroke out, or ride it round.
+*/
+
+Flow_Kind :: enum {
+	Current,
+	Fountain,
+	Vortex,
+}
+
+Flow :: struct {
+	kind:   Flow_Kind,
+	area:   Rect,
+	vel:    Vec2, // Current / Fountain: the water's (spray's) velocity
+	spin:   f32,  // Vortex: u/s round at the core's edge (clockwise on screen)
+	core:   f32,  // Vortex: u: the core's radius
+	inflow: f32,  // Vortex: u/s drawn toward the middle
+}
+
+// The water's velocity at p (u/s, y down). Zero outside the water.
+water_flow :: proc(s: ^State, p: Vec2) -> Vec2 {
+	if _, ok := water_at(s, p); !ok do return {}
+	v: Vec2
+	for f in s.room.flows[:s.room.flow_n] {
+		switch f.kind {
+		case .Current:
+			if in_rect(f.area, p) do v += f.vel
+		case .Fountain:
+		case .Vortex:
+			v += vortex_vel(f, p)
+		}
+	}
+	return v
+}
+
+vortex_vel :: proc(f: Flow, p: Vec2) -> Vec2 {
+	c := Vec2{f.area.x + f.area.w * 0.5, f.area.y + f.area.h * 0.5}
+	rim := f.area.w * 0.5
+	d := p - c
+	dist := linalg.length(d)
+	if dist >= rim || dist < 0.001 do return {}
+	core := clamp(f.core, 0.01, rim * 0.99)
+	k := dist < core ? dist / core : (rim - dist) / (rim - core)
+	u := d / dist
+	tangent := Vec2{-u.y, u.x} // y down: clockwise on screen
+	return tangent * f.spin * k - u * f.inflow * min(dist / core, 1) * min(k * 3, 1)
+}
+
+// The fountain spray at p, if any (above the water).
+fountain_at :: proc(s: ^State, p: Vec2) -> (Flow, bool) {
+	for f in s.room.flows[:s.room.flow_n] {
+		if f.kind == .Fountain && in_rect(f.area, p) do return f, true
+	}
+	return {}, false
+}
+
+// Out of the water, in a fountain: lifted toward its speed (gravity still
+// pulls, so you rise a little slower), and pulled to its middle. Any form.
+fountain_forces :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	if b.in_water || b.burst_t > 0 do return
+	f, ok := fountain_at(s, b.pos)
+	if !ok do return
+	wt := &s.tuning.water
+	b.vel += (f.vel - b.vel) * Vec2{0.3, 1} * min(wt.fountain_grip * dt, 1)
+	mid := f.area.x + f.area.w * 0.5
+	b.vel.x += (mid - b.pos.x) * wt.fountain_center * dt
+	b.grounded = false
+}
+
+draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	line := max(k * 0.05, 1.5)
+	for f in s.room.flows[:s.room.flow_n] {
+		a := f.area
+		switch f.kind {
+		case .Current, .Fountain:
+			spd := linalg.length(f.vel)
+			if spd <= 0 do continue
+			d := f.vel / spd
+			up := abs(f.vel.y) >= abs(f.vel.x)
+			span := up ? a.h : a.w
+			n := int(max(a.w * a.h / (f.kind == .Fountain ? 2 : 6), 8))
+			col := f.kind == .Fountain ? [4]f32{0.85, 0.95, 1, 0.45} : [4]f32{0.7, 0.9, 1, 0.3}
+			if f.kind == .Fountain do fill_rect(r, world_to_px(s, {a.x, a.y}), Vec2{a.w, a.h} * k, {0.6, 0.85, 1, 0.07})
+			for i in 0 ..< n {
+				fi := f32(i)
+				along := math.mod(t * spd * (0.7 + math.mod(fi * 0.31, 0.6)) + fi * 3.1, span)
+				across := math.mod(fi * 2.37, up ? a.w : a.h)
+				q: Vec2
+				if up {
+					q = {a.x + across, f.vel.y < 0 ? a.y + a.h - along : a.y + along}
+				} else {
+					q = {f.vel.x > 0 ? a.x + along : a.x + a.w - along, a.y + across}
+				}
+				p0 := world_to_px(s, q)
+				thick_line(r, p0, p0 - d * 0.9 * k, line, col)
+			}
+		case .Vortex:
+			// Spiral arms turning round the middle.
+			c := Vec2{a.x + a.w * 0.5, a.y + a.h * 0.5}
+			rim := a.w * 0.5
+			ARMS :: 4
+			N :: 20
+			turn := t * f.spin / max(f.core * 2, 1)
+			for arm in 0 ..< ARMS {
+				prev: Vec2
+				for j in 0 ..= N {
+					fj := f32(j) / N
+					rad := rim * (0.12 + 0.85 * fj)
+					ang := f32(arm) / ARMS * math.TAU + turn - fj * 2.4
+					q := world_to_px(s, c + Vec2{math.cos(ang), math.sin(ang)} * rad)
+					if j > 0 do thick_line(r, prev, q, line, {0.7, 0.9, 1, 0.35 * (1 - fj * 0.7)})
+					prev = q
+				}
+			}
 		}
 	}
 }

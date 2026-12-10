@@ -39,6 +39,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	}
 	draw_splat(r, s)
 	draw_water(r, s)
+	draw_flows(r, s)
 	draw_shock(r, s)
 	draw_wall_hints(r, s)
 	draw_fade(r, s)
