@@ -31,6 +31,7 @@ touch :: proc(s: ^State, e: Touch_Event) {
 			return
 		}
 	}
+	if s.life.dying do return // splatting: touches wait for the respawn
 	gestures.feed(&s.recognizer, e)
 	// iOS reuses touch ids (SDL's id is the UITouch object, which UIKit
 	// recycles): a new touch can carry the id of the tap that began the
@@ -200,9 +201,11 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		s.enemies = {}
 		build_room(s)
 		reset_ball(s)
+		s.life = {}
 		s.stats = stats
 		note_input(s, "debug: restart")
 	case .Warp:
+		s.life.dying, s.life.fade_in = false, 0
 		reset_ball(s)
 		s.ball.pos = s.room.warp
 		camera_reset(s, s.room.warp)

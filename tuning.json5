@@ -293,4 +293,18 @@
     disc_thin: 0.38,
     morph: 14,            // ball <-> disc morph speed
   },
+
+  // Getting hurt: a hit wounds you (smaller, dimmer goo), the last hit
+  // splats you back to the last checkpoint. Checkpoints heal.
+  health: {
+    hits: 2,              // hits you can take; the last sends you to the checkpoint
+    mercy: 1.2,           // s after a hit when nothing hurts you (you flicker, pass through enemies)
+    wound_scale: 0.75,    // wounded, the goo is drawn this big (the hitbox stays the same)
+    checkpoint_reach: 0.9, // u from a checkpoint post that touches it
+    splat_time: 0.6,      // s the splat plays...
+    splat_scale: 0.3,     // ...in slow motion (the world's clock times this)
+    fade_time: 0.4,       // s the screen fades out, then in again at the checkpoint
+    respawn_mercy: 0.6,   // s of mercy after reforming
+    spike_knock: 12,      // u/s you're thrown off floor spikes
+  },
 }

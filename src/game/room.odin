@@ -4,8 +4,8 @@ staircase of platforms one jump apart, a narrow shaft (same-wall and
 opposite-wall jumps), a dais with a one-kick enemy, a clear runway to build
 up to critical speed, a low overhang (kick the ceiling), an updraft floor to
 ceiling (the disc sails up it and is pinned to the ceiling), a sidewind
-across the top (a vertical disc sails right on it) and a two-kick spiked
-enemy up high.
+across the top (a vertical disc sails right on it), a two-kick spiked
+enemy up high, spikes on the overhang and two checkpoints.
 
 Coordinates in u, y down. Edit the numbers here to reshape the room.
 */
@@ -17,6 +17,8 @@ Rect :: struct {
 
 MAX_SOLIDS :: 32
 MAX_WINDS :: 4
+MAX_CHECKPOINTS :: 8
+MAX_SPIKES :: 8
 
 // A zone of moving air: an updraft (vel up) or a sidewind (vel sideways).
 // The disc feels all of it (it sails); the round ball a little.
@@ -36,6 +38,10 @@ Room :: struct {
 	solid_n:    int,
 	winds:      [MAX_WINDS]Wind,
 	wind_n:     int,
+	checkpoints: [MAX_CHECKPOINTS]Vec2, // a post's foot, on a floor: touch it to respawn there (heals)
+	checkpoint_n: int,
+	spikes:     [MAX_SPIKES]Rect, // floor spikes: touching them hurts
+	spike_n:    int,
 	wall_aids:  bool, // show the wall learning aids (glow, climb/leap arrows): early levels only
 }
 
@@ -76,6 +82,8 @@ build_room :: proc(s: ^State) {
 	// A low overhang on the runway: kick its ceiling from below (or bonk
 	// on it with a high jump).
 	add_solid(r, {39, 25, 5, 1})
+	// Spikes on its top: land on it and you're hurt (the fail loop's test).
+	add_spikes(r, {39.5, 24.55, 4, 0.45})
 
 	// The right: a wall to bounce or wall-jump between, and an updraft past
 	// it for the disc.
@@ -91,8 +99,25 @@ build_room :: proc(s: ^State) {
 	// the updraft. Tilt the other way to drop out of it.
 	add_wind(r, {{12, 2, 42, 6}, {10, 0}, 14})
 
+	// Checkpoints: the start, and the step under the spiked enemy's ledge
+	// (retry the sidewind from there).
+	add_checkpoint(r, {r.start.x + 2, 30})
+	add_checkpoint(r, {21.5, 15})
+
 	spawn_enemy(s, {pos = {28, 28.45}, x0 = 25.6, x1 = 30.4, spiked = false})
 	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
+}
+
+add_spikes :: proc(r: ^Room, rect: Rect) {
+	if r.spike_n >= MAX_SPIKES do return
+	r.spikes[r.spike_n] = rect
+	r.spike_n += 1
+}
+
+add_checkpoint :: proc(r: ^Room, foot: Vec2) {
+	if r.checkpoint_n >= MAX_CHECKPOINTS do return
+	r.checkpoints[r.checkpoint_n] = foot
+	r.checkpoint_n += 1
 }
 
 add_solid :: proc(r: ^Room, rect: Rect) {

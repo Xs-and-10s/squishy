@@ -1,0 +1,230 @@
+package game
+
+import "core:math"
+import "core:math/linalg"
+import sdl "vendor:sdl3"
+
+import "../gestures"
+
+/*
+Health and the fail loop.
+
+A hit (a bad bump off an enemy, floor spikes) wounds Squishy: the goo is
+drawn smaller and dimmer, and for health.mercy s nothing hurts him (he
+flickers and passes through enemies). The last hit (health.hits) splats
+him: goo droplets in slow motion, a fade, and he reforms at the last
+checkpoint he touched, healed, with Hang Tap ready. No lives, no game over.
+Touching a checkpoint post makes it the respawn point and heals.
+*/
+
+SPLAT_DROPS :: 12
+
+Life :: struct {
+	wounds:     int,
+	mercy_t:    f32, // s left of mercy (no hurt)
+	checkpoint: int, // 1 + the room checkpoint to respawn at; 0 = the room's start
+	dying:      bool,
+	dead_t:     f32, // s since the splat (real time)
+	fade_in:    f32, // s left of the fade back in after reforming
+	drops:      [SPLAT_DROPS]struct {
+		pos, vel: Vec2,
+		r:        f32,
+	},
+}
+
+can_hurt :: proc(s: ^State) -> bool {
+	return !s.life.dying && s.life.mercy_t <= 0
+}
+
+wounded :: proc(s: ^State) -> bool {
+	return s.life.wounds > 0 && !s.life.dying
+}
+
+// One hit. The knockback is the caller's.
+hurt :: proc(s: ^State) {
+	ht := &s.tuning.health
+	s.life.wounds += 1
+	s.life.mercy_t = ht.mercy
+	s.ball.hit_flash = 0.3
+	s.stats.ouches += 1
+	if s.life.wounds >= max(ht.hits, 1) {
+		splat(s)
+		return
+	}
+	haptic(s, 1, 0.9)
+	note_input(s, "hurt: wounded")
+}
+
+// The last hit: goo everywhere, then back to the checkpoint.
+splat :: proc(s: ^State) {
+	b := &s.ball
+	l := &s.life
+	l.dying, l.dead_t = true, 0
+	for &d, i in l.drops {
+		a := f32(i) / SPLAT_DROPS * math.TAU + 0.3 * math.sin(f32(i) * 7.1)
+		speed := 6 + 3 * (0.5 + 0.5 * math.sin(f32(i) * 3.7))
+		d.pos = b.pos
+		d.vel = Vec2{math.cos(a), math.sin(a) - 0.6} * speed + b.vel * 0.3
+		d.r = s.tuning.ball.radius * (0.25 + 0.15 * (0.5 + 0.5 * math.cos(f32(i) * 5.3)))
+	}
+	b.vel, b.burst_t, b.hang_t = {}, 0, 0
+	haptic(s, 1, 0.4)
+	note_input(s, "hurt: SPLAT")
+}
+
+respawn_point :: proc(s: ^State) -> Vec2 {
+	r := s.tuning.ball.radius
+	i := s.life.checkpoint - 1
+	if i >= 0 && i < s.room.checkpoint_n do return s.room.checkpoints[i] - {0, r + 0.001}
+	return s.room.start
+}
+
+respawn :: proc(s: ^State) {
+	ht := &s.tuning.health
+	p := respawn_point(s)
+	cp := s.life.checkpoint
+	s.ball = {pos = p}
+	camera_reset(s, p)
+	s.life = {checkpoint = cp, mercy_t = ht.respawn_mercy, fade_in = ht.fade_time}
+	// Every finger starts over (the touches during the splat were ignored).
+	gestures.init(&s.recognizer, s.tuning.gestures)
+	note_input(s, "respawn")
+}
+
+// Real-time dt.
+health_tick :: proc(s: ^State, dt: f32) {
+	ht := &s.tuning.health
+	l := &s.life
+	b := &s.ball
+	l.mercy_t = max(l.mercy_t - dt, 0)
+	l.fade_in = max(l.fade_in - dt, 0)
+	if l.dying {
+		l.dead_t += dt
+		wdt := dt * world_scale(s)
+		for &d in l.drops {
+			d.vel.y += s.tuning.ball.gravity * 0.6 * wdt
+			d.pos += d.vel * wdt
+		}
+		if l.dead_t >= ht.splat_time + ht.fade_time do respawn(s)
+		return
+	}
+
+	// Floor spikes.
+	rad := s.tuning.ball.radius
+	for i in 0 ..< s.room.spike_n {
+		q := closest_point(s.room.spikes[i], b.pos)
+		if linalg.length(q - b.pos) >= rad do continue
+		if !can_hurt(s) do break
+		c := s.room.spikes[i]
+		side := b.pos.x < c.x + c.w * 0.5 ? f32(-1) : 1
+		b.burst_t = 0
+		b.vel = {side * ht.spike_knock * 0.35, -ht.spike_knock}
+		b.grounded = false
+		hurt(s)
+		break
+	}
+
+	// Checkpoints: touch a post (anywhere along it) to respawn there; it heals.
+	for i in 0 ..< s.room.checkpoint_n {
+		foot := s.room.checkpoints[i]
+		dx := abs(b.pos.x - foot.x)
+		dy := foot.y - b.pos.y // the post stands CHECKPOINT_POST_H tall
+		if dx > ht.checkpoint_reach || dy < -0.2 || dy > CHECKPOINT_POST_H + rad do continue
+		if l.checkpoint != i + 1 {
+			l.checkpoint = i + 1
+			haptic(s, 0.5, 0.6)
+			note_input(s, "checkpoint")
+		}
+		if l.wounds > 0 {
+			l.wounds = 0
+			note_input(s, "healed")
+		}
+	}
+}
+
+CHECKPOINT_POST_H :: 1.6
+
+// Drawing --------------------------------------------------------------------
+
+draw_spikes :: proc(r: ^sdl.Renderer, s: ^State) {
+	for i in 0 ..< s.room.spike_n {
+		c := s.room.spikes[i]
+		n := max(int(c.w / 0.5), 1)
+		w := c.w / f32(n)
+		for k in 0 ..< n {
+			x0 := c.x + f32(k) * w
+			a := world_to_px(s, {x0, c.y + c.h})
+			tip := world_to_px(s, {x0 + w * 0.5, c.y})
+			b := world_to_px(s, {x0 + w, c.y + c.h})
+			tri(r, a, tip, b, {0.95, 0.35, 0.4, 0.95}, {1, 0.85, 0.85, 1})
+		}
+	}
+}
+
+tri :: proc(r: ^sdl.Renderer, a, tip, b: Vec2, base, top: [4]f32) {
+	fb := sdl.FColor{base.r, base.g, base.b, base.a}
+	ft := sdl.FColor{top.r, top.g, top.b, top.a}
+	verts := [3]sdl.Vertex{{position = {a.x, a.y}, color = fb}, {position = {tip.x, tip.y}, color = ft}, {position = {b.x, b.y}, color = fb}}
+	sdl.SetRenderDrawBlendMode(r, {.BLEND})
+	sdl.RenderGeometry(r, nil, &verts[0], 3, nil, 0)
+}
+
+draw_checkpoints :: proc(r: ^sdl.Renderer, s: ^State) {
+	ppu := px_per_u(s)
+	for i in 0 ..< s.room.checkpoint_n {
+		foot := s.room.checkpoints[i]
+		on := s.life.checkpoint == i + 1
+		col := on ? [4]f32{0.6, 1, 0.95, 0.95} : [4]f32{0.6, 0.65, 0.75, 0.5}
+		a := world_to_px(s, foot)
+		top := world_to_px(s, foot - {0, CHECKPOINT_POST_H})
+		thick_line(r, a, top, 0.12 * ppu, col)
+		glow := on ? 0.35 + 0.08 * math.sin(f32(s.frame_time) * 4) : 0.2
+		soft_ellipse(r, top, {glow * ppu, 0}, {0, glow * ppu}, col, {col.r, col.g, col.b, 0})
+	}
+}
+
+// Squishy's drawn size and how visible he is (mercy flicker).
+ball_look :: proc(s: ^State) -> (center: Vec2, radius, alpha: f32) {
+	rad := s.tuning.ball.radius
+	k: f32 = wounded(s) ? s.tuning.health.wound_scale : 1
+	alpha = 1
+	if s.life.mercy_t > 0 && math.mod(f32(s.frame_time), 0.14) < 0.07 do alpha = 0.35
+	// Smaller, but still sitting on what he sits on.
+	return s.ball.pos + {0, rad * (1 - k)}, rad * k, alpha
+}
+
+draw_splat :: proc(r: ^sdl.Renderer, s: ^State) {
+	if !s.life.dying do return
+	ppu := px_per_u(s)
+	lt := &s.tuning.look
+	a := 1 - clamp(s.life.dead_t / max(s.tuning.health.splat_time, 0.01), 0, 1) * 0.5
+	for d in s.life.drops {
+		p := world_to_px(s, d.pos)
+		soft_ellipse(r, p, {d.r * ppu, 0}, {0, d.r * ppu}, {lt.color_core.r, lt.color_core.g, lt.color_core.b, 0.8 * a}, {lt.color_rim.r, lt.color_rim.g, lt.color_rim.b, 0.6 * a})
+	}
+}
+
+// The fade to and from the checkpoint, over everything but the overlay.
+draw_fade :: proc(r: ^sdl.Renderer, s: ^State) {
+	ht := &s.tuning.health
+	k: f32
+	if s.life.dying do k = clamp((s.life.dead_t - ht.splat_time) / max(ht.fade_time, 0.01), 0, 1)
+	else if s.life.fade_in > 0 do k = s.life.fade_in / max(ht.fade_time, 0.01)
+	if k > 0 do fill_rect(r, {0, 0}, s.screen, {0.02, 0.03, 0.06, k})
+}
+
+// Health pips, top left beside the notch: full goo per hit left.
+draw_health :: proc(r: ^sdl.Renderer, s: ^State) {
+	ht := &s.tuning.health
+	pt := s.px_per_pt
+	lt := &s.tuning.look
+	left := s.life.dying ? 0 : max(ht.hits - s.life.wounds, 0)
+	for i in 0 ..< max(ht.hits, 1) {
+		c := Vec2{(24 + f32(i) * 26) * pt, 20 * pt}
+		if i < left {
+			soft_ellipse(r, c, {9 * pt, 0}, {0, 9 * pt}, lt.color_rim, lt.color_core)
+		} else {
+			ring(r, c, 9 * pt, {1, 1, 1, 0.35})
+		}
+	}
+}

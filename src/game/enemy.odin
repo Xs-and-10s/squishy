@@ -5,7 +5,7 @@ and come back a moment after they're defeated. A spiked one can't be rammed
 
 Touching a plain enemy at ball.speed_hit or faster hurts it ("speed is an
 attack", without a charge move); slower, it just bumps you away. There is no
-player health yet: a bad bump counts an "ouch" on the debug overlay.
+a bad bump is a hit (health.odin); the overlay counts them as "ouch".
 */
 package game
 
@@ -203,13 +203,13 @@ thump_land :: proc(s: ^State) {
 	}
 }
 
-// Bumped off an enemy, away along n: an "ouch".
+// Bumped off an enemy, away along n: a hit (health.odin). During mercy
+// you pass through instead.
 bump_off :: proc(s: ^State, n: Vec2) {
+	if !can_hurt(s) do return
 	b := &s.ball
 	bt := &s.tuning.ball
 	b.burst_t = 0
 	b.vel = n * bt.bump + Vec2{0, -bt.bump * 0.5}
-	b.hit_flash = 0.3
-	s.stats.ouches += 1
-	haptic(s, 0.9, 0.2)
+	hurt(s)
 }
