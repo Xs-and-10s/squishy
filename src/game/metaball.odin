@@ -190,7 +190,7 @@ draw_metaball :: proc(r: ^sdl.Renderer, s: ^State, center: Vec2, radius: f32) {
 	}
 	if is_critical(s) {
 		// Critical speed: the goo glows.
-		glow := 0.6 + 0.2 * math.sin(f32(s.frame_time) * 30)
+		glow := 0.6 + 0.2 * math.sin(f32(s.world_time) * 30)
 		rim = linalg.lerp(rim, [4]f32{0.85, 1, 1, 1}, glow)
 		core = linalg.lerp(core, [4]f32{0.3, 0.7, 1, 0.6}, glow * 0.6)
 	}

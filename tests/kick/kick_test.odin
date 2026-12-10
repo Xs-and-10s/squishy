@@ -1311,3 +1311,98 @@ phone_hang_tap_then_dash_with_a_recycled_touch_id :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// [round 3, 1] Every hang move launches like the thump: full burst speed
+// at once (no gravity eating N), so 0.1 s in it has gone about 3 u along
+// its line, whichever way. Then it eases off: N still tops out about where
+// the old high jump did.
+@(test)
+hang_moves_launch_explosively :: proc(t: ^testing.T) {
+	Move :: struct { deg: f32, kind: game.Kick_Kind }
+	for m in ([]Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {180, .Hang_Dash}, {45, .Air_Dash}, {90, .Thump}}) {
+		s := setup({34, 29.5})
+		// Upward moves away from the spiked enemy's platform overhead.
+		at := m.deg > 180 ? game.Vec2{44, 18} : {34, 18}
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = at, {0, 3}, 0
+		game.tick(s, DT)
+		testing.expect(t, game.start_hang(s), "hang")
+		run(s, 0.1)
+		p0 := s.ball.pos
+		d := game.snap8(dir_deg(m.deg))
+		game.swipe(s, d)
+		testing.expectf(t, s.stats.kicks[m.kind] == 1, "%v: no %v (%v)", m.deg, m.kind, s.log[0].kind)
+		run(s, 0.1)
+		went := linalg_dot(s.ball.pos - p0, d)
+		testing.expectf(t, went > 2.9, "%v: only %v u along in 0.1 s", m.deg, went)
+		if m.deg == 270 {
+			top := s.ball.pos.y
+			for _ in 0 ..< 120 {
+				game.tick(s, DT)
+				top = min(top, s.ball.pos.y)
+			}
+			testing.expectf(t, p0.y - top > 5.5 && p0.y - top < 8.5, "N rose %v u", p0.y - top)
+		}
+		free(s)
+	}
+}
+
+linalg_dot :: proc(a, b: game.Vec2) -> f32 {
+	return a.x * b.x + a.y * b.y
+}
+
+// [round 3, 2] The hang's slow motion is the whole world's: the enemies
+// (and the wind's streaks, the goo) run on the slowed clock too.
+@(test)
+hang_slows_the_whole_world :: proc(t: ^testing.T) {
+	travel :: proc(hang: bool) -> (enemy: f32, world: f64) {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = {50, 10}, {}, 0
+		run(s, 0.3) // the enemy gets going
+		if hang do game.start_hang(s)
+		x0, w0 := s.enemies[0].pos.x, s.world_time
+		run(s, 0.25)
+		return abs(s.enemies[0].pos.x - x0), s.world_time - w0
+	}
+	e_slow, w_slow := travel(true)
+	e_norm, w_norm := travel(false)
+	k := game.DEFAULT_TUNING.kick.hang_scale
+	testing.expectf(t, e_slow < e_norm * k * 1.5 && e_slow > 0, "enemy moved %v in a hang, %v without", e_slow, e_norm)
+	testing.expectf(t, abs(w_slow - w_norm * f64(k)) < 0.01, "world clock %v in a hang, %v without", w_slow, w_norm)
+}
+
+// [round 3, 4] The updraft reaches the ceiling: a flat disc rides it up and
+// is pressed there, still a disc.
+@(test)
+updraft_pins_the_disc_to_the_ceiling :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {57.5, 26}, {}, 0
+	game.tick(s, DT)
+	game.spin(s, 0)
+	run(s, 5)
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	testing.expectf(t, s.ball.ceiling && s.ball.pos.y < 2 + s.tuning.ball.radius + 0.1, "pinned to the ceiling (at %v)", s.ball.pos)
+	run(s, 1)
+	testing.expectf(t, s.ball.ceiling && s.ball.form == .Disc, "still pinned (at %v, %v)", s.ball.pos, s.ball.form)
+}
+
+// [round 3, 5] The sidewind across the top of the room (blowing right):
+// on edge (vertical) the disc is a sail and it carries you right; flat it
+// slices through and the wind hardly moves it.
+@(test)
+sidewind_sails_the_vertical_disc :: proc(t: ^testing.T) {
+	drift :: proc(tilt: f32) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = {16, 5}, {}, 0
+		game.tick(s, DT)
+		game.spin(s, tilt)
+		x0 := s.ball.pos.x
+		run(s, 0.6)
+		return s.ball.pos.x - x0
+	}
+	upright, flat := drift(90), drift(0)
+	testing.expectf(t, upright > 2.5, "vertical disc sailed only %v u", upright)
+	testing.expectf(t, upright > flat * 2, "vertical %v u vs flat %v u", upright, flat)
+}

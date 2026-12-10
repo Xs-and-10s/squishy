@@ -281,8 +281,15 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	// to come in reach (then it waits for that: a buffered jump or wall jump).
 	if down && dir.x != 0 && !b.grounded && air_dash_ok(s) && !surface_soon(s) {
 		b.used_dash = true
-		b.vel = dir * max(kt.dash_speed, linalg.dot(b.vel, dir))
-		b.dash_t = kt.dash_time
+		if b.hang_t > 0 {
+			// From a hang tap: the explosive launch, like every hang move.
+			start_jump(s)
+			burst(s, dir * kt.hang_dash, kt.hang_dash_carry)
+			b.dash_t = kt.hang_burst_time
+		} else {
+			b.vel = dir * max(kt.dash_speed, linalg.dot(b.vel, dir))
+			b.dash_t = kt.dash_time
+		}
 		finish_kick(s, .Air_Dash, b.pos - dir * ball_radius(s), -dir, dir)
 		return true
 	}
@@ -340,6 +347,7 @@ start_jump :: proc(s: ^State) {
 	b.jump_t = 0
 	b.jump_base, b.jump_v = 0, 0
 	b.dash_t = 0
+	b.burst_t = 0
 	b.hang_t = 0
 	b.coyote_t = 0 // a jump spends the grace
 }
@@ -386,29 +394,37 @@ hang_move :: proc(s: ^State, dir: Vec2) -> bool {
 	kt := &s.tuning.kick
 	if find_enemy(s, dir) >= 0 do return false
 	kind := Kick_Kind.None
+	speed, carry: f32
 	switch {
 	case dir == {0, -1}:
-		b.vel = {0, -kt.hang_high}
-		kind = .Hang_High_Jump
+		speed, carry, kind = kt.hang_high, kt.hang_high_carry, .Hang_High_Jump
 	case dir.y < -0.5:
-		b.vel = dir * kt.hang_oblique
-		kind = .Hang_Oblique_Jump
+		speed, carry, kind = kt.hang_oblique, kt.hang_oblique_carry, .Hang_Oblique_Jump
 	case dir.y == 0:
-		b.vel = {dir.x * kt.hang_dash, 0}
-		b.dash_t = kt.dash_time
-		kind = .Hang_Dash
+		speed, carry, kind = kt.hang_dash, kt.hang_dash_carry, .Hang_Dash
 	case dir == {0, 1}:
 		// Ground thump: all sideways speed gone, straight down hard.
-		b.vel = {0, kt.thump_speed}
-		kind = .Thump
+		speed, carry, kind = kt.thump_speed, kt.thump_speed, .Thump
 	case:
 		return false
 	}
-	dash := b.dash_t
 	start_jump(s) // ends the hang
-	if kind == .Hang_Dash do b.dash_t = dash
+	burst(s, dir * speed, carry)
+	if kind == .Hang_Dash do b.dash_t = kt.hang_burst_time // it hits like a dash
 	finish_kick(s, kind, b.pos - dir * ball_radius(s), -dir, dir)
 	return true
+}
+
+// Every hang move launches explosively, like the thump from on high: for
+// kick.hang_burst_time it flies at full speed (vel), no gravity, no
+// control, then eases to carry along the same line. A wall, floor or
+// ceiling in the way ends it.
+burst :: proc(s: ^State, vel: Vec2, carry: f32) {
+	b := &s.ball
+	b.vel, b.burst_vel, b.burst_carry = vel, vel, carry
+	b.burst_t = s.tuning.kick.hang_burst_time
+	b.burst_len = b.burst_t
+	b.burst_from, b.burst_at = b.pos, s.frame_time
 }
 
 refresh_air_moves :: proc(s: ^State) {

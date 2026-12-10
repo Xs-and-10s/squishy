@@ -53,7 +53,11 @@ ball_tick :: proc(s: ^State, dt: f32) {
 
 	switch b.form {
 	case .Ball:
-		ball_forces(s, sdt)
+		if b.burst_t > 0 {
+			b.vel = b.burst_vel // the burst: full speed, nothing else
+		} else {
+			ball_forces(s, sdt)
+		}
 	case .Disc:
 		disc_forces(s, sdt)
 	case .Duck:
@@ -68,6 +72,16 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb)
 
 	b.grounded, b.ceiling, b.wall_side = false, false, 0
+	if b.burst_t > 0 {
+		b.burst_t = max(b.burst_t - dt, 0)
+		hit := false
+		for c in contacts[:n] do if linalg.dot(c.normal, b.burst_vel) < 0 do hit = true
+		if hit || b.form != .Ball {
+			b.burst_t = 0 // ran into something: the collision has the say
+		} else if b.burst_t == 0 {
+			b.vel = linalg.normalize0(b.burst_vel) * b.burst_carry
+		}
+	}
 	for c in contacts[:n] {
 		if c.normal.y < -0.6 {
 			b.grounded = true
@@ -138,7 +152,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 gravity_scale :: proc(s: ^State) -> f32 {
 	b := &s.ball
 	at := &s.tuning.assist
-	if b.dash_t > 0 do return 0
+	if b.dash_t > 0 || b.burst_t > 0 do return 0
 	apex := !b.grounded && !b.sliding && b.coyote_t == 0 && abs(b.vel.y) < at.apex_band
 	g := b.vel.y < 0 ? 1 : s.tuning.ball.fall_gravity
 	return apex ? min(g, at.apex_gravity) : g
