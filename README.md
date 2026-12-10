@@ -65,7 +65,9 @@ wiggle quickly back and forth to spin (disc), click to tap. Because a mouse
 is only one finger, the keys also roll: **Left/Right** or **A/D**, so you can
 hold a direction and swipe at the same time.
 **O** turns the window between portrait and landscape, **R** puts the ball
-back at the start, **F1** toggles the debug overlay, **Esc** quits.
+back at the start, **F1** toggles the debug overlay, **Esc** quits. With the overlay on,
+the **WRP** and **RST** corner buttons warp into the sidewind or restart
+the room (on the phone too).
 
 ## iPhone
 

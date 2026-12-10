@@ -3,10 +3,11 @@ Hang tap effects, all additive-blended triangles (SDL_RenderGeometry with
 BLENDMODE_ADD): no shader needed.
 
 	charging   a glowing white ring closes in on Squishy as the hang runs
-	           down; the tighter it gets, the brighter and wider a sharp,
+	           down (or a ground-dash charge fills: the same light, no slow
+	           motion); the tighter it gets, the brighter and wider a sharp,
 	           pointed starburst grows from the goo (behind it a hot core
 	           glow, over it the spikes, so they pierce the goo's edge).
-	launch     a hang move fires: a flash, a shockwave ring where it left
+	launch     a hang move or a ground dash fires: a flash, a shockwave ring where it left
 	           from, and a hot streak trailing it for the burst.
 
 Every size and strength is under `look.hang_*` in tuning.json5.
@@ -18,10 +19,16 @@ import "core:math"
 import "core:math/linalg"
 import sdl "vendor:sdl3"
 
-// 0 as the hang starts, 1 as it runs out: how "charged" it looks.
-hang_charge :: proc(s: ^State) -> f32 {
-	if s.ball.hang_t <= 0 do return 0
-	return 1 - s.ball.hang_t / max(s.tuning.kick.hang_time, 0.001)
+// How "charged" Squishy looks, 0 to 1: a hang tap from its start to its
+// end, or a ground-dash charge (a thumb held on the column) filling up.
+// active is false when neither is going on.
+hang_charge :: proc(s: ^State) -> (g: f32, active: bool) {
+	b := &s.ball
+	if b.hang_t > 0 do return 1 - b.hang_t / max(s.tuning.kick.hang_time, 0.001), true
+	if b.charge_finger != 0 && b.grounded && s.tuning.abilities.ground_dash {
+		return clamp(b.charge_t / max(s.tuning.kick.dash_charge, 0.001), 0, 1), true
+	}
+	return 0, false
 }
 
 // Behind the goo: the closing ring and the hot core glow.
@@ -30,8 +37,7 @@ draw_hang_glow :: proc(r: ^sdl.Renderer, s: ^State) {
 	b := &s.ball
 	c_px := world_to_px(s, b.pos)
 	rad := s.tuning.ball.radius * px_per_u(s)
-	if b.hang_t > 0 {
-		g := hang_charge(s)
+	if g, on := hang_charge(s); on {
 		// The ring closes from hang_ring_far to hang_ring_near radii.
 		rr := rad * math.lerp(lt.hang_ring_far, lt.hang_ring_near, ease_in(g))
 		glow_ring(r, c_px, rr, rad * (0.25 + 0.2 * g), {1, 1, 1, 0.55 + 0.45 * g})
@@ -56,7 +62,7 @@ draw_hang_burst :: proc(r: ^sdl.Renderer, s: ^State) {
 	rad := s.tuning.ball.radius * px_per_u(s)
 
 	strength: f32
-	if b.hang_t > 0 do strength = 0.15 + 0.85 * ease_in(hang_charge(s))
+	if g, on := hang_charge(s); on do strength = 0.15 + 0.85 * ease_in(g)
 	// A flash on launch: the star at full strength, fading fast.
 	age := f32(s.frame_time - b.burst_at)
 	flash_t := lt.launch_fx_time * 0.5

@@ -98,13 +98,32 @@ band on the overlay) doesn't move you. Touching it:
   `thump_hits_spiked`. Thumping onto an enemy pops you up `attack_pop`
   (20, a full jump). Tap and lift
   first, or keep the finger down and swipe from it.
-- **on the ground: dash charge.** Hold it for `dash_charge` (0.2 s; the
+- **from disc form**: the same hang tap, and Squishy stays a disc through
+  the slow motion; a wiggle re-tilts (and ends the hang), a swipe is the
+  hang move as a ball. During a hang a wiggle anywhere counts
+  (`disc.hang_any_wiggle`), not only from the column. Going disc (or re-tilting) inside a wind zone gives
+  the hang tap back (`disc.wind_refreshes_hang`), so flights chain there:
+  sail the sidewind disc\, hang tap over the updraft, wiggle disc-, ride
+  up. Only in wind, or hang jump + disc would fly forever.
+- **on the ground: dash charge.** The same star grows while it charges (no
+  slow motion), and the dash launches like a hang move: a burst at full
+  speed, the flash and the streak. Hold it for `dash_charge` (0.2 s; the
   ring turns gold), then flick **E/W** to dash. A plain sideways swipe no
   longer dashes, so small moves stay small.
 
 **Coyote time.** For `coyote` (0.1 s) after rolling off an edge, a swipe
 up still jumps off the ground you just left (it beats a same-wall jump off
 the ledge's side).
+
+**Thumb distance sets your speed** (`thumb_fence`). Squishy's column
+grows toward where he's going as he speeds up; the thumb pushing him is a
+wall it can't grow past (the faint blue line on the overlay). So a thumb
+near the column holds a steady roll, a thumb farther out lets him build to
+a run, and pulling the thumb back in eases him down to match
+(`fence_ease`, no brake). Slide the thumb across to the other side and
+it's the turnaround skid (above `skid_speed`, with a squash).
+The distance is measured from where the camera puts Squishy at that speed,
+so his drifting back on screen as the camera leads him doesn't count.
 
 **Braking** (turning round, or landing against your motion) scales with
 how far from Squishy your finger is: `brake_near` (0.6x) just outside
@@ -215,6 +234,10 @@ ceiling: ride it up flat and it pins you to the ceiling, still a disc) lifts it
 like a sail. The round ball barely feels the updraft.
 
 - **Spin again** (from the band) in the air to change the tilt.
+- Each wind zone has a `pull` (room.odin): a disc in it is pulled toward
+  its middle line, the updraft's x (disc- and disc| only; disc\ and disc/
+  slide out on purpose), the sidewind's y. A level-wide wind gets 0: an
+  updraft lets you steer freely, a sidewind ride holds your height.
 - **Sidewind** across the top of the room (above the spiked enemy's
   platform, blowing right). Riding pose: tilt 45° with the downwind side
   down (right side down here). The wind pushes on the face, out and up, so
@@ -248,6 +271,13 @@ came during a hang tap, `quick!` that it started moving too soon after
 the touch that began the hang (`hang_dash_arm` for dashes, `hang_arm` for
 the rest), so the hang was given back and it was a plain swipe. `col touch: HANG` / `charge` / `hang used up` say what a
 touch on the column did; `wiggle 12: flat` a disc wiggle.
+
+Two buttons sit in the top-right corner, beside the Dynamic Island (only
+while the overlay is on). **WRP** drops Squishy at rest into the
+sidewind's upwind end with Hang Tap ready, to practise the sidewind,
+Hang Tap and updraft chain without the climb. **RST** restarts: the ball
+back at the start and the enemies back (the stats are kept). A tap on
+either lets go of every held finger.
 
 ## Not tested yet
 

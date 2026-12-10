@@ -22,6 +22,15 @@ Touch_Phase :: gestures.Touch_Phase
 Touch_Event :: gestures.Touch
 
 touch :: proc(s: ^State, e: Touch_Event) {
+	// Debug buttons in the overlay's top-right corner (warp, restart). The
+	// touch is never fed to the recognizer, so its moves and lift are
+	// ignored too.
+	if e.phase == .Down && s.tuning.debug_overlay {
+		for b in Debug_Button do if in_rect(debug_button_rect(s, b), e.pos) {
+			debug_press(s, b)
+			return
+		}
+	}
 	gestures.feed(&s.recognizer, e)
 	// iOS reuses touch ids (SDL's id is the UITouch object, which UIKit
 	// recycles): a new touch can carry the id of the tap that began the
@@ -91,7 +100,7 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 	case .Spin:
 		log_event(s, g.kind)
 		note_input(s, "wiggle %.0f: %s", g.angle, tilt_name(gestures.snap_tilt(g.angle)))
-		spin(s, g.angle)
+		spin(s, g.angle, g.finger)
 	case .Tap:
 		if s.ball.form != .Ball {
 			log_event(s, g.kind)
@@ -109,10 +118,19 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 move_intent :: proc(s: ^State) -> f32 {
 	sum := s.key_move
 	far: [2]f32 // left, right
+	fence: [2]f32 // pt to the farthest thumb each way
 	if s.key_move < 0 do far[0] = 1
 	if s.key_move > 0 do far[1] = 1
 	if s.screen.x > 0 {
 		ball_pt := world_to_px(s, s.ball.pos).x / s.px_per_pt
+		// The fence is measured from where the camera means to put Squishy,
+		// not where he is: at speed the camera leads him, so he drifts back
+		// on screen, and a fixed thumb would seem farther and farther away
+		// (he'd keep speeding up).
+		// Steady state, the camera sits lookahead s ahead of him, less the
+		// 1/camera_follow s it lags behind.
+		drift := s.tuning.camera_lookahead - 1 / max(s.tuning.camera_follow, 0.1)
+		anchor := ball_pt + s.ball.vel.x * drift * px_per_u(s) / s.px_per_pt
 		dead := neutral_half(s)
 		reach := max(s.tuning.ball.brake_reach_pt, 1)
 		for &f in s.recognizer.fingers {
@@ -122,13 +140,73 @@ move_intent :: proc(s: ^State) -> f32 {
 			if dx > dead {
 				sum += 1
 				far[1] = max(far[1], k)
+				fence[1] = max(fence[1], f.pos.x - anchor)
 			} else if dx < -dead {
 				sum -= 1
 				far[0] = max(far[0], k)
+				fence[0] = max(fence[0], anchor - f.pos.x)
 			}
 		}
 	}
 	m := clamp(sum, -1, 1)
 	s.ball.move_far = m < 0 ? far[0] : (m > 0 ? far[1] : 0)
+	// Keys have no thumb to fence the column: no cap.
+	s.ball.fence_pt = s.key_move != 0 ? 0 : (m < 0 ? fence[0] : (m > 0 ? fence[1] : 0))
 	return m
+}
+
+// The thumb fences Squishy's column. The column grows toward where he's
+// going as he speeds up (column_pt: its leading edge is neutral_half plus
+// pt_per_speed per u/s out); the thumb pushing him is a wall it can't grow
+// past. So the thumb's distance caps his speed: near the column a steady
+// roll, farther out a run, and pulling the thumb back in eases him down to
+// match (ball.fence_ease). 0 = no cap.
+fence_speed :: proc(s: ^State) -> f32 {
+	bt := &s.tuning.ball
+	if !bt.thumb_fence || s.ball.fence_pt <= 0 do return 0
+	room := s.ball.fence_pt - neutral_half(s) - bt.fence_margin_pt
+	return max(room / pt_per_speed(s), bt.fence_min_speed)
+}
+
+// How far (pt) the column's leading edge moves out per u/s of speed.
+pt_per_speed :: proc(s: ^State) -> f32 {
+	lead := px_per_u(s) / max(s.px_per_pt, 0.01) * s.tuning.neutral_lead
+	return max(lead + s.tuning.neutral_speed_pt * 0.5, 0.1)
+}
+
+// The overlay's debug buttons, right to left from the top-right corner.
+Debug_Button :: enum {
+	Restart, // the room as it started: ball at the start, enemies back
+	Warp,    // drop into the sidewind's upwind end, at rest, Hang Tap ready
+}
+
+DEBUG_BUTTON_PT :: 44
+
+// A debug button's rect, in pt: in the strip beside the notch / Dynamic
+// Island (above the overlay's status line), where play touches don't go.
+// A tap there is fine; only a swipe down from the corner opens Control
+// Center.
+debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
+	w := s.screen.x / s.px_per_pt
+	gap: f32 = 8
+	return {w - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
+}
+
+debug_press :: proc(s: ^State, b: Debug_Button) {
+	// Every finger starts over: a held move thumb is let go.
+	gestures.init(&s.recognizer, s.tuning.gestures)
+	switch b {
+	case .Restart:
+		stats := s.stats
+		s.enemies = {}
+		build_room(s)
+		reset_ball(s)
+		s.stats = stats
+		note_input(s, "debug: restart")
+	case .Warp:
+		reset_ball(s)
+		s.ball.pos = s.room.warp
+		s.camera = s.room.warp
+		note_input(s, "debug: warp to sidewind")
+	}
 }

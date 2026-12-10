@@ -924,6 +924,10 @@ disc_from_the_band :: proc(t: ^testing.T) {
 	for _ in 0 ..< 3 do game.update(s, f64(DT))
 	band_touch(s, false)
 	testing.expect(t, s.ball.hang_t > 0, "a band touch in the air starts the hang")
+	game.touch(s, {1, .Up, game.world_to_px(s, s.ball.pos) / 3 + {0, 120}, s.frame_time})
+	// One touch that lands on the column and wiggles: the hang it began was
+	// never meant, so it's given back.
+	s.ball.hang_t, s.ball.used_hang = 0, false
 	band_touch(s, true)
 	testing.expect_value(t, s.ball.form, game.Form.Disc)
 	testing.expect_value(t, s.ball.tilt, 0)
@@ -1617,4 +1621,215 @@ snappier_turnarounds :: proc(t: ^testing.T) {
 
 s_run_max :: proc() -> f32 {
 	return game.DEFAULT_TUNING.ball.run_max
+}
+
+// [polish 4, 1] The thumb fences Squishy's column: held close, a steady
+// roll that doesn't build; slid farther out, he speeds up; slid back in,
+// he eases down to match (still rolling, no brake).
+@(test)
+phone_thumb_distance_sets_speed :: proc(t: ^testing.T) {
+	s := phone({33, 29.5}) // the open runway to the right
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {70, 150})
+	for _ in 0 ..< 60 do thumb_frame(s)
+	near := s.ball.vel.x
+	testing.expectf(t, near > 2 && near < s.tuning.ball.roll_max - 2, "thumb near: %v u/s at %v move %v fence %v", near, s.ball.pos, s.ball.move, s.ball.fence_pt)
+	thumb_move(&th, {120, 0}, 10)
+	for _ in 0 ..< 40 do thumb_frame(s)
+	far := s.ball.vel.x
+	testing.expectf(t, far > near + 3, "thumb far: %v u/s (near %v)", far, near)
+	thumb_move(&th, {-120, 0}, 10)
+	for _ in 0 ..< 30 do thumb_frame(s)
+	back := s.ball.vel.x
+	testing.expectf(t, back < far - 3 && back > 1, "thumb back in: %v u/s (far %v)", back, far)
+	thumb_up(&th)
+}
+
+// [polish 4, 2] The ground dash launches like a hang move: full burst
+// speed at once (about 3 u in 0.1 s), with the launch's light. While the
+// charge fills, the same star grows as in a hang tap (no slow motion).
+@(test)
+ground_dash_bursts :: proc(t: ^testing.T) {
+	s := phone({33, 29.5})
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {0, 140})
+	for _ in 0 ..< 6 do thumb_frame(s)
+	g, on := game.hang_charge(s)
+	testing.expectf(t, on && g > 0.2 && g < 1, "charging star (%v, %v)", g, on)
+	testing.expect_value(t, s.ball.hang_t, f32(0)) // no slow motion
+	for _ in 0 ..< 10 do thumb_frame(s)
+	x0 := s.ball.pos.x
+	thumb_move(&th, {90, 0}, 4)
+	thumb_up(&th) // on the ground a column swipe fires on the lift
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground_Dash)
+	x0 = s.ball.pos.x
+	for _ in 0 ..< 6 do thumb_frame(s)
+	testing.expectf(t, s.ball.pos.x - x0 > 2.9, "only %v u in about 0.1 s", s.ball.pos.x - x0)
+	testing.expect(t, s.ball.burst_at > 0, "launch light")
+}
+
+// [polish 4, 5] Jumping into the updraft (x 55 to 60) with sideways speed
+// and going disc-: its pull keeps you in it, all the way up. In a
+// level-wide updraft (pull 0) you steer freely; a level-wide sidewind ride
+// holds your height.
+@(test)
+updraft_keeps_the_disc_in :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {56, 24}, {6, -8}, 0
+	game.tick(s, DT)
+	game.spin(s, 0)
+	out := false
+	for _ in 0 ..< 360 {
+		game.tick(s, DT)
+		if s.ball.pos.x > 60.2 || s.ball.pos.x < 54.8 do out = true
+	}
+	testing.expectf(t, !out && s.ball.form == .Disc, "slid out (at %v)", s.ball.pos)
+	testing.expectf(t, s.ball.pos.y < 10, "rode up (at %v)", s.ball.pos)
+
+	// Level-wide updraft, no middle: drift goes on.
+	w := setup({20, 29.5})
+	defer free(w)
+	w.room.winds[0] = {area = {2, 2, 60, 28}, vel = {0, -11}, pull = 0}
+	w.ball.pos, w.ball.vel, w.ball.coyote_t = {30, 24}, {6, -8}, 0
+	game.tick(w, DT)
+	game.spin(w, 0)
+	run(w, 1)
+	testing.expectf(t, w.ball.pos.x > 33, "level-wide updraft steers freely (x %v)", w.ball.pos.x)
+
+	// Level-wide sidewind, no middle: a disc\\ ride keeps its height.
+	h := setup({20, 29.5})
+	defer free(h)
+	h.room.winds[1] = {area = {2, 2, 60, 28}, vel = {10, 0}, pull = 0}
+	h.ball.pos, h.ball.vel, h.ball.coyote_t = {8, 16}, {}, 0
+	game.tick(h, DT)
+	game.spin(h, 45)
+	y0 := h.ball.pos.y
+	run(h, 1.5)
+	testing.expectf(t, abs(h.ball.pos.y - y0) < 0.6 && h.ball.pos.x > 18, "held %v -> %v", y0, h.ball.pos)
+}
+
+// [polish 4, 3 and 4] The chain, with thumb-like touches: ride the
+// sidewind disc\, tap Squishy's column over the updraft (a hang tap from
+// disc form: slow motion), then wiggle disc- from the column and ride the
+// updraft up. Going disc in the wind gave the hang tap back first.
+@(test)
+phone_sidewind_hang_updraft_chain :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {44, 5}, {}, 0
+	s.ball.used_hang = true // spent earlier in the jump
+	thumb_frame(s)
+	// Wiggle disc\ from the column (a there-and-back along 45°).
+	wig := thumb_down(s, 1, ball_pt(s) + {0, 130})
+	thumb_move(&wig, {20, 20}, 4)
+	thumb_move(&wig, {-20, -20}, 4)
+	thumb_up(&wig)
+	testing.expectf(t, s.ball.form == .Disc && s.ball.tilt == 45, "disc\\\\ (%v %v)", s.ball.form, s.ball.tilt)
+	testing.expect(t, !s.ball.used_hang, "going disc in the wind gave the hang tap back")
+	for i := 0; i < 240 && s.ball.pos.x < 56.5; i += 1 do thumb_frame(s)
+	testing.expectf(t, s.ball.pos.x >= 56.5 && s.ball.form == .Disc, "sailed to the updraft (%v)", s.ball.pos)
+	// Tap the column: hang tap, from disc form.
+	tap := thumb_down(s, 2, ball_pt(s) + {0, 130})
+	testing.expect(t, s.ball.hang_t > 0, "hang tap from disc form")
+	for _ in 0 ..< 3 do thumb_frame(s)
+	thumb_up(&tap)
+	for _ in 0 ..< 10 do thumb_frame(s) // getting your bearings, in slow motion
+	// Wiggle disc- from the column.
+	w2 := thumb_down(s, 3, ball_pt(s) + {90, 160}) // anywhere, in a hang
+	thumb_move(&w2, {26, 0}, 4)
+	thumb_move(&w2, {-26, 0}, 4)
+	thumb_up(&w2)
+	testing.expectf(t, s.ball.form == .Disc && s.ball.tilt == 0, "disc- (%v %v)", s.ball.form, s.ball.tilt)
+	testing.expect(t, s.ball.hang_t == 0, "the wiggle ended the hang")
+	y0 := s.ball.pos.y
+	for _ in 0 ..< 60 do thumb_frame(s)
+	testing.expectf(t, s.ball.pos.x > 54.8 && s.ball.pos.x < 60.2 && s.ball.pos.y <= y0 + 0.2, "riding the updraft (%v from y %v)", s.ball.pos, y0)
+}
+
+// [polish 4, round 2] Both: the thumb on the side you're going fences your
+// speed; slide it across to the other side and it's a turnaround skid
+// (from fence speed too, not only above roll_max), with a squash.
+@(test)
+phone_fence_then_skid :: proc(t: ^testing.T) {
+	s := phone({33, 29.5})
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {70, 150})
+	for _ in 0 ..< 50 do thumb_frame(s)
+	v0 := s.ball.vel.x
+	testing.expectf(t, v0 > 4.5, "rolling at fence speed (%v)", v0)
+	thumb_move(&th, {-170, 0}, 6) // across Squishy to the other side
+	skidded := false
+	stop := -1
+	for i in 0 ..< 30 {
+		thumb_frame(s)
+		skidded ||= s.ball.skidding
+		if s.ball.vel.x <= 0 && stop < 0 do stop = i
+	}
+	testing.expectf(t, skidded && stop >= 0 && stop < 12, "skid: %v, stopped after %v frames (from %v u/s)", skidded, stop, v0)
+	thumb_up(&th)
+}
+
+// [polish 4, round 2] During a hang tap, a wiggle anywhere makes the disc
+// (no need to find the column again); without a hang it must start there.
+@(test)
+phone_hang_wiggle_anywhere :: proc(t: ^testing.T) {
+	for hang in ([]bool{true, false}) {
+		s := phone({20, 29.5})
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
+		thumb_frame(s)
+		if hang {
+			tap := thumb_down(s, 1, ball_pt(s) + {0, 130})
+			for _ in 0 ..< 3 do thumb_frame(s)
+			thumb_up(&tap)
+			testing.expect(t, s.ball.hang_t > 0, "hang")
+		}
+		w := thumb_down(s, 2, ball_pt(s) + {110, 160})
+		thumb_move(&w, {26, 0}, 4)
+		thumb_move(&w, {-26, 0}, 4)
+		thumb_up(&w)
+		if hang do testing.expectf(t, s.ball.form == .Disc, "hang: off-column wiggle made no disc (%v)", s.ball.form)
+		else do testing.expectf(t, s.ball.form == .Ball, "no hang: off-column wiggle made a disc")
+		free(s)
+	}
+}
+
+// [PR 6] Debug warp: a tap on the overlay's WRP corner button drops
+// Squishy at rest in the sidewind with Hang Tap ready; a column touch then
+// starts the hang. The button tap moves nothing and is no swipe.
+@(test)
+phone_debug_warp :: proc(t: ^testing.T) {
+	s := phone({34, 29.5})
+	defer free(s)
+	s.ball.used_hang = true
+	mv := thumb_down(s, 1, ball_pt(s) + {120, 150}) // a held move thumb
+	q := game.debug_button_rect(s, .Warp)
+	btn := thumb_down(s, 2, {q.x + q.w * 0.5, q.y + q.h * 0.5})
+	thumb_up(&btn)
+	testing.expect(t, abs(s.ball.pos.x - s.room.warp.x) < 0.5 && abs(s.ball.pos.y - s.room.warp.y) < 0.5, "warped to the sidewind")
+	testing.expect(t, !s.ball.used_hang && s.ball.hang_t == 0, "hang tap ready")
+	testing.expect(t, s.stats.kicks == {}, "the button tap is no kick")
+	thumb_up(&mv)
+	for _ in 0 ..< 3 do thumb_frame(s)
+	col := thumb_down(s, 3, ball_pt(s))
+	testing.expect(t, s.ball.hang_t > 0, "column touch hangs after the warp")
+	thumb_up(&col)
+}
+
+// [PR 6] Debug restart: RST puts the ball back at the start and the
+// enemies back, keeping the stats.
+@(test)
+phone_debug_restart :: proc(t: ^testing.T) {
+	s := phone({44, 20})
+	defer free(s)
+	for &e in s.enemies do if e.alive && !e.spiked do e.alive, e.respawn = false, 99
+	s.stats.defeated = 1
+	q := game.debug_button_rect(s, .Restart)
+	btn := thumb_down(s, 2, {q.x + 1, q.y + 1})
+	thumb_up(&btn)
+	alive := 0
+	for e in s.enemies do if e.alive do alive += 1
+	testing.expect_value(t, alive, 2)
+	testing.expect(t, abs(s.ball.pos.x - s.room.start.x) < 0.5, "ball back at the start")
+	testing.expect_value(t, s.stats.defeated, 1)
 }

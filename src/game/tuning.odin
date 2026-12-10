@@ -75,10 +75,15 @@ Ball_Tuning :: struct {
 	critical_jump:   f32, // jump speed times this at critical speed
 	fall_gravity:    f32, // gravity times this while falling (SMW: heavier down than up)
 	wall_slide:      f32, // in the air, holding into a wall: slide down it no faster than this
+	thumb_fence:     bool, // the thumb pushing you is a wall Squishy's column can't grow past: its distance caps your speed
+	fence_margin_pt: f32, // ...the column stops this short of the thumb
+	fence_min_speed: f32, // ...but you always roll at least this fast
+	fence_ease:      f32, // ...slowing to the cap this hard when the thumb comes in (u/s^2)
 	brake:           f32, // decel when holding against your motion, finger far from Squishy...
 	brake_near:      f32, // ...times this with the finger just outside Squishy's column
 	brake_reach_pt:  f32, // pt beyond the column at which braking is full
-	skid:            f32, // turning round faster than roll_max: braking times this (a skid that kills momentum)
+	skid:            f32, // turning round faster than skid_speed: braking times this (a skid that kills momentum)
+	skid_speed:      f32,
 	ground_friction: f32, // decel with nothing held
 	air_accel:       f32,
 	air_brake:       f32, // in the air, holding against your sideways motion: decel this hard (a turnaround)
@@ -171,11 +176,12 @@ Disc_Tuning :: struct {
 	max_speed:       f32,
 	air_control:     f32, // accel from holding left/right in disc form
 	wall_slide:      f32, // flying into a wall: back to a ball, wall sliding this many s without holding (0 = off)
+	hang_any_wiggle: bool, // during a hang tap a wiggle anywhere makes the disc (else only from Squishy's column)
+	wind_refreshes_hang: bool, // going disc (or re-tilting) in an updraft or sidewind gives the hang tap back
 	hits_enemies:    bool, // flying into an enemy: back to a ball; plain ones take a hit, spiked ones hurt you
 	ride_gravity:    f32, // in a sidewind, tilted downwind side down (riding): gravity times this...
 	ride_speed:      f32, // ...carried along at this times the wind's speed...
 	ride_grip:       f32, // ...1/s, how fast it takes that speed...
-	ride_pull:       f32, // ...1/s^2 per u, pulled toward the middle of the wind band...
 	ride_damp:       f32, // ...1/s, and bobbing up and down there dies away this fast
 	exit_push:       f32, // in a sidewind, tilted upwind side down: pushed down out of it this hard (u/s^2)
 	enter_keep:      f32, // fraction of velocity kept on turning into a disc
@@ -243,7 +249,7 @@ DEFAULT_TUNING :: Tuning {
 		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
 		critical_speed = 12.5, critical_jump = 1.2,
 		fall_gravity = 1.5, wall_slide = 2,
-		brake = 80, brake_near = 0.6, brake_reach_pt = 120, skid = 1.5, ground_friction = 28,
+		thumb_fence = true, fence_margin_pt = 4, fence_min_speed = 3, fence_ease = 40, brake = 80, brake_near = 0.6, brake_reach_pt = 120, skid = 1.5, skid_speed = 4, ground_friction = 28,
 		air_accel = 42, air_brake = 70, air_max = 9, air_drag = 0.15,
 		bounce = 0.35, bounce_min = 9,
 		speed_hit = 12.5, bump = 7, updraft_push = 0.25,
@@ -264,7 +270,7 @@ DEFAULT_TUNING :: Tuning {
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
 	},
 	disc = {
-		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, wall_slide = 1, hits_enemies = true, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_pull = 14, ride_damp = 6, exit_push = 40,
+		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, wall_slide = 1, hits_enemies = true, wind_refreshes_hang = true, hang_any_wiggle = true, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_damp = 6, exit_push = 40,
 		max_speed = 22, air_control = 6, enter_keep = 1,
 		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
 	},

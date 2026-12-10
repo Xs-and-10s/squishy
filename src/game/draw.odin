@@ -275,7 +275,17 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	// Squishy's column: hold left of it to roll left, right of it to roll
 	// right; touch it for a hang (air) or dash charge (ground).
 	cpt, hpt := column_pt(s)
-	fill_rect(r, {(cpt - hpt) * pt, 0}, {hpt * 2 * pt, s.screen.y}, {1, 1, 1, 0.035})
+	lo, hi := cpt - hpt, cpt + hpt
+	if b.fence_pt > 0 && s.tuning.ball.thumb_fence {
+		// The thumb fences it: a faint line where it is, the column stops short.
+		bp := ball_px.x / pt
+		fx := bp + (b.move > 0 ? b.fence_pt : -b.fence_pt)
+		edge := fx - b.move * s.tuning.ball.fence_margin_pt
+		if b.move > 0 do hi = min(hi, edge)
+		else do lo = max(lo, edge)
+		fill_rect(r, {fx * pt - pt, 0}, {2 * pt, s.screen.y}, {0.4, 0.7, 1, 0.12})
+	}
+	fill_rect(r, {lo * pt, 0}, {max(hi - lo, 0) * pt, s.screen.y}, {1, 1, 1, 0.035})
 
 	// Fingers: blue = moving the ball, yellow = stroke, grey = done.
 	for &f in s.recognizer.fingers {
@@ -331,6 +341,16 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		a := clamp(1 - age / 4, 0.15, 1) * (i == 0 ? 1 : 0.7)
 		text(r, s, x, y, fmt.ctprintf("%s", kick_name(e.kind)), {1, 0.95, 0.7, a})
 		y += line
+	}
+	// The debug buttons (top-right corner).
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP"}
+	for b in Debug_Button {
+		q := debug_button_rect(s, b)
+		p := Vec2{q.x, q.y} * s.px_per_pt
+		size := Vec2{q.w, q.h} * s.px_per_pt
+		fill_rect(r, p, size, {1, 1, 1, 0.12})
+		cw := f32(sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE) * ts
+		text(r, s, p.x + (size.x - 3 * cw) * 0.5, p.y + (size.y - cw) * 0.5, labels[b], {1, 1, 1, 0.7})
 	}
 	stats := fmt.ctprintf("defeated %d  ouch %d", s.stats.defeated, s.stats.ouches)
 	text(r, s, x, s.screen.y - line * 1.6, stats, {1, 1, 1, 0.5})

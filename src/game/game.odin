@@ -34,6 +34,8 @@ Ball :: struct {
 	ceiling:      bool,
 	move:         f32, // -1, 0, +1: what the fingers (or keys) ask for
 	move_far:     f32, // 0 to 1: how far from Squishy that finger is (braking strength)
+	skidding:     bool, // turning round at speed (for the squash, once)
+	fence_pt:     f32, // pt from Squishy to the farthest thumb pushing the way he goes (0 = none, keys)
 	coyote_t:     f32, // s left in which a ground jump still works after rolling off an edge
 	wall_coyote_t: f32, // s left in which a wall jump still works after leaving a wall...
 	wall_last:    int,  // ...that wall's side (-1 left, +1 right)...

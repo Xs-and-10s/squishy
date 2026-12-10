@@ -62,11 +62,17 @@
     critical_jump: 1.2,   // jump speed times this at critical speed
     fall_gravity: 1.5,    // gravity times this while falling (SMW: heavier down than up)
     wall_slide: 2,        // in the air, holding into a wall: stick and slide down this slowly
+    thumb_fence: true,    // the thumb pushing you is a wall Squishy's column can't grow past, so its
+                          // distance caps your speed: near the column a roll, farther out a run;
+                          // pull it back in and you ease down to match
+    fence_margin_pt: 4,   // the column stops this short of the thumb
+    fence_min_speed: 3,   // you always roll at least this fast
+    fence_ease: 40,       // slowing to the cap this hard when the thumb comes in
     brake: 80,            // turning round (or landing against your motion), finger far away...
     brake_near: 0.6,      // ...times this with the finger just outside Squishy's column
     brake_reach_pt: 120,  // pt beyond the column for full braking
-    skid: 1.5,            // turning round faster than roll_max: braking times this (Mario 64-style
-                          // skid: momentum dies fast when you ask to go the other way)
+    skid: 1.5,            // turning round faster than skid_speed: braking times this (Mario 64-style
+    skid_speed: 4,        // skid: momentum dies fast when you ask to go the other way, with a squash)
     ground_friction: 28,  // slowing down with nothing held (after `coast` at speed)
     air_accel: 42,        // holding left/right in the air
     air_brake: 70,        // ...against your sideways motion: a quick turnaround
@@ -209,6 +215,10 @@
     air_control: 6,       // holding left/right in disc form
     wall_slide: 1,        // flying into a wall: back to a ball and straight into a wall slide, held
                           // this many s without holding toward the wall (0 = off: drop like a log)
+    hang_any_wiggle: true, // during a hang tap a wiggle anywhere makes (or re-tilts) the disc
+    wind_refreshes_hang: true, // going disc (or re-tilting) in an updraft or sidewind gives the hang tap
+                          // back, so flights chain there: disc, hang tap, disc... (only in wind:
+                          // anywhere, hang jump + disc could fly forever)
     hits_enemies: true,   // flying into an enemy: back to a ball and bounce off; a plain one takes
                           // a hit like a kick, a spiked one hurts you
     // Sidewinds. Riding pose = tilted 45° downwind side down (wind blowing right: right side
@@ -218,8 +228,8 @@
     ride_gravity: 0.1,    // riding: gravity times this
     ride_speed: 1.1,      // ...carried at this times the wind's speed
     ride_grip: 2.5,       // ...1/s: how fast it picks that speed up
-    ride_pull: 14,        // ...pulled toward the band's middle (per u off it)
-    ride_damp: 6,         // ...and bobbing there dies away this fast
+    ride_damp: 6,         // ...bobbing dies away this fast (each wind zone's `pull`, in room.odin,
+                          // holds you to its middle; 0 = level-wide: you keep your height)
     exit_push: 40,        // tilted upwind side down: pushed down out of the wind this hard
     enter_keep: 1,        // velocity kept on turning into a disc
     duck_on_ground: true, // spin on the ground: duck into a flat slide
