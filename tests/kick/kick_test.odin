@@ -1387,22 +1387,59 @@ updraft_pins_the_disc_to_the_ceiling :: proc(t: ^testing.T) {
 	testing.expectf(t, s.ball.ceiling && s.ball.form == .Disc, "still pinned (at %v, %v)", s.ball.pos, s.ball.form)
 }
 
-// [round 3, 5] The sidewind across the top of the room (blowing right):
-// on edge (vertical) the disc is a sail and it carries you right; flat it
-// slices through and the wind hardly moves it.
-@(test)
-sidewind_sails_the_vertical_disc :: proc(t: ^testing.T) {
-	drift :: proc(tilt: f32) -> f32 {
-		s := setup({20, 29.5})
-		defer free(s)
-		s.ball.pos, s.ball.vel, s.ball.coyote_t = {16, 5}, {}, 0
+// [round 3, 5, redone] The sidewind across the top of the room (x 12 to
+// 54, y 2 to 8, blowing right). Riding pose = 45° downwind side down: it's
+// carried along, held in the band, over the wall's top (x 52, top y 6)
+// and out into the updraft. 45° the other way drops out fast; on edge it's
+// blown along a little and drops. Mirrored for a wind blowing left.
+Wind_Run :: struct {
+	in_band_t: f32, // s spent in the band before first leaving it
+	x_end:     f32,
+	left_by:   f32, // x where it first left the band
+}
+
+wind_run :: proc(tilt: f32, start, vel: game.Vec2, wind_x: f32, secs: f32) -> Wind_Run {
+	s := setup({20, 29.5})
+	defer free(s)
+	for &w in s.room.winds[:s.room.wind_n] do if w.vel.x != 0 do w.vel.x = wind_x
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = start, vel, 0
+	game.tick(s, DT)
+	game.spin(s, tilt)
+	r := Wind_Run{left_by = -1}
+	entered := false
+	for t := f32(0); t < secs; t += DT {
 		game.tick(s, DT)
-		game.spin(s, tilt)
-		x0 := s.ball.pos.x
-		run(s, 0.6)
-		return s.ball.pos.x - x0
+		p := s.ball.pos
+		inside := p.x >= 12 && p.x <= 54 && p.y >= 2 && p.y <= 8
+		entered ||= inside
+		if entered && r.left_by < 0 {
+			if inside do r.in_band_t = t
+			else do r.left_by = p.x
+		}
 	}
-	upright, flat := drift(90), drift(0)
-	testing.expectf(t, upright > 2.5, "vertical disc sailed only %v u", upright)
-	testing.expectf(t, upright > flat * 2, "vertical %v u vs flat %v u", upright, flat)
+	r.x_end = s.ball.pos.x
+	return r
+}
+
+@(test)
+sidewind_riding_pose :: proc(t: ^testing.T) {
+	// Blowing right, right side down: rides all the way and over the wall.
+	ride := wind_run(45, {16, 5}, {}, 10, 5)
+	testing.expectf(t, ride.left_by > 53.5, "fell out of the band at x %v", ride.left_by)
+	testing.expectf(t, ride.x_end > 54, "didn't clear the wall (ended at x %v)", ride.x_end)
+	// Jumping up into it (rising fast) and going disc: caught, held in.
+	caught := wind_run(45, {20, 9}, {0, -9}, 10, 2)
+	testing.expectf(t, caught.left_by < 0 || caught.left_by > 35, "jumped in, fell out at x %v", caught.left_by)
+	// The other 45°: out and down, fast.
+	out := wind_run(135, {16, 5}, {}, 10, 1)
+	testing.expectf(t, out.left_by >= 0 && out.in_band_t < 0.4, "135 stayed in %v s", out.in_band_t)
+	// On edge: blown right, then drops out.
+	edge := wind_run(90, {16, 5}, {}, 10, 1.5)
+	testing.expectf(t, edge.left_by > 16.5 && edge.in_band_t < 1, "vertical: in %v s, left at x %v", edge.in_band_t, edge.left_by)
+	// Mirrored: blowing left, left side down rides left.
+	west := wind_run(135, {48, 5}, {}, -10, 3.5)
+	testing.expectf(t, west.left_by < 0 || west.left_by < 13, "west ride fell out at x %v", west.left_by)
+	testing.expectf(t, west.x_end < 20, "west ride ended at x %v", west.x_end)
+	westout := wind_run(45, {48, 5}, {}, -10, 1)
+	testing.expectf(t, westout.in_band_t < 0.4, "west, 45 stayed in %v s", westout.in_band_t)
 }

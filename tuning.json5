@@ -198,6 +198,16 @@
     lift: 0.55,
     max_speed: 22,
     air_control: 6,       // holding left/right in disc form
+    // Sidewinds. Riding pose = tilted 45° downwind side down (wind blowing right: right side
+    // down): the wind pushes on its face, out and up, so it's light and carried along, held
+    // in the band. Tilted the other way, it's pushed down and out. On edge (vertical) it's
+    // just blown along and drops; flat it slices through.
+    ride_gravity: 0.1,    // riding: gravity times this
+    ride_speed: 1.1,      // ...carried at this times the wind's speed
+    ride_grip: 2.5,       // ...1/s: how fast it picks that speed up
+    ride_pull: 14,        // ...pulled toward the band's middle (per u off it)
+    ride_damp: 6,         // ...and bobbing there dies away this fast
+    exit_push: 40,        // tilted upwind side down: pushed down out of the wind this hard
     enter_keep: 1,        // velocity kept on turning into a disc
     duck_on_ground: true, // spin on the ground: duck into a flat slide
     duck_radius: 0.6,     // ducked collider, times the ball's (slides under low gaps)

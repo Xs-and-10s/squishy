@@ -81,10 +81,10 @@ build_room :: proc(s: ^State) {
 	add_wind(r, {{55, 2, 5, 28}, {0, -11}})
 
 	// A sidewind across the top of the room, blowing right: from the spiked
-	// enemy's platform, jump up into it and go disc. On edge (vertical) the
-	// disc is a sail and it carries you right, over the wall to the
-	// updraft; flat it slices through, so you can work back against it.
-	add_wind(r, {{12, 3, 38, 7}, {10, 0}})
+	// enemy's platform, jump up into it and go disc tilted right side down
+	// (the riding pose): it carries you right, over the wall's top and into
+	// the updraft. Tilt the other way to drop out of it.
+	add_wind(r, {{12, 2, 42, 6}, {10, 0}})
 
 	spawn_enemy(s, {pos = {28, 28.45}, x0 = 25.6, x1 = 30.4, spiked = false})
 	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
@@ -104,6 +104,15 @@ add_wind :: proc(r: ^Room, w: Wind) {
 
 in_rect :: proc(rect: Rect, p: Vec2) -> bool {
 	return p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h
+}
+
+// The sidewind zone p is in (the strongest sideways one), if any.
+sidewind_at :: proc(s: ^State, p: Vec2) -> (z: Wind, ok: bool) {
+	for w in s.room.winds[:s.room.wind_n] {
+		if !in_rect(w.area, p) || abs(w.vel.x) <= abs(w.vel.y) do continue
+		if !ok || abs(w.vel.x) > abs(z.vel.x) do z, ok = w, true
+	}
+	return
 }
 
 // The air's velocity at p (u/s, y down).

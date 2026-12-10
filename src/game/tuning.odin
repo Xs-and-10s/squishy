@@ -166,6 +166,12 @@ Disc_Tuning :: struct {
 	lift:            f32, // fraction of the across-face speed it loses that becomes along-edge speed
 	max_speed:       f32,
 	air_control:     f32, // accel from holding left/right in disc form
+	ride_gravity:    f32, // in a sidewind, tilted downwind side down (riding): gravity times this...
+	ride_speed:      f32, // ...carried along at this times the wind's speed...
+	ride_grip:       f32, // ...1/s, how fast it takes that speed...
+	ride_pull:       f32, // ...1/s^2 per u, pulled toward the middle of the wind band...
+	ride_damp:       f32, // ...1/s, and bobbing up and down there dies away this fast
+	exit_push:       f32, // in a sidewind, tilted upwind side down: pushed down out of it this hard (u/s^2)
 	enter_keep:      f32, // fraction of velocity kept on turning into a disc
 	duck_on_ground:  bool, // spin on the ground: duck into a flat slide
 	duck_radius:     f32, // collider radius while ducked, times the ball's
@@ -247,7 +253,7 @@ DEFAULT_TUNING :: Tuning {
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
 	},
 	disc = {
-		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55,
+		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_pull = 14, ride_damp = 6, exit_push = 40,
 		max_speed = 22, air_control = 6, enter_keep = 1,
 		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
 	},

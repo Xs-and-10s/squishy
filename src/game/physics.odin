@@ -293,6 +293,7 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 disc_forces :: proc(s: ^State, dt: f32) {
 	b := &s.ball
 	dc := &s.tuning.disc
+	if ride_sidewind(s, dt) do return
 	b.vel.y += s.tuning.ball.gravity * dc.gravity_scale * dt
 	b.vel.x += b.move * dc.air_control * dt
 
@@ -312,6 +313,38 @@ disc_forces :: proc(s: ^State, dt: f32) {
 	b.vel += n * dvn + t * dvt + downhill * abs(dvn) * dc.lift * slope
 
 	if sp := speed(b.vel); sp > dc.max_speed do b.vel *= dc.max_speed / sp
+}
+
+// Sidewinds. A plate in the wind is pushed along its face's normal: blowing
+// right, a disc tilted right side down (45°) is pushed right and up, the
+// other 45° right and down, on edge straight right (no lift), flat hardly
+// at all. Real physics only holds a sail up while it's moving against the
+// air, so the riding pose is helped to feel light: gravity mostly off,
+// carried at about the wind's speed, and pulled softly toward the band's
+// middle so a wobble doesn't knock you out. The other 45° is pushed down
+// and out. Returns true when riding (the plate forces are replaced).
+ride_sidewind :: proc(s: ^State, dt: f32) -> bool {
+	b := &s.ball
+	dc := &s.tuning.disc
+	z, ok := sidewind_at(s, b.pos)
+	if !ok do return false
+	side := math.sign(z.vel.x)
+	down_right := b.tilt == 45
+	down_left := b.tilt == 135
+	riding := (side > 0 && down_right) || (side < 0 && down_left)
+	exiting := (side > 0 && down_left) || (side < 0 && down_right)
+	if exiting {
+		b.vel.y += dc.exit_push * dt
+		return false // and the plate forces as usual (blown along)
+	}
+	if !riding do return false
+	b.vel.y += s.tuning.ball.gravity * dc.ride_gravity * dt
+	target := z.vel.x * dc.ride_speed
+	b.vel.x += (target - b.vel.x) * min(dc.ride_grip * dt, 1)
+	b.vel.x += b.move * dc.air_control * dt
+	mid := z.area.y + z.area.h * 0.5
+	b.vel.y += ((mid - b.pos.y) * dc.ride_pull - b.vel.y * dc.ride_damp) * dt
+	return true
 }
 
 duck_forces :: proc(s: ^State, dt: f32) {

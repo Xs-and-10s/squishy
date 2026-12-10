@@ -211,8 +211,14 @@ like a sail. The round ball barely feels the updraft.
 
 - **Spin again** (from the band) in the air to change the tilt.
 - **Sidewind** across the top of the room (above the spiked enemy's
-  platform, blowing right): go disc in it on edge (vertical) and it's a sail
-  that carries you right, toward the updraft; flat it slices through.
+  platform, blowing right). Riding pose: tilt 45° with the downwind side
+  down (right side down here). The wind pushes on the face, out and up, so
+  it's light (`ride_gravity`), carried at about the wind's speed
+  (`ride_speed`) and pulled softly toward the band's middle (`ride_pull`,
+  `ride_damp`): it rides you over the wall's top into the updraft. Tilt the
+  other 45° to get pushed down and out (`exit_push`). On edge it's just
+  blown along and drops; flat it slices through. Mirrored for a wind
+  blowing left.
 - Measured headless: dropped into the updraft, the flat disc rises about
   11 u in 2 s and is still climbing (about 6 u/s); 45° dives out of it
   sideways; on edge it just drops.
