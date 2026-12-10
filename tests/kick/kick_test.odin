@@ -1046,28 +1046,81 @@ phone_duck_slide_while_running :: proc(t: ^testing.T) {
 	testing.expectf(t, s.ball.vel.x < -2, "sliding left (%v at %v)", s.ball.vel, s.ball.pos)
 }
 
-// With kick.hang_arm set (off by default), a quick sideways swipe that
-// happens to start on Squishy's column is just a swipe: no hang, no dash.
-@(test)
-phone_quick_band_swipe_no_dash :: proc(t: ^testing.T) {
-	s := phone({34, 29.5})
-	defer free(s)
-	s.tuning.kick.hang_arm = 0.1
-	s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 20}, {}, 0
-	for _ in 0 ..< 3 do thumb_frame(s)
-	th := thumb_down(s, 1, ball_pt(s) + {5, 120})
-	thumb_move(&th, {80, 0}, 4)
-	thumb_up(&th)
-	for _ in 0 ..< 6 do thumb_frame(s)
-	testing.expectf(t, s.stats.kicks[.Hang_Dash] == 0 && s.stats.kicks[.Air_Dash] == 0, "dashed: %v", s.stats.kicks)
-	testing.expect(t, s.ball.hang_t == 0 && !s.ball.used_hang, "no hang spent")
+// A real thumb: it lands, wobbles a few pt while it settles (settle
+// frames), then the stroke eases in and speeds up (it doesn't jump to full
+// speed on the first frame like thumb_move).
+thumb_stroke :: proc(th: ^Thumb, d: game.Vec2, settle: int) {
+	wobble := []game.Vec2{{2, 1}, {-1, 2}, {1, -2}, {-2, -1}}
+	for i in 0 ..< settle {
+		game.touch(th.s, {th.id, .Move, th.p + wobble[i % len(wobble)], th.s.frame_time})
+		thumb_frame(th.s)
+	}
+	weights := []f32{1, 2, 4, 7, 10, 12}
+	sum: f32
+	for w in weights do sum += w
+	for w in weights {
+		th.p += d * (w / sum)
+		game.touch(th.s, {th.id, .Move, th.p, th.s.frame_time})
+		thumb_frame(th.s)
+	}
+}
 
-	// Tap, hold a beat, then swipe: that's the hang dash.
-	th = thumb_down(s, 2, ball_pt(s) + {0, 120})
-	for _ in 0 ..< 12 do thumb_frame(s)
-	thumb_move(&th, {80, 0}, 4)
-	thumb_up(&th)
-	testing.expect_value(t, s.stats.kicks[.Hang_Dash], 1)
+// Squishy mid-air, nothing in reach, hang unspent.
+phone_air :: proc() -> ^game.State {
+	s := phone({34, 29.5})
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
+	for _ in 0 ..< 3 do thumb_frame(s)
+	return s
+}
+
+dashes :: proc(s: ^game.State) -> int {
+	return s.stats.kicks[.Hang_Dash] + s.stats.kicks[.Air_Dash]
+}
+
+// [pass 2, 1] A quick sideways thumb swipe in the air that happens to start
+// on Squishy's column is not a dash (kick.hang_dash_arm): every dash
+// direction, short and long, crisp and with a settle wobble first. The
+// hang it began is given back, and a real hang tap afterwards still dashes.
+@(test)
+phone_quick_sideways_from_column_no_dash :: proc(t: ^testing.T) {
+	for deg in ([]f32{0, 180, 45, 135}) {
+		for l in ([]f32{50, 120}) {
+			for settle in 0 ..= 3 {
+				s := phone_air()
+				th := thumb_down(s, 1, ball_pt(s) + {4, 130})
+				thumb_stroke(&th, dir_deg(deg) * l, settle)
+				thumb_up(&th)
+				for _ in 0 ..< 4 do thumb_frame(s)
+				testing.expectf(t, dashes(s) == 0, "swipe %v, %v pt, settle %v: dashed (%v)", deg, l, settle, s.log[0].kind)
+				testing.expectf(t, s.ball.hang_t == 0 && !s.ball.used_hang, "swipe %v, settle %v: hang spent or still slow", deg, settle)
+
+				// Then a real hang tap: tap, lift, swipe that way. It dashes.
+				tap := thumb_down(s, 2, ball_pt(s) + {0, 130})
+				for _ in 0 ..< 3 do thumb_frame(s)
+				thumb_up(&tap)
+				for _ in 0 ..< 6 do thumb_frame(s)
+				sw := thumb_down(s, 3, ball_pt(s) + {60, 130})
+				thumb_stroke(&sw, dir_deg(deg) * 90, 1)
+				thumb_up(&sw)
+				testing.expectf(t, dashes(s) == 1, "swipe %v, settle %v: real hang tap then swipe didn't dash (%v)", deg, settle, s.log[0].kind)
+				free(s)
+			}
+		}
+	}
+}
+
+// [pass 2, 1] Touch the column, rest a beat (the slow motion shows), then
+// swipe with the same thumb: that is a real hang tap, so it dashes.
+@(test)
+phone_rest_on_column_then_dash :: proc(t: ^testing.T) {
+	for deg in ([]f32{0, 180, 45, 135}) {
+		s := phone_air()
+		th := thumb_down(s, 1, ball_pt(s) + {-3, 130})
+		thumb_stroke(&th, dir_deg(deg) * 90, 11) // 0.2 s wobbling in place
+		thumb_up(&th)
+		testing.expectf(t, dashes(s) == 1, "swipe %v after a rest: no dash (%v)", deg, s.log[0].kind)
+		free(s)
+	}
 }
 
 // Every hang move, by every way a thumb does it: tap the column and lift,
@@ -1158,19 +1211,20 @@ phone_duck_slide_at_critical_speed :: proc(t: ^testing.T) {
 }
 
 // One motion from the column in the air (touch and swipe at once) is the
-// hang move, every direction (hang_arm 0).
+// hang's jump or thump (N/NE/NW/S), crisp or with a settle wobble; only
+// dashes need a real hang tap (phone_quick_sideways_from_column_no_dash).
 @(test)
 phone_one_motion_from_the_column :: proc(t: ^testing.T) {
 	Move :: struct { deg: f32, kind: game.Kick_Kind }
-	for m in ([]Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {0, .Hang_Dash}, {45, .Air_Dash}, {90, .Thump}}) {
-		s := phone({34, 29.5})
-		s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
-		for _ in 0 ..< 3 do thumb_frame(s)
-		th := thumb_down(s, 1, ball_pt(s) + {0, 140})
-		thumb_move(&th, dir_deg(m.deg) * 90, 5)
-		thumb_up(&th)
-		testing.expectf(t, s.stats.kicks[m.kind] == 1, "swipe %v: no %v", m.deg, m.kind)
-		free(s)
+	for m in ([]Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {225, .Hang_Oblique_Jump}, {90, .Thump}}) {
+		for settle in 0 ..= 3 {
+			s := phone_air()
+			th := thumb_down(s, 1, ball_pt(s) + {4, 140})
+			thumb_stroke(&th, dir_deg(m.deg) * 90, settle)
+			thumb_up(&th)
+			testing.expectf(t, s.stats.kicks[m.kind] == 1, "swipe %v, settle %v: no %v (%v)", m.deg, settle, m.kind, s.log[0].kind)
+			free(s)
+		}
 	}
 }
 
