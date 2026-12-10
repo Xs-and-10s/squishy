@@ -78,6 +78,8 @@ main :: proc() {
 	if v, ok := strconv.parse_f32(os.get_env("VIEW", context.temp_allocator)); ok && v > 0 do tuning.view_short = v
 	game.init(s, tuning)
 	s.px_per_pt = 3 // a 3x phone
+	// An iPhone 15's safe area, upright or sideways.
+	s.safe = w > h ? [4]f32{59, 0, 59, 21} : [4]f32{0, 59, 0, 34}
 	s.screen = {f32(w), f32(h)}
 
 	DT :: 1.0 / 60.0

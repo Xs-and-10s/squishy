@@ -260,7 +260,7 @@ draw_health :: proc(r: ^sdl.Renderer, s: ^State) {
 	lt := &s.tuning.look
 	left := s.life.dying ? 0 : max(ht.hits - s.life.wounds, 0)
 	for i in 0 ..< max(ht.hits, 1) {
-		c := Vec2{(24 + f32(i) * 26) * pt, 20 * pt}
+		c := Vec2{(24 + s.safe[0] + f32(i) * 26) * pt, 20 * pt} // sideways, in from the island's side
 		if i < left {
 			soft_ellipse(r, c, {9 * pt, 0}, {0, 9 * pt}, lt.color_rim, lt.color_core)
 		} else {

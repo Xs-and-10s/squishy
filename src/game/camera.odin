@@ -35,10 +35,24 @@ camera_view :: proc(s: ^State) -> Vec2 {
 	return s.screen.x > 0 ? view_size(s) : {s.tuning.view_short, s.tuning.view_short * 2.17}
 }
 
+// Held sideways (the screen wider than tall)?
+landscape :: proc(s: ^State) -> bool {
+	return s.screen.x > s.screen.y
+}
+
+// The framing for how the phone is held: upright the camera_* numbers,
+// sideways camera_land.
+camera_shape :: proc(s: ^State) -> Camera_Shape {
+	t := &s.tuning
+	if landscape(s) do return t.camera_land
+	return {t.camera_lookahead, t.camera_lead_max, t.camera_ground_y, t.camera_window_top, t.camera_window_bottom, t.camera_ball_max_y}
+}
+
 // Where the lead wants to be for a sideways speed.
 camera_lead_for :: proc(s: ^State, vx: f32) -> f32 {
-	m := s.tuning.camera_lead_max
-	return clamp(vx * s.tuning.camera_lookahead, -m, m)
+	shape := camera_shape(s)
+	m := shape.lead_max
+	return clamp(vx * shape.lookahead, -m, m)
 }
 
 // How far behind its target the camera settles when the target moves at
@@ -84,7 +98,8 @@ camera_tick :: proc(s: ^State, dt: f32) {
 	// little below the floor. On iPhone a downward swipe that starts near
 	// the bottom edge triggers Reachability (the screen drops by half),
 	// and no app can opt out of it.
-	lowest := b.pos.y - (t.camera_ball_max_y - 0.5) * view.y
+	shape := camera_shape(s)
+	lowest := b.pos.y - (shape.ball_max_y - 0.5) * view.y
 
 	// Sideways: ease the lead, then the camera toward ball + lead.
 	c.lead += (camera_lead_for(s, b.vel.x) - c.lead) * min(t.camera_lead_rate * dt, 1)
@@ -100,13 +115,13 @@ camera_tick :: proc(s: ^State, dt: f32) {
 	// in the air it holds, inside the window.
 	on_something := b.grounded || b.wall_side != 0
 	if on_something || !c.has_floor {
-		ground_y := b.pos.y - (t.camera_ground_y - 0.5) * view.y
+		ground_y := b.pos.y - (shape.ground_y - 0.5) * view.y
 		c.floor_y, c.has_floor = max(room(s, view, 1, ground_y), lowest), true
 		c.floor_frac = 0.5 + (b.pos.y - c.floor_y) / view.y
 	}
 	// (Near the room's bottom the floor may already put him lower than the
 	// window's bottom: a jump from there mustn't drag the view down.)
-	top, bottom := t.camera_window_top, max(t.camera_window_bottom, c.floor_frac + 0.01)
+	top, bottom := shape.window_top, max(shape.window_bottom, c.floor_frac + 0.01)
 	below_floor := b.pos.y > c.floor_y + (c.floor_frac - 0.5) * view.y + 1
 	if b.vel.y > t.camera_fall_speed && !on_something && below_floor {
 		// Falling fast, past the floor he left (not just coming down from

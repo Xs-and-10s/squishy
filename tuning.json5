@@ -29,6 +29,14 @@
   camera_edge_margin: 0.25, // the ball never sits closer than this much of the width to either side
                           // (beyond the room is drawn solid), so the left and right move zones
                           // are always at least this wide
+  camera_land: {          // held sideways (landscape: 12 u tall, 26 wide) these replace the above
+    lookahead: 0.45,      // more width, more look-ahead...
+    lead_max: 5,
+    ground_y: 0.65,       // on a floor, a bit lower (more to see above in only 12 u)
+    window_top: 0.25,
+    window_bottom: 0.72,
+    ball_max_y: 0.8,      // no Reachability sideways
+  },
   neutral_pt: 30,         // pt each side of the ball's x: Squishy's own column. Touching it
                           // doesn't move you; in the air it's a hang tap, on the ground a dash charge
   neutral_speed_pt: 3,    // at speed, the column for touches landing there is wider by this per u/s...
