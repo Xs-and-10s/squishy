@@ -332,6 +332,9 @@
     stroke_queue_max: 8,  // ...a swipe that keeps going queues up to this many
     shock_radius: 2.5,    // u: a column touch in water shocks enemies this far from Squishy
     shock_cd: 0.8,        // s between shocks
+    shock_show: 0.1,      // the shock arms on the column touch, fires on the lift; once the finger
+                          // has rested still this long its build-up shows (a tap, swipe or wiggle never does)...
+    shock_ramp: 0.15,     // ...reaching full this much later
     shock_stun: 1.5,      // s a spiked enemy is stunned (plain ones are hurt)
     shock_push: 6,        // u/s a spiked enemy is shoved away
     hop_depth: 1,         // u: an up-stroke this close under the surface hops out...

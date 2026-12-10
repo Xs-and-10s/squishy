@@ -44,7 +44,7 @@ touch :: proc(s: ^State, e: Touch_Event) {
 		if s.ball.in_water {
 			// The shock charges (invisibly) while the finger is down and
 			// fires on its lift, unless it became a swipe or a wiggle.
-			s.ball.shock_finger = e.id
+			s.ball.shock_finger, s.ball.shock_t0, s.ball.shock_shown = e.id, s.frame_time, false
 			note_input(s, "col touch: shock armed")
 		} else if s.ball.grounded {
 			s.ball.charge_finger, s.ball.charge_t = e.id, 0

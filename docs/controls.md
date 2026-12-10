@@ -313,8 +313,11 @@ opening at its top, drop to the east bank and roll in. Numbers under
   double jumps or air dashes underwater. S/SE/SW on a semisolid still drops
   through.
 - **Shock** (replaces the Hang Tap and the dash charge in water): touch
-  Squishy's column and lift (it fires on the lift, so a wiggle there makes
-  the disc without a shock) for an electric ring that hurts plain enemies within
+  Squishy's column and lift, in three stages: the touch arms it; once the
+  finger has rested still for `shock_show` (0.1 s) crackling arcs build up
+  round Squishy (with a light haptic tick), full after `shock_ramp`; the
+  lift fires it. A quick tap fires without the build-up showing; a swipe or
+  a wiggle (the disc) never shows it and doesn't shock. It's an electric ring that hurts plain enemies within
   `shock_radius` of him and stuns and shoves spiked ones (`shock_cd`
   apart). There's a plain and a spiked enemy on the seabed to try it on.
 - **Surface hop:** an up-stroke with your center within `hop_depth` of the

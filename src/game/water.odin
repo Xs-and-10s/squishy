@@ -2,6 +2,8 @@ package game
 
 import "core:math"
 import "core:math/linalg"
+
+import "../gestures"
 import sdl "vendor:sdl3"
 
 /*
@@ -38,6 +40,11 @@ water_tick :: proc(s: ^State, dt: f32) {
 	// A swipe that keeps going strokes again (gestures.chain_pt).
 	s.recognizer.chain_swipes = in_water
 	b.shock_cd = max(b.shock_cd - dt, 0)
+	if !b.shock_shown && shock_build(s) > 0 {
+		// Stage 2 begins: a light tick, so you know it fires on the lift.
+		b.shock_shown = true
+		haptic(s, 0.3, 0.9)
+	}
 	if b.shock_fx >= 0 do b.shock_fx += dt
 	if in_water {
 		b.used_double, b.used_dash, b.used_hang = false, false, false
@@ -136,9 +143,42 @@ shock :: proc(s: ^State) -> bool {
 	return true
 }
 
+// The shock's visible build-up, 0..1 (stage 2): only once the column
+// finger has stayed still (within the move slop) for water.shock_show s,
+// so a tap, a swipe or a wiggle never shows it; full after shock_ramp more.
+shock_build :: proc(s: ^State) -> f32 {
+	b := &s.ball
+	wt := &s.tuning.water
+	if b.shock_finger == 0 || !b.in_water || b.shock_cd > 0 do return 0
+	pos, start, ok := gestures.finger_pos(&s.recognizer, b.shock_finger)
+	if !ok || linalg.length(pos - start) > s.tuning.gestures.move_slop do return 0
+	held := f32(s.frame_time - b.shock_t0)
+	return clamp((held - wt.shock_show) / max(wt.shock_ramp, 0.01), 0, 1)
+}
+
 draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
 	b := &s.ball
 	wt := &s.tuning.water
+	if k := shock_build(s); k > 0 && !s.life.dying {
+		// Building: crackling arcs round Squishy, brighter and busier.
+		ppu := px_per_u(s)
+		c := world_to_px(s, b.pos)
+		rad := ball_radius(s) * ppu * (1.25 + 0.15 * k)
+		ft := f32(s.frame_time)
+		arcs := 3 + int(k * 4)
+		for i in 0 ..< arcs {
+			a0 := f32(i) / f32(arcs) * math.TAU + ft * 7 + math.sin(ft * 31 + f32(i) * 2.3)
+			prev := c + Vec2{math.cos(a0), math.sin(a0)} * rad
+			for j in 1 ..= 4 {
+				a := a0 + f32(j) * 0.22
+				jag := 1 + (j % 2 == 0 ? 0.12 : -0.08) * (0.6 + 0.4 * math.sin(ft * 53 + f32(i * 7 + j)))
+				p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
+				thick_line(r, prev, p, max(ppu * 0.035, 1.5), {0.8, 0.97, 1, 0.35 + 0.6 * k})
+				prev = p
+			}
+		}
+		soft_ellipse(r, c, {rad * 1.1, 0}, {0, rad * 1.1}, {0.6, 0.9, 1, 0.18 * k}, {0.6, 0.9, 1, 0})
+	}
 	T :: 0.3
 	if b.shock_fx < 0 || b.shock_fx > T || s.life.dying do return
 	k := b.shock_fx / T

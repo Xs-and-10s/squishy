@@ -2389,3 +2389,38 @@ water_no_wall_hints :: proc(t: ^testing.T) {
 	run(s, 0.05)
 	testing.expect_value(t, game.wall_aid_side(s), 0)
 }
+
+// [water 4] The shock's three stages: armed on the touch (nothing shows),
+// the build-up once the finger rests still past shock_show, fired on the
+// lift. A quick tap fires without showing it; a wiggle never shows it.
+@(test)
+phone_water_shock_stages :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 22}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(s)
+	held := thumb_down(s, 1, ball_pt(s))
+	testing.expect(t, game.shock_build(s) == 0, "armed, nothing shown yet")
+	for _ in 0 ..< 20 do thumb_frame(s)
+	testing.expectf(t, game.shock_build(s) > 0.99, "built up (%v)", game.shock_build(s))
+	testing.expect_value(t, s.stats.kicks[.Shock], 0)
+	thumb_up(&held)
+	testing.expect_value(t, s.stats.kicks[.Shock], 1)
+
+	q := phone({20, 29.5})
+	defer free(q)
+	q.ball.pos, q.ball.vel, q.ball.grounded = {-30, 22}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(q)
+	wig := thumb_down(q, 1, ball_pt(q))
+	shown := false
+	for d in ([4]f32{20, -20, 20, -20}) {
+		for _ in 0 ..< 3 {
+			wig.p.x += d / 3
+			game.touch(q, {wig.id, .Move, wig.p, q.frame_time})
+			thumb_frame(q)
+			if game.shock_build(q) > 0 do shown = true
+		}
+	}
+	thumb_up(&wig)
+	testing.expect(t, !shown, "a wiggle never shows the build-up")
+}
