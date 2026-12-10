@@ -1640,3 +1640,26 @@ phone_thumb_distance_sets_speed :: proc(t: ^testing.T) {
 	testing.expectf(t, back < far - 3 && back > 1, "thumb back in: %v u/s (far %v)", back, far)
 	thumb_up(&th)
 }
+
+// [polish 4, 2] The ground dash launches like a hang move: full burst
+// speed at once (about 3 u in 0.1 s), with the launch's light. While the
+// charge fills, the same star grows as in a hang tap (no slow motion).
+@(test)
+ground_dash_bursts :: proc(t: ^testing.T) {
+	s := phone({33, 29.5})
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {0, 140})
+	for _ in 0 ..< 6 do thumb_frame(s)
+	g, on := game.hang_charge(s)
+	testing.expectf(t, on && g > 0.2 && g < 1, "charging star (%v, %v)", g, on)
+	testing.expect_value(t, s.ball.hang_t, f32(0)) // no slow motion
+	for _ in 0 ..< 10 do thumb_frame(s)
+	x0 := s.ball.pos.x
+	thumb_move(&th, {90, 0}, 4)
+	thumb_up(&th) // on the ground a column swipe fires on the lift
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground_Dash)
+	x0 = s.ball.pos.x
+	for _ in 0 ..< 6 do thumb_frame(s)
+	testing.expectf(t, s.ball.pos.x - x0 > 2.9, "only %v u in about 0.1 s", s.ball.pos.x - x0)
+	testing.expect(t, s.ball.burst_at > 0, "launch light")
+}

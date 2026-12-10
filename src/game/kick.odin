@@ -272,8 +272,10 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		// Ground dash only after a charge: a finger held on Squishy's column.
 		charged := b.kick.hold >= f64(kt.dash_charge)
 		if b.grounded && ab.ground_dash && charged {
-			b.vel.x = dir.x * max(kt.dash_speed, abs(b.vel.x))
-			b.dash_t = kt.dash_time
+			// The same explosive launch as a hang move: full burst speed for a
+			// moment, then the dash's own speed.
+			burst(s, {dir.x * kt.hang_dash, 0}, max(kt.dash_speed, abs(b.vel.x)))
+			b.dash_t = kt.hang_burst_time
 			finish_kick(s, .Ground_Dash, b.pos - dir * ball_radius(s), -dir, dir)
 			return true
 		}
