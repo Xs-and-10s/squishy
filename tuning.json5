@@ -83,7 +83,10 @@
     enemy_reach: 1.3,     // u from the ball's surface to an enemy's
     cone: 50,             // deg: an enemy this far off the swipe still gets kicked
     cooldown: 0.12,
-    swipe_up_jumps: true, // swipe up on the ground: jump too (toward the swipe)
+    swipe_up_jumps: true, // swipe up on the ground: jump (toward the swipe)
+    swipe_down_jumps: false, // swipe down (S/SE/SW) on the ground: jump too, kicking the ground.
+                          // Off: swipes point where Squishy goes, and S on the ground is saved
+                          // for dropping through semisolid platforms later
 
     // Jump height follows the swipe's length on the glass: a short flick is a
     // hop (ground_speed, ~2 u), full_jump_in inches or more is a full jump

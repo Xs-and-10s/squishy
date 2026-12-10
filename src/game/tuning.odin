@@ -95,6 +95,7 @@ Kick_Tuning :: struct {
 	cone:           f32, // deg: an enemy must lie within this of the (8-way) swipe
 	cooldown:       f32, // s between kicks
 	swipe_up_jumps: bool, // a swipe up with nothing above, while grounded, jumps anyway
+	swipe_down_jumps: bool, // a swipe down (S/SE/SW) on the ground jumps too (kicks the ground)
 
 	ground_speed:   f32, // kick the ground: upward speed (the jump)
 	ground_lateral: f32, // ...plus sideways push away from a diagonal swipe
@@ -244,7 +245,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	kick = {
 		reach = 0.6, enemy_reach = 1.3, cone = 50,
-		cooldown = 0.12, swipe_up_jumps = true,
+		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false,
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
