@@ -7,6 +7,10 @@ look.blobs satellites on springs. Each frame a 2x2 shape matrix M maps
 shape space to the world:
 
 	squash   along the last impact's normal, on a damped spring
+	kick     a snap stretch toward the kick (the squash spring pulled the
+	         other way, so it overshoots into a squash on the way back),
+	         and a "foot": an extra blob that shoots out toward the kick
+	         and is pulled back in (look_kick)
 	stretch  along the velocity while airborne
 	disc     long and thin along the disc's tilt (ducking: flat)
 
@@ -46,6 +50,11 @@ Look :: struct {
 	tilt:        f32, // drawn tilt, degrees, eased
 	iso:         f32, // field level at the rest outline (radius 1)
 	m:           matrix[2, 2]f32, // shape -> world (in radii)
+	foot_dir:    Vec2, // the last kick's direction...
+	foot_t:      f32,  // ...s since it (the foot is out while < kick_foot_time)...
+	foot_k:      f32,  // ...how strong it was (1 = a kick, more for a hang move)...
+	foot_w:      f32,  // ...and now: the foot blob's weight (0 = none)...
+	foot_q:      Vec2, // ...and where it is, shape space
 }
 
 look_init :: proc(l: ^Look, lt: Look_Tuning) {
@@ -55,6 +64,27 @@ look_init :: proc(l: ^Look, lt: Look_Tuning) {
 	l.squash_axis = {0, -1}
 	l.m = 1
 	l.iso = field(l, {1, 0}) // the rest outline sits at radius 1
+	l.foot_t = 1e3
+}
+
+// A kick: Squishy snaps out toward it (dir, unit) and a foot of goo shoots
+// out that way and is pulled back in. strength scales both (hang moves
+// kick harder).
+look_kick :: proc(l: ^Look, dir: Vec2, strength: f32, lt: Look_Tuning) {
+	if linalg.length(dir) < 0.5 do return
+	l.squash_axis = linalg.normalize0(dir)
+	l.squash = min(l.squash, -lt.kick_stretch * strength)
+	l.squash_v = 0
+	l.foot_dir, l.foot_t, l.foot_k = l.squash_axis, 0, strength
+}
+
+// How far out the foot is, 0 to 1: out fast, back slower.
+foot_reach :: proc(l: ^Look, lt: Look_Tuning) -> f32 {
+	if lt.kick_foot_time <= 0 do return 0
+	k := l.foot_t / lt.kick_foot_time
+	if k >= 1 do return 0
+	if k < 0.3 do return ease_out(k / 0.3)
+	return 1 - ease_in((k - 0.3) / 0.7)
 }
 
 sat_rest :: proc(l: ^Look, i: int) -> Vec2 {
@@ -67,6 +97,10 @@ field :: proc(l: ^Look, q: Vec2) -> f32 {
 	for i in 0 ..< l.n {
 		d := q - l.sat[i]
 		f += SAT_W / max(linalg.dot(d, d), 1e-4)
+	}
+	if l.foot_w > 0 {
+		d := q - l.foot_q
+		f += l.foot_w / max(linalg.dot(d, d), 1e-4)
 	}
 	return f
 }
@@ -119,6 +153,16 @@ look_update :: proc(s: ^State, dt: f32) {
 		m = axis_scale(t, long, thin) * m
 	}
 	l.m = m
+
+	// The kick's foot: out along the kick (in world radii), placed in
+	// shape space so the body's squash doesn't bend it.
+	l.foot_t += dt
+	if ext := foot_reach(l, lt^); ext > 0 {
+		l.foot_q = inverse2(m) * (l.foot_dir * lt.kick_foot_reach * l.foot_k * ext)
+		l.foot_w = SAT_W * lt.kick_foot_size * ext
+	} else {
+		l.foot_w = 0
+	}
 
 	// Satellites: springs to rest, shoved by the body's acceleration.
 	inv := inverse2(m)
@@ -173,6 +217,10 @@ draw_metaball :: proc(r: ^sdl.Renderer, s: ^State, center: Vec2, radius: f32) {
 		abs(m[0, 0]) + abs(m[0, 1]),
 		abs(m[1, 0]) + abs(m[1, 1]),
 	} * radius * scale * 1.45
+	if l.foot_w > 0 {
+		f := m * l.foot_q
+		ext += Vec2{abs(f.x), abs(f.y)} * radius * scale
+	}
 	n := lt.detail
 	lo := c_px - ext
 	cell := ext * 2 / f32(n)

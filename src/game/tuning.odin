@@ -198,6 +198,11 @@ Look_Tuning :: struct {
 	hang_star_len:   f32, // the starburst's long rays reach this many radii past the goo at full charge
 	launch_fx_time:  f32, // s the launch's shockwave lasts (its flash half that)
 	streak_len:      f32, // the launch streak trails this many radii behind
+	kick_stretch:    f32, // a kick snaps the goo this far out toward it (squash spring, so it rebounds)
+	kick_foot_reach: f32, // ...and a foot of goo shoots this many radii out toward it...
+	kick_foot_size:  f32, // ...this fat (times a satellite blob)...
+	kick_foot_time:  f32, // ...out and back in this many s
+	kick_hang:       f32, // hang moves kick this much harder (stretch and foot)
 	detail:          int, // texels across the blob's texture (sharper edge, more CPU)
 	blobs:           int, // satellite blobs around the core (more = rounder, wobblier)
 	wobble_stiff:    f32, // satellites' spring back to shape
@@ -259,7 +264,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
 	look = {
-		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6,
+		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6, kick_stretch = 0.3, kick_foot_reach = 1.25, kick_foot_size = 2.5, kick_foot_time = 0.2, kick_hang = 1.4,
 		detail = 96, blobs = 8,
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,

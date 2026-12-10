@@ -1443,3 +1443,20 @@ sidewind_riding_pose :: proc(t: ^testing.T) {
 	westout := wind_run(45, {48, 5}, {}, -10, 1)
 	testing.expectf(t, westout.in_band_t < 0.4, "west, 45 stayed in %v s", westout.in_band_t)
 }
+
+// [round 4] A kick snaps the goo out toward it and shoots a foot out that
+// way; it's back to rest (spring rebound and all) within half a second.
+@(test)
+kick_stretches_the_goo :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	game.update(s, 0.2)
+	game.swipe(s, dir_deg(90)) // kick the ground
+	game.update(s, 1.0 / 60)
+	l := &s.look
+	testing.expectf(t, l.squash < -0.15 && abs(l.squash_axis.y) > 0.9, "snapped out along the kick (squash %v axis %v)", l.squash, l.squash_axis)
+	for _ in 0 ..< 3 do game.update(s, 1.0 / 60)
+	testing.expectf(t, l.foot_w > 0 && l.foot_dir.y > 0.9, "foot out downward (w %v dir %v)", l.foot_w, l.foot_dir)
+	for _ in 0 ..< 30 do game.update(s, 1.0 / 60)
+	testing.expectf(t, l.foot_w == 0 && abs(l.squash) < 0.1, "back to rest (foot %v squash %v)", l.foot_w, l.squash)
+}

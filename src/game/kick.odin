@@ -457,7 +457,14 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	}
 	s.stats.kicks[kind] += 1
 	log_event(s, kind, point, dir)
-	look_impact(&s.look, normal, 14, s.tuning.look)
+	#partial switch kind {
+	case .Hang_High_Jump, .Hang_Oblique_Jump, .Hang_Dash, .Thump:
+		look_kick(&s.look, dir, s.tuning.look.kick_hang, s.tuning.look)
+	case .Air_Dash:
+		look_kick(&s.look, dir, b.burst_t > 0 ? s.tuning.look.kick_hang : 1, s.tuning.look)
+	case:
+		look_kick(&s.look, dir, 1, s.tuning.look)
+	}
 	haptic(s, kind == .Enemy ? 1 : 0.7, kind == .Enemy ? 0.9 : 0.5)
 }
 
