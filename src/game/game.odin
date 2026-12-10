@@ -50,6 +50,7 @@ Ball :: struct {
 	coast_t:      f32, // s of no friction left after letting go of a direction
 	hang_t:       f32, // s of hang left (hang tap)
 	used_hang:    bool,
+	hang_finger:  u64, // the touch that began the hang
 	charge_finger: u64, // a finger held on Squishy's column on the ground (dash charge)
 	charge_t:     f32,
 	dash_t:       f32, // s of dash left (no gravity)

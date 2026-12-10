@@ -128,6 +128,9 @@
     // jump, E/W dash, S ground thump.
     hang_time: 1.0,
     hang_scale: 0.12,     // Squishy's clock during the hang (0.12 = about 8x slower)
+    hang_arm: 0.1,        // s the touch must rest on the column before its own swipe is a hang move;
+                          // quicker, it was just a swipe that started there (a second finger's
+                          // swipe always counts)
     hang_high: 22,
     hang_oblique: 18,
     hang_dash: 18,

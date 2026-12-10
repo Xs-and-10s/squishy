@@ -73,7 +73,9 @@ friction.
 **Squishy's column** (`neutral_pt`, 30 pt each side of the ball, the faint
 band on the overlay) doesn't move you. Touching it:
 
-- **in the air: hang tap.** Heavy slow motion (`hang_scale`, about 8x
+- **in the air: hang tap.** (A swipe that merely starts on the column, moving
+  within `hang_arm` 0.1 s of the touch, is a plain swipe: no hang, no dash.
+  Rest a beat first, or tap and then swipe.) Heavy slow motion (`hang_scale`, about 8x
   slower) for `hang_time` (1 s), once per airtime. Then swipe: **N** high
   jump, **NE/NW** oblique jump, **E/W** dash, **S** ground thump:
   sideways speed killed, straight down at `thump_speed`; it hurts the enemy

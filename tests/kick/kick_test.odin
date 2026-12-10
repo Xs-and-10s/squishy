@@ -985,3 +985,86 @@ duck_against_a_wall_stands_up :: proc(t: ^testing.T) {
 	game.swipe(s, dir_deg(90))
 	testing.expect_value(t, s.ball.form, game.Form.Ball)
 }
+
+// Thumb-like touches at 60 fps, in points, for the phone-real tests below.
+Thumb :: struct {
+	s:  ^game.State,
+	id: u64,
+	p:  game.Vec2,
+}
+
+thumb_frame :: proc(s: ^game.State) {
+	game.update(s, 1.0 / 60.0)
+}
+
+thumb_down :: proc(s: ^game.State, id: u64, p: game.Vec2) -> Thumb {
+	game.touch(s, {id, .Down, p, s.frame_time})
+	thumb_frame(s)
+	return {s, id, p}
+}
+
+// Moves by d over n frames (one touch event per frame, like the phone).
+thumb_move :: proc(th: ^Thumb, d: game.Vec2, n: int) {
+	for _ in 0 ..< n {
+		th.p += d / f32(n)
+		game.touch(th.s, {th.id, .Move, th.p, th.s.frame_time})
+		thumb_frame(th.s)
+	}
+}
+
+thumb_up :: proc(th: ^Thumb) {
+	game.touch(th.s, {th.id, .Up, th.p, th.s.frame_time})
+	thumb_frame(th.s)
+}
+
+phone :: proc(pos: game.Vec2) -> ^game.State {
+	s := setup(pos)
+	s.screen = {1179, 2556}
+	s.px_per_pt = 3
+	for _ in 0 ..< 30 do thumb_frame(s)
+	return s
+}
+
+
+// Rolling left with one thumb, the other rests on Squishy's column a
+// moment, then wiggles: a duck slide that stays a duck.
+@(test)
+phone_duck_slide_while_running :: proc(t: ^testing.T) {
+	s := phone({50, 29.5}) // open floor to the left, up to the dais (x 31)
+	defer free(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {-120, 150})
+	for _ in 0 ..< 40 do thumb_frame(s) // rolling left
+	band := thumb_down(s, 2, ball_pt(s) + {0, 100})
+	for _ in 0 ..< 6 do thumb_frame(s) // rests
+	thumb_move(&band, {22, 4}, 4)
+	thumb_move(&band, {-22, -4}, 4)
+	thumb_up(&band)
+	thumb_up(&mv)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	for _ in 0 ..< 20 do thumb_frame(s)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	testing.expectf(t, s.ball.vel.x < -2, "sliding left (%v at %v)", s.ball.vel, s.ball.pos)
+}
+
+// In the air, a quick sideways swipe that happens to start on Squishy's
+// column is just a swipe: no hang, no dash.
+@(test)
+phone_quick_band_swipe_no_dash :: proc(t: ^testing.T) {
+	s := phone({34, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 20}, {}, 0
+	for _ in 0 ..< 3 do thumb_frame(s)
+	th := thumb_down(s, 1, ball_pt(s) + {5, 120})
+	thumb_move(&th, {80, 0}, 4)
+	thumb_up(&th)
+	for _ in 0 ..< 6 do thumb_frame(s)
+	testing.expectf(t, s.stats.kicks[.Hang_Dash] == 0 && s.stats.kicks[.Air_Dash] == 0, "dashed: %v", s.stats.kicks)
+	testing.expect(t, s.ball.hang_t == 0 && !s.ball.used_hang, "no hang spent")
+
+	// Tap, hold a beat, then swipe: that's the hang dash.
+	th = thumb_down(s, 2, ball_pt(s) + {0, 120})
+	for _ in 0 ..< 12 do thumb_frame(s)
+	thumb_move(&th, {80, 0}, 4)
+	thumb_up(&th)
+	testing.expect_value(t, s.stats.kicks[.Hang_Dash], 1)
+}

@@ -63,6 +63,11 @@ swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 	dir := snap8(raw)
 	b.kick = info
 	b.kick.dir = linalg.normalize0(raw)
+	if b.hang_t > 0 && info.finger != 0 && info.finger == b.hang_finger && info.hold < f64(s.tuning.kick.hang_arm) {
+		// A quick swipe that just happened to start on Squishy's column:
+		// not a hang move. Take the hang back; it's a plain swipe.
+		b.hang_t, b.used_hang = 0, false
+	}
 	if b.hang_t > 0 && hang_move(s, dir) do return
 	if b.kick_cd > 0 || !try_kick(s, dir, true) {
 		log_event(s, gestures.Kind.Swipe, {}, dir)

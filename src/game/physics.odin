@@ -109,7 +109,8 @@ ball_tick :: proc(s: ^State, dt: f32) {
 
 	// A duck in the air (jumped or fell from a slide) stands up as soon as
 	// there's room.
-	if b.form == .Duck && !b.grounded do set_form(s, .Ball)
+	// (Not the first instant: ducking itself leaves a hair of air below.)
+	if b.form == .Duck && !b.grounded && b.coyote_t == 0 do set_form(s, .Ball)
 
 	// Landing ends a flight; ducking ends when there's room to stand.
 	if b.form == .Disc && b.grounded && !was_grounded {
@@ -327,6 +328,10 @@ set_form :: proc(s: ^State, f: Form) {
 		}
 		if !found do return
 		b.pos = p
+	}
+	if f == .Duck && b.grounded {
+		// Duck down onto the floor: the bottom stays put.
+		b.pos.y += s.tuning.ball.radius * (1 - s.tuning.disc.duck_radius)
 	}
 	b.form = f
 }
