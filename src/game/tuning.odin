@@ -95,6 +95,7 @@ Kick_Tuning :: struct {
 	cone:           f32, // deg: an enemy must lie within this of the (8-way) swipe
 	cooldown:       f32, // s between kicks
 	swipe_up_jumps: bool, // a swipe up with nothing above, while grounded, jumps anyway
+	swipe_down_jumps: bool, // a swipe down (S/SE/SW) on the ground jumps too (kicks the ground)
 
 	ground_speed:   f32, // kick the ground: upward speed (the jump)
 	ground_lateral: f32, // ...plus sideways push away from a diagonal swipe
@@ -198,6 +199,11 @@ Look_Tuning :: struct {
 	hang_star_len:   f32, // the starburst's long rays reach this many radii past the goo at full charge
 	launch_fx_time:  f32, // s the launch's shockwave lasts (its flash half that)
 	streak_len:      f32, // the launch streak trails this many radii behind
+	kick_stretch:    f32, // a kick snaps the goo this far out toward it (squash spring, so it rebounds)
+	kick_foot_reach: f32, // ...and a foot of goo shoots this many radii out toward it...
+	kick_foot_size:  f32, // ...this fat (times a satellite blob)...
+	kick_foot_time:  f32, // ...out and back in this many s
+	kick_hang:       f32, // hang moves kick this much harder (stretch and foot)
 	detail:          int, // texels across the blob's texture (sharper edge, more CPU)
 	blobs:           int, // satellite blobs around the core (more = rounder, wobblier)
 	wobble_stiff:    f32, // satellites' spring back to shape
@@ -239,7 +245,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	kick = {
 		reach = 0.6, enemy_reach = 1.3, cone = 50,
-		cooldown = 0.12, swipe_up_jumps = true,
+		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false,
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
@@ -259,7 +265,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
 	look = {
-		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6,
+		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6, kick_stretch = 0.3, kick_foot_reach = 1.25, kick_foot_size = 2.5, kick_foot_time = 0.2, kick_hang = 1.4,
 		detail = 96, blobs = 8,
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,

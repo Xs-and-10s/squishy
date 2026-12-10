@@ -33,6 +33,7 @@ last_kick :: proc(s: ^game.State) -> game.Kick_Kind {
 @(test)
 swipe_down_on_ground_jumps :: proc(t: ^testing.T) {
 	s := setup({14, 29.5})
+	s.tuning.kick.swipe_down_jumps = true // (off by default)
 	defer free(s)
 	testing.expect(t, s.ball.grounded, "starts on the floor")
 	game.swipe(s, dir_deg(90))
@@ -43,6 +44,7 @@ swipe_down_on_ground_jumps :: proc(t: ^testing.T) {
 @(test)
 diagonal_ground_kick_pushes_away :: proc(t: ^testing.T) {
 	s := setup({14, 29.5})
+	s.tuning.kick.swipe_down_jumps = true // (off by default)
 	defer free(s)
 	game.swipe(s, dir_deg(60)) // down-right
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground)
@@ -153,7 +155,7 @@ jump_height_follows_the_swipe :: proc(t: ^testing.T) {
 	peak :: proc(len: f32) -> f32 {
 		s := setup({20, 29.5})
 		defer free(s)
-		game.swipe(s, dir_deg(90), {len = len})
+		game.swipe(s, dir_deg(270), {len = len})
 		top := f32(29.55)
 		for _ in 0 ..< 240 {
 			game.tick(s, DT)
@@ -180,11 +182,11 @@ jump_grows_while_the_swipe_goes_on :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
 	f := &s.recognizer.fingers[0]
-	f^ = {active = true, id = 7, start = {100, 100}, pos = {100, 140}}
-	game.swipe(s, dir_deg(90), {finger = 7, from = {100, 100}, len = 40})
+	f^ = {active = true, id = 7, start = {100, 100}, pos = {100, 60}}
+	game.swipe(s, dir_deg(270), {finger = 7, from = {100, 100}, len = 40})
 	v0 := s.ball.vel.y
 	game.tick(s, DT)
-	f.pos = {100, 100 + s_full_pt()} // the finger carries on to full length
+	f.pos = {100, 100 - s_full_pt()} // the finger carries on to full length
 	game.tick(s, DT)
 	testing.expectf(t, s.ball.vel.y < v0 - 4, "grew: %v -> %v", v0, s.ball.vel.y)
 }
@@ -241,7 +243,7 @@ critical_speed_survives_lifting_the_thumb :: proc(t: ^testing.T) {
 	s.key_move = 0
 	run(s, 0.15)
 	testing.expect(t, game.is_critical(s), "still critical after letting go")
-	game.swipe(s, dir_deg(90))
+	game.swipe(s, dir_deg(270))
 	testing.expect(t, s.ball.vel.y < -s.tuning.kick.ground_speed * 1.1, "the higher jump")
 }
 
@@ -252,7 +254,7 @@ critical_speed_jumps_higher :: proc(t: ^testing.T) {
 	s.key_move = 1
 	for i := 0; i < 400 && !game.is_critical(s); i += 1 do game.tick(s, DT)
 	testing.expectf(t, game.is_critical(s), "reached critical speed (at %v, %v u/s)", s.ball.pos.x, s.ball.vel.x)
-	game.swipe(s, dir_deg(90))
+	game.swipe(s, dir_deg(270))
 	testing.expect(t, s.ball.vel.y < -s.tuning.kick.ground_speed * 1.1, "higher jump")
 }
 
@@ -289,10 +291,11 @@ nothing_in_reach_buffers :: proc(t: ^testing.T) {
 	s.ball.vel = {0, 8}
 	game.tick(s, DT)
 	s.ball.coyote_t = 0
-	game.swipe(s, dir_deg(90))
+	s.ball.used_double = true // (else N is the double jump)
+	game.swipe(s, dir_deg(270))
 	testing.expect(t, s.ball.pending_t > 0, "waiting for a target")
 	run(s, 0.12)
-	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Jump_Fallback)
 }
 
 @(test)
@@ -404,11 +407,11 @@ coyote_jump_off_an_edge :: proc(t: ^testing.T) {
 		s.ball.pos, s.ball.vel = {12.5, 26.55}, {6, 0}
 		for i := 0; i < 200 && (s.ball.grounded || s.ball.pos.x < 13); i += 1 do game.tick(s, DT)
 		run(s, secs)
-		game.swipe(s, dir_deg(90))
+		game.swipe(s, dir_deg(270))
 		return last_kick(s)
 	}
-	testing.expect_value(t, try_after(0.05), game.Kick_Kind.Ground)
-	testing.expect(t, try_after(0.18) != .Ground, "too late: no ground jump")
+	testing.expect_value(t, try_after(0.05), game.Kick_Kind.Jump_Fallback)
+	testing.expect(t, try_after(0.18) != .Jump_Fallback, "too late: no ground jump")
 }
 
 // Landing fast with the finger on the far side brakes, harder the farther
@@ -571,7 +574,8 @@ kick_buffer_catches_a_wall :: proc(t: ^testing.T) {
 	s.ball.pos, s.ball.vel = {34, 20}, {0, 0} // nothing near
 	s.ball.kick_cd, s.ball.coyote_t = 0, 0
 	game.tick(s, DT)
-	game.swipe(s, dir_deg(90))
+	s.ball.used_double = true
+	game.swipe(s, dir_deg(270))
 	testing.expect_value(t, s.ball.pending_t, s.tuning.assist.jump_buffer)
 }
 
@@ -736,6 +740,7 @@ thump_shockwave :: proc(t: ^testing.T) {
 @(test)
 diagonal_air_dash :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
+	s.tuning.kick.swipe_down_jumps = true // (off by default)
 	defer free(s)
 	s.ball.pos, s.ball.vel = {34, 20}, {}
 	s.ball.coyote_t = 0
@@ -935,6 +940,7 @@ disc_from_the_band :: proc(t: ^testing.T) {
 swipe_up_and_down_jump_the_same :: proc(t: ^testing.T) {
 	peak :: proc(deg, len: f32) -> f32 {
 		s := setup({20, 29.5})
+		s.tuning.kick.swipe_down_jumps = true // (off by default)
 		defer free(s)
 		game.swipe(s, dir_deg(deg), {len = len})
 		top := s.ball.pos.y
@@ -982,7 +988,7 @@ duck_against_a_wall_stands_up :: proc(t: ^testing.T) {
 	testing.expect_value(t, s.ball.form, game.Form.Ball)
 	game.spin(s, 0)
 	run(s, 0.3)
-	game.swipe(s, dir_deg(90))
+	game.swipe(s, dir_deg(270))
 	testing.expect_value(t, s.ball.form, game.Form.Ball)
 }
 
@@ -1279,7 +1285,7 @@ phone_column_swipe_on_ground_jumps :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
 	th := thumb_down(s, 1, ball_pt(s) + {0, 140})
-	thumb_move(&th, {0, 90}, 5)
+	thumb_move(&th, {0, -90}, 5)
 	testing.expect(t, s.ball.grounded, "waits for the lift")
 	thumb_up(&th)
 	testing.expect(t, s.ball.vel.y < -10, "jumped on lift")
@@ -1442,4 +1448,59 @@ sidewind_riding_pose :: proc(t: ^testing.T) {
 	testing.expectf(t, west.x_end < 20, "west ride ended at x %v", west.x_end)
 	westout := wind_run(45, {48, 5}, {}, -10, 1)
 	testing.expectf(t, westout.in_band_t < 0.4, "west, 45 stayed in %v s", westout.in_band_t)
+}
+
+// [round 4] A kick snaps the goo out toward it and shoots a foot out that
+// way; it's back to rest (spring rebound and all) within half a second.
+@(test)
+kick_stretches_the_goo :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	game.update(s, 0.2)
+	game.swipe(s, dir_deg(270)) // kick the ground
+	game.update(s, 1.0 / 60)
+	l := &s.look
+	testing.expectf(t, l.squash < -0.15 && abs(l.squash_axis.y) > 0.9, "snapped out along the kick (squash %v axis %v)", l.squash, l.squash_axis)
+	for _ in 0 ..< 3 do game.update(s, 1.0 / 60)
+	testing.expectf(t, l.foot_w > 0 && l.foot_dir.y > 0.9, "foot out downward (w %v dir %v)", l.foot_w, l.foot_dir)
+	for _ in 0 ..< 30 do game.update(s, 1.0 / 60)
+	testing.expectf(t, l.foot_w == 0 && abs(l.squash) < 0.1, "back to rest (foot %v squash %v)", l.foot_w, l.squash)
+}
+
+// [round 4, 2] A jump from an upward swipe still kicks the ground: the foot
+// goes down (against the jump), not up the swipe.
+@(test)
+up_swipe_jump_foot_kicks_the_ground :: proc(t: ^testing.T) {
+	for deg in ([]f32{270, 315, 225}) {
+		s := setup({14, 29.5})
+		game.update(s, 0.2)
+		game.swipe(s, dir_deg(deg))
+		for _ in 0 ..< 3 do game.update(s, 1.0 / 60)
+		l := &s.look
+		testing.expectf(t, l.foot_w > 0 && l.foot_dir.y > 0.6, "swipe %v: foot %v", deg, l.foot_dir)
+		if deg != 270 do testing.expectf(t, l.foot_dir.x * dir_deg(deg).x < 0, "swipe %v: foot not opposite the jump (%v)", deg, l.foot_dir)
+		free(s)
+	}
+}
+
+// [round 4, 3] Down-swipes don't jump off the ground any more (by default):
+// swipes point where Squishy goes. An up-swipe just before landing is
+// buffered like the down-swipe used to be.
+@(test)
+down_swipe_on_ground_no_jump :: proc(t: ^testing.T) {
+	for deg in ([]f32{90, 45, 135}) {
+		s := setup({14, 29.5})
+		game.swipe(s, dir_deg(deg))
+		run(s, 0.3)
+		testing.expectf(t, s.ball.grounded && s.stats.kicks[.Ground] == 0, "swipe %v jumped", deg)
+		free(s)
+	}
+	// Falling, an N swipe just before landing still jumps on landing.
+	s := setup({14, 29.5})
+	defer free(s)
+	s.ball.used_double = true
+	s.ball.pos, s.ball.vel, s.ball.coyote_t = {14, 28.3}, {0, 6}, 0
+	game.swipe(s, dir_deg(270))
+	run(s, 0.25)
+	testing.expectf(t, s.stats.kicks[.Jump_Fallback] == 1, "buffered up-swipe didn't jump (%v)", s.log[0].kind)
 }

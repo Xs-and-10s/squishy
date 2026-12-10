@@ -45,8 +45,8 @@ directions** (N, NE, E, SE, S, SW, W, NW) and then:
 | on a wall                 | SE/SW into the wall| **opposite-wall jump**: leap up and away, to the wall or platform across |
 | on a wall                 | E/W into the wall  | bounce off, vertical speed kept                                          |
 | under a ceiling, in the air | N/NE/NW          | propelled down                                                           |
-| on the ground             | S/SE/SW            | jump; a diagonal pushes you sideways, away from the kick                 |
-| on the ground             | N/NE/NW            | the same jump (as high as a swipe down), toward the swipe (`swipe_up_jumps`) |
+| on the ground             | N/NE/NW            | jump, toward the swipe (`swipe_up_jumps`)                                |
+| on the ground             | S/SE/SW            | nothing by default: swipes point where Squishy goes, and S is saved for dropping through semisolid platforms later. `swipe_down_jumps` turns the old kick-the-ground jump back on |
 | in the air                | N/NE/NW            | **double jump**, once per airtime; NE/NW really go that way (`double_jump_side`). It doesn't attack; a hang tap's N/NE/NW jumps do (`double_jump_attacks_need_hang`) |
 | in a hang tap             | E/W, SE/SW         | **air dash**, only during a hang tap (`air_dash_needs_hang`; without one, a sideways swipe in the air does nothing); hurts plain enemies (`dash_hits`). SE/SW waits instead if a floor or wall is about to come in reach (it becomes that jump) |
 | on the ground, after a charge | E/W            | **ground dash** (see Squishy's column below)                             |
@@ -103,7 +103,7 @@ band on the overlay) doesn't move you. Touching it:
   longer dashes, so small moves stay small.
 
 **Coyote time.** For `coyote` (0.1 s) after rolling off an edge, a swipe
-down still jumps off the ground you just left (it beats a same-wall jump off
+up still jumps off the ground you just left (it beats a same-wall jump off
 the ledge's side).
 
 **Braking** (turning round, or landing against your motion) scales with
@@ -113,8 +113,9 @@ Squishy's column, full `brake` at `brake_reach_pt` (120 pt) beyond it.
 Details:
 
 - **Buffer.** A swipe with nothing to do waits for a target: a swipe
-  S/SE/SW waits `assist.jump_buffer` (0.15 s), so swiping down just before
-  landing still jumps; anything else waits `assist.kick_buffer` (0.12 s), so
+  N/NE/NW waits `assist.jump_buffer` (0.15 s) once the double jump is spent
+  (S/SE/SW with `swipe_down_jumps`), so swiping just before landing still
+  jumps; anything else waits `assist.kick_buffer` (0.12 s), so
   a swipe just before a wall or enemy is in reach still counts.
 - **Fast swipes fire early.** A swipe fires when you lift, or as soon as a
   straight stroke is `swipe_early` (70 pt) long, whichever comes first.

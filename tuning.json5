@@ -83,7 +83,10 @@
     enemy_reach: 1.3,     // u from the ball's surface to an enemy's
     cone: 50,             // deg: an enemy this far off the swipe still gets kicked
     cooldown: 0.12,
-    swipe_up_jumps: true, // swipe up on the ground: jump too (toward the swipe)
+    swipe_up_jumps: true, // swipe up on the ground: jump (toward the swipe)
+    swipe_down_jumps: false, // swipe down (S/SE/SW) on the ground: jump too, kicking the ground.
+                          // Off: swipes point where Squishy goes, and S on the ground is saved
+                          // for dropping through semisolid platforms later
 
     // Jump height follows the swipe's length on the glass: a short flick is a
     // hop (ground_speed, ~2 u), full_jump_in inches or more is a full jump
@@ -236,6 +239,13 @@
     hang_star_len: 3,     // the starburst's long rays reach this many radii past the goo at full charge
     launch_fx_time: 0.3,  // s a hang move's shockwave lasts (its flash half that)
     streak_len: 6,        // the launch streak trails this many radii behind
+    // Kicks: the goo snaps out toward the kick (and rebounds into a squash on the
+    // spring), and a foot of goo shoots out that way and is pulled back in.
+    kick_stretch: 0.3,    // how far it snaps out
+    kick_foot_reach: 1.25, // radii the foot reaches past the center
+    kick_foot_size: 2.5,  // its fatness (times a satellite blob)
+    kick_foot_time: 0.2,  // s out and back
+    kick_hang: 1.4,       // hang moves kick this much harder
     detail: 96,           // texels across the blob
     blobs: 8,             // satellite blobs round the core
     wobble_stiff: 260,

@@ -12,9 +12,11 @@ Kick: the one swipe. The swipe's direction is first snapped to one of eight
 	                                 to reach the wall or platform across
 	            E/W into the wall    bounce off, vertical speed kept
 	ceiling   airborne, N/NE/NW under a ceiling: propelled down
-	ground    standing on (or just above) the floor, S/SE/SW: jump; a diagonal
-	          pushes you sideways, away from the kick. N/NE/NW also jumps
-	          (kick.swipe_up_jumps), toward the swipe.
+	ground    standing on (or just above) the floor, N/NE/NW: jump, toward
+	          the swipe (kick.swipe_up_jumps). S/SE/SW only with
+	          kick.swipe_down_jumps (off: swipes point where Squishy goes,
+	          and S on the ground is saved for dropping through semisolid
+	          platforms later); then a diagonal pushes away from the kick.
 	air       N/NE/NW: double jump (once per airtime); it attacks only from
 	          a hang (the hang's high/oblique jumps).
 	          E/W, SE/SW: air dash, only during a hang (kick.air_dash_needs_hang),
@@ -85,7 +87,8 @@ swipe :: proc(s: ^State, raw: Vec2, info: Swipe_Info = {}) {
 	if b.kick_cd > 0 || !try_kick(s, dir, true) {
 		log_event(s, gestures.Kind.Swipe, {}, dir)
 		b.pending_kick = dir
-		b.pending_t = dir.y > 0.5 ? s.tuning.assist.jump_buffer : s.tuning.assist.kick_buffer
+		jumpy := s.tuning.kick.swipe_down_jumps ? dir.y > 0.5 : dir.y < -0.5
+		b.pending_t = jumpy ? s.tuning.assist.jump_buffer : s.tuning.assist.kick_buffer
 	}
 }
 
@@ -232,7 +235,12 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	}
 
 	floor := near_surface(s, {0, -1})
-	if (b.grounded || floor.found || b.coyote_t > 0) && (down || (up && kt.swipe_up_jumps && first)) {
+	// Ground jumps: up-swipes (toward the jump), and down-swipes (kicking
+	// the ground) only with kick.swipe_down_jumps. With down-swipes off, an
+	// up-swipe is buffered like one (a swipe just before landing jumps).
+	down_jumps := down && kt.swipe_down_jumps
+	up_jumps := up && kt.swipe_up_jumps && (first || !kt.swipe_down_jumps)
+	if (b.grounded || floor.found || b.coyote_t > 0) && (down_jumps || up_jumps) {
 		base := jump_speed(s, kt.ground_speed)
 		v := jump_for_length(s, base, b.kick.len)
 		b.vel.y = min(b.vel.y, -v)
@@ -457,7 +465,21 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	}
 	s.stats.kicks[kind] += 1
 	log_event(s, kind, point, dir)
-	look_impact(&s.look, normal, 14, s.tuning.look)
+	#partial switch kind {
+	case .Hang_High_Jump, .Hang_Oblique_Jump, .Hang_Dash, .Thump:
+		look_kick(&s.look, dir, s.tuning.look.kick_hang, s.tuning.look)
+	case .Air_Dash:
+		look_kick(&s.look, dir, b.burst_t > 0 ? s.tuning.look.kick_hang : 1, s.tuning.look)
+	case .Ground, .Jump_Fallback:
+		// A jump off the ground kicks the ground, whichever way the swipe
+		// went: the foot pushes back against the jump (down for N, down
+		// and left for NE...).
+		push := linalg.normalize0(-b.vel)
+		if push.y < 0.3 do push = {0, 1}
+		look_kick(&s.look, push, 1, s.tuning.look)
+	case:
+		look_kick(&s.look, dir, 1, s.tuning.look)
+	}
 	haptic(s, kind == .Enemy ? 1 : 0.7, kind == .Enemy ? 0.9 : 0.5)
 }
 
