@@ -15,10 +15,12 @@ Kick: the one swipe. The swipe's direction is first snapped to one of eight
 	ground    standing on (or just above) the floor, S/SE/SW: jump; a diagonal
 	          pushes you sideways, away from the kick. N/NE/NW also jumps
 	          (kick.swipe_up_jumps), toward the swipe.
-	air       N/NE/NW: double jump (once per airtime);
-	          E/W: air dash (once per airtime) or, on the ground after a
-	          charge (a finger held on Squishy's column), ground dash.
-	          SE/SW: downward air dash (same one per airtime), unless a floor
+	air       N/NE/NW: double jump (once per airtime); it attacks only from
+	          a hang (the hang's high/oblique jumps).
+	          E/W, SE/SW: air dash, only during a hang (kick.air_dash_needs_hang);
+	          once per airtime. On the ground after a charge (a finger held on
+	          Squishy's column), E/W is the ground dash.
+	          SE/SW: a downward air dash, unless a floor
 	          or wall is about to come in reach (then it waits for that).
 	          Air dashes hurt plain enemies (kick.dash_hits).
 	hang      after a hang tap (touch Squishy's column in the air: heavy slow
@@ -236,7 +238,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 			finish_kick(s, .Ground_Dash, b.pos - dir * ball_radius(s), -dir, dir)
 			return true
 		}
-		if !b.grounded && ab.air_dash && !b.used_dash {
+		if !b.grounded && air_dash_ok(s) {
 			b.used_dash = true
 			b.vel = {dir.x * max(kt.dash_speed, abs(b.vel.x)), 0}
 			b.dash_t = kt.dash_time
@@ -246,7 +248,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	}
 	// SE/SW in the air: a downward air dash, unless a floor or wall is about
 	// to come in reach (then it waits for that: a buffered jump or wall jump).
-	if down && dir.x != 0 && !b.grounded && ab.air_dash && !b.used_dash && !surface_soon(s) {
+	if down && dir.x != 0 && !b.grounded && air_dash_ok(s) && !surface_soon(s) {
 		b.used_dash = true
 		b.vel = dir * max(kt.dash_speed, linalg.dot(b.vel, dir))
 		b.dash_t = kt.dash_time
@@ -254,6 +256,14 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		return true
 	}
 	return false
+}
+
+// An air dash is unlocked, unspent, and (kick.air_dash_needs_hang) asked
+// for during a hang tap.
+air_dash_ok :: proc(s: ^State) -> bool {
+	b := &s.ball
+	if !s.tuning.abilities.air_dash || b.used_dash do return false
+	return b.hang_t > 0 || !s.tuning.kick.air_dash_needs_hang
 }
 
 // Will a surface not in reach now come in reach within the jump buffer, on
@@ -382,7 +392,17 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	b.pending_t = 0
 	b.hang_t = 0
 	b.thump = kind == .Thump
-	b.double_attack = kind == .Double_Jump
+	// Jumps that attack what they rise into: the hang jumps, and the plain
+	// double jump unless that takes a hang (kick.double_jump_attacks_need_hang).
+	if s.tuning.kick.double_jump_attacks {
+		#partial switch kind {
+		case .Hang_High_Jump, .Hang_Oblique_Jump: b.double_attack = true
+		case .Double_Jump: b.double_attack = !s.tuning.kick.double_jump_attacks_need_hang
+		case: b.double_attack = false
+		}
+	} else {
+		b.double_attack = false
+	}
 	#partial switch kind {
 	case .Air_Dash, .Ground_Dash, .Hang_Dash:
 		b.dash_dir = snap8(dir)

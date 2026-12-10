@@ -116,6 +116,8 @@ Kick_Tuning :: struct {
 	dash_pop_side:  f32, // ...a down-dash's pop also goes this fast sideways
 	plow_refreshes_hang: bool, // a sideways air dash through an enemy gives back the hang
 	double_jump_attacks: bool, // a double jump rising into an enemy hurts it (and gives back hang + double jump)
+	double_jump_attacks_need_hang: bool, // ...only the hang's jumps (N/NE/NW after a hang tap), not a plain double jump
+	air_dash_needs_hang: bool, // air dashes (E/W/SE/SW) only during a hang tap; a plain sideways swipe in the air does nothing
 	thump_hits_spiked: bool, // spiked enemies are hurt by a thump too (else you bounce off them unhurt)
 
 	samewall_up:    f32, // S on a wall: up the same wall...
@@ -217,7 +219,7 @@ DEFAULT_TUNING :: Tuning {
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,
 		hang_time = 1.0, hang_scale = 0.12, hang_high = 22, hang_oblique = 18, hang_dash = 18,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
-		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true,
+		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
 		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
 		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false,
 		double_jump_speed = 11, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,

@@ -107,6 +107,10 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		thump_land(s)
 	}
 
+	// A duck in the air (jumped or fell from a slide) stands up as soon as
+	// there's room.
+	if b.form == .Duck && !b.grounded do set_form(s, .Ball)
+
 	// Landing ends a flight; ducking ends when there's room to stand.
 	if b.form == .Disc && b.grounded && !was_grounded {
 		set_form(s, .Ball)
@@ -308,9 +312,20 @@ set_form :: proc(s: ^State, f: Form) {
 	if b.form == .Duck && f != .Duck {
 		// Stand up only where there's room: a full-size ball must fit, its
 		// bottom staying where the ducked one's is.
-		rise := s.tuning.ball.radius - ball_radius(s)
+		// Pressed against a wall (slid into a step's side), move out from it
+		// just enough to fit.
+		R := s.tuning.ball.radius
+		rise := R - ball_radius(s)
 		p := b.pos - {0, rise}
-		if overlaps_any(s, p, s.tuning.ball.radius - 0.02) do return
+		found := false
+		for dx in ([]f32{0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, rise + 0.02, -rise - 0.02}) {
+			q := p + {dx, 0}
+			if !overlaps_any(s, q, R - 0.02) {
+				p, found = q, true
+				break
+			}
+		}
+		if !found do return
 		b.pos = p
 	}
 	b.form = f

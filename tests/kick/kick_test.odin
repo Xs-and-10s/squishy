@@ -268,8 +268,12 @@ double_jump_and_air_dash_once_each :: proc(t: ^testing.T) {
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Double_Jump)
 	run(s, 0.15)
 	game.swipe(s, dir_deg(0))
+	testing.expect(t, last_kick(s) != .Air_Dash && s.ball.vel.x < 1, "no air dash without a hang tap")
+	s.ball.kick_cd = 0
+	game.start_hang(s)
+	game.swipe(s, dir_deg(0))
 	run(s, 0.05)
-	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Hang_Dash)
 	testing.expect(t, s.ball.vel.x > 10, "dashing")
 	run(s, 0.3)
 	n := s.stats.kicks[.Double_Jump]
@@ -737,9 +741,14 @@ diagonal_air_dash :: proc(t: ^testing.T) {
 	s.ball.coyote_t = 0
 	game.tick(s, DT)
 	game.swipe(s, dir_deg(45))
+	testing.expect(t, last_kick(s) != .Air_Dash, "not without a hang tap")
+	s.ball.kick_cd = 0
+	game.start_hang(s)
+	game.swipe(s, dir_deg(45))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
 	testing.expect(t, s.ball.vel.x > 10 && s.ball.vel.y > 10, "down-right")
 
+	s.tuning.kick.air_dash_needs_hang = false // (the floor check, in real time)
 	s.ball.pos, s.ball.vel = {14, 28.6}, {0, 4} // just above the floor
 	s.ball.used_dash, s.ball.kick_cd, s.ball.dash_t, s.ball.coyote_t = false, 0, 0, 0
 	game.swipe(s, dir_deg(135))
@@ -761,9 +770,9 @@ air_dash_hurts :: proc(t: ^testing.T) {
 	s.ball.coyote_t = 0
 	game.tick(s, DT)
 	s.tuning.kick.enemy_reach = 0 // a ram, not a kick
+	game.start_hang(s)
 	game.swipe(s, dir_deg(0))
-	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
-	s.ball.used_hang = true
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Hang_Dash)
 	for i := 0; i < 36 && s.enemies[0].alive; i += 1 do game.tick(s, DT)
 	testing.expect(t, !s.enemies[0].alive, "dashed through it")
 	testing.expectf(t, s.ball.vel.x >= 7.9, "plowed on at full speed (%v)", s.ball.vel.x)
@@ -826,6 +835,7 @@ down_dash_pops_off :: proc(t: ^testing.T) {
 	s.ball.pos, s.ball.vel = {44.4, 27.2}, {}
 	s.ball.coyote_t = 0
 	game.tick(s, DT)
+	game.start_hang(s)
 	game.swipe(s, dir_deg(45))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Air_Dash)
 	for i := 0; i < 36 && s.enemies[0].alive; i += 1 do game.tick(s, DT)
@@ -833,24 +843,36 @@ down_dash_pops_off :: proc(t: ^testing.T) {
 	testing.expectf(t, s.ball.vel.y < -s.tuning.kick.attack_pop + 1 && s.ball.vel.x > 3, "popped up and on (%v)", s.ball.vel)
 }
 
-// [28] A double jump rising into an enemy hurts it and gives back the
-// double jump and hang (enemy ladders).
+// [28] A hang tap's jump (N/NE/NW) rising into an enemy hurts it and gives
+// back the double jump and hang (enemy ladders). A plain double jump
+// doesn't attack (double_jump_attacks_need_hang): it bumps.
 @(test)
 double_jump_attacks :: proc(t: ^testing.T) {
-	s := setup({20, 29.5})
-	defer free(s)
-	e := &s.enemies[0]
-	e.pos, e.home, e.x0, e.x1 = {46, 25.5}, {46, 29.45}, 46, 46
-	s.ball.pos, s.ball.vel = {45.8, 28.1}, {} // out of kick reach: the jump itself hits
-	s.ball.coyote_t = 0
-	game.tick(s, DT)
-	s.ball.used_hang = true
-	game.swipe(s, dir_deg(270))
-	testing.expect_value(t, last_kick(s), game.Kick_Kind.Double_Jump)
-	for i := 0; i < 24 && s.enemies[0].alive; i += 1 do game.tick(s, DT)
+	climb_into :: proc(hang: bool) -> (s: ^game.State, kind: game.Kick_Kind) {
+		s = setup({20, 29.5})
+		e := &s.enemies[0]
+		e.pos, e.home, e.x0, e.x1 = {46, 25.5}, {46, 29.45}, 46, 46
+		s.ball.pos, s.ball.vel = {45.8, 28.1}, {} // out of kick reach: the jump itself hits
+		s.ball.coyote_t = 0
+		game.tick(s, DT)
+		if hang do game.start_hang(s)
+		s.ball.used_double = false
+		game.swipe(s, dir_deg(270))
+		kind = last_kick(s)
+		for i := 0; i < 24 && s.enemies[0].alive && s.stats.ouches == 0; i += 1 do game.tick(s, DT)
+		return
+	}
+	s, kind := climb_into(true)
+	testing.expect_value(t, kind, game.Kick_Kind.Hang_High_Jump)
 	testing.expect(t, !s.enemies[0].alive, "hit on the way up")
 	testing.expect(t, !s.ball.used_double && !s.ball.used_hang, "double jump and hang back")
 	testing.expect(t, s.ball.vel.y < -5, "still climbing")
+	free(s)
+
+	s, kind = climb_into(false)
+	testing.expect_value(t, kind, game.Kick_Kind.Double_Jump)
+	testing.expect(t, s.enemies[0].alive, "a plain double jump doesn't attack")
+	free(s)
 }
 
 // [29] The wall aids show beside a true wall, not a platform's side, and
@@ -943,4 +965,23 @@ disc_sails_up_the_updraft :: proc(t: ^testing.T) {
 		rise := 26 - top
 		if tilt == 0 do testing.expectf(t, rise > 5, "flat disc sails up (%v)", rise)
 	}
+}
+
+// Sliding (ducked) into the dais's side: standing up must still work
+// (it used to stay squashed: no room right against the wall).
+@(test)
+duck_against_a_wall_stands_up :: proc(t: ^testing.T) {
+	s := setup({22, 29.5})
+	defer free(s)
+	s.ball.vel = {9, 0}
+	game.spin(s, 0) // duck slide toward the dais (x 25)
+	testing.expect_value(t, s.ball.form, game.Form.Duck)
+	run(s, 1)
+	testing.expectf(t, s.ball.pos.x > 24, "slid up to the dais (%v)", s.ball.pos)
+	game.handle_gesture(s, {kind = .Tap})
+	testing.expect_value(t, s.ball.form, game.Form.Ball)
+	game.spin(s, 0)
+	run(s, 0.3)
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, s.ball.form, game.Form.Ball)
 }

@@ -47,8 +47,8 @@ directions** (N, NE, E, SE, S, SW, W, NW) and then:
 | under a ceiling, in the air | N/NE/NW          | propelled down                                                           |
 | on the ground             | S/SE/SW            | jump; a diagonal pushes you sideways, away from the kick                 |
 | on the ground             | N/NE/NW            | the same jump (as high as a swipe down), toward the swipe (`swipe_up_jumps`) |
-| in the air                | N/NE/NW            | **double jump**, once per airtime; NE/NW really go that way (`double_jump_side`) |
-| in the air                | E/W, SE/SW         | **air dash**, once per airtime; hurts plain enemies (`dash_hits`). SE/SW waits instead if a floor or wall is about to come in reach (it becomes that jump) |
+| in the air                | N/NE/NW            | **double jump**, once per airtime; NE/NW really go that way (`double_jump_side`). It doesn't attack; a hang tap's N/NE/NW jumps do (`double_jump_attacks_need_hang`) |
+| in a hang tap             | E/W, SE/SW         | **air dash**, only during a hang tap (`air_dash_needs_hang`; without one, a sideways swipe in the air does nothing); hurts plain enemies (`dash_hits`). SE/SW waits instead if a floor or wall is about to come in reach (it becomes that jump) |
 | on the ground, after a charge | E/W            | **ground dash** (see Squishy's column below)                             |
 
 "On a wall" means within `kick.reach` (0.6 u) of it. Landing or touching a
@@ -149,11 +149,11 @@ Details:
 ## Attacks in the air (enemy ladders)
 
 - **Thump** onto an enemy: hurt it, pop up a full jump (`attack_pop`).
-- **Downward air dash** (SE/SW) into one: hurt it, pop off diagonally
+- **Downward air dash** (SE/SW, from a hang) into one: hurt it, pop off diagonally
   (`attack_pop` up, `dash_pop_side` sideways).
-- **Sideways air dash** into one: plow straight through at full speed, and
+- **Sideways air dash** (E/W, from a hang) into one: plow straight through at full speed, and
   the hang comes back (`plow_refreshes_hang`).
-- **Double jump** rising into one: hurt it and keep climbing; the double
+- **A hang tap's jump** (N/NE/NW) rising into one: hurt it and keep climbing; the double
   jump and hang come back (`double_jump_attacks`).
 - Spiked enemies only take kicks (two); everything else bumps you off.
 

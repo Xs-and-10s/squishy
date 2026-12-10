@@ -138,6 +138,9 @@
     dash_pop_side: 7,     // ...a down-dash's pop goes this fast sideways too
     plow_refreshes_hang: true, // a sideways air dash plows through an enemy and gives back the hang
     double_jump_attacks: true, // a double jump rising into an enemy hurts it, gives back hang + double jump
+    double_jump_attacks_need_hang: true, // ...only a hang's jump (N/NE/NW after a hang tap) attacks
+    air_dash_needs_hang: true, // air dashes (E/W/SE/SW) only during a hang tap; a plain sideways swipe
+                          // in the air does nothing
 
     enemy_knock: 14,
     enemy_recoil: 5,
