@@ -52,6 +52,29 @@ Tuning :: struct {
 	abilities: Abilities,
 	assist:   Assist_Tuning,
 	health:   Health_Tuning,
+	water:    Water_Tuning,
+}
+
+// Swimming (water.odin).
+Water_Tuning :: struct {
+	gravity:      f32, // gravity times this in water
+	sink_max:     f32, // u/s: the fastest you sink
+	drag:         f32, // 1/s: the water's drag on the ball
+	swim_speed:   f32, // u/s: holding a direction swims up to this...
+	swim_accel:   f32, // ...this fast
+	stroke_speed: f32, // u/s: a stroke N/NE/NW/SE/SW adds this along it...
+	stroke_dart:  f32, // ...E/W this...
+	stroke_dive:  f32, // ...S this
+	stroke_keep:  f32, // the speed you had keeps this much at a stroke
+	stroke_cd:    f32, // s between strokes
+	hop_depth:    f32, // u: an up-stroke with your center this close under the surface hops out...
+	hop_speed:    f32, // ...this fast (u/s up)
+	entry_keep_x: f32, // the splash: sideways speed kept entering the water...
+	entry_keep_y: f32, // ...and vertical
+	disc_drag:    f32, // 1/s: the water's drag on the disc (it glides far)...
+	disc_gravity: f32, // ...and how much of its gravity it keeps
+	bell:         f32, // sinking, the goo flattens this much (the jellyfish bell)
+	pulse:        f32, // a stroke's goo pulse, as strong as a kick times this
 }
 
 // Getting hurt (health.odin).
@@ -332,6 +355,12 @@ DEFAULT_TUNING :: Tuning {
 		apex_band = 3, apex_gravity = 0.5,
 		corner_nudge = 0.3, corner_absorb = true,
 		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false,
+	},
+	water = {
+		gravity = 0.22, sink_max = 3, drag = 2.2, swim_speed = 5, swim_accel = 18,
+		stroke_speed = 7, stroke_dart = 8, stroke_dive = 7, stroke_keep = 0.3, stroke_cd = 0.15,
+		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
+		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,

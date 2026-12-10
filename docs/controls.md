@@ -291,6 +291,29 @@ ignoring semisolids, starting down at `semi_drop_speed`). An up-swipe
 on one is an ordinary jump. Enemies stand on them like floors. The sandbox
 has two over the runway, a full jump apart.
 
+## Water (first pass: the controls)
+
+West of the shaft is the water room: climb the shaft, go left through the
+opening at its top, drop to the east bank and roll in. Numbers under
+`water` in tuning.json5.
+
+- In water gravity is weak, you sink slowly (`sink_max`), the water drags
+  on you, and holding left or right swims that way (`swim_speed`).
+- **Every swipe is a stroke** that way, unlimited, `stroke_cd` apart: N,
+  NE and NW push up like a Super Mario World stroke, S dives, E/W dart.
+  Double jumps and air dashes don't exist in water; kicking an enemy still
+  works. Kicks against walls and floors are off for now (to brainstorm).
+- **Surface hop:** an up-stroke with your center within `hop_depth` of the
+  surface pops you out (`hop_speed`), enough to land on a bank at the
+  waterline.
+- **Splash:** entering the water takes most of your speed (`entry_keep_*`).
+- **Disc:** keeps most of its speed (`disc_drag`, ~75% a second) and
+  hardly sinks: the way to glide far.
+- **Hang Tap:** works as on land, refreshed on entering the water (left in
+  for testing).
+- **Look:** each stroke is a jellyfish bell pulse (the goo pushes out the
+  back); sinking, the bell flattens a little.
+
 ## Health and the fail loop
 
 - **Hits** (`health` in tuning.json5): being bumped off an enemy is a

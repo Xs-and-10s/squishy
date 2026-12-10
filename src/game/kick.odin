@@ -211,6 +211,10 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		if wall_kind == .None do return true
 	}
 
+	// In water every other swipe is a stroke (walls, floors and the air
+	// moves don't apply; to brainstorm in situ).
+	if b.in_water do return stroke(s, dir)
+
 	if wall_kind != .None {
 		nx := wall.normal.x // points away from the wall
 		#partial switch wall_kind {
@@ -499,6 +503,9 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 		look_kick(&s.look, dir, s.tuning.look.kick_hang, s.tuning.look)
 	case .Air_Dash:
 		look_kick(&s.look, dir, b.burst_t > 0 ? s.tuning.look.kick_hang : 1, s.tuning.look)
+	case .Stroke, .Surface_Hop:
+		// A jellyfish bell pulse: the goo pushes out the back.
+		look_kick(&s.look, -dir, s.tuning.water.pulse, s.tuning.look)
 	case .Ground, .Jump_Fallback:
 		// A jump off the ground kicks the ground, whichever way the swipe
 		// went: the foot pushes back against the jump (down for N, down

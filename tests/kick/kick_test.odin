@@ -2138,3 +2138,112 @@ semi_diagonal_drop_drifts :: proc(t: ^testing.T) {
 	run(s, 0.6)
 	testing.expectf(t, s.ball.pos.y > 27, "below the semisolid (%v)", s.ball.pos)
 }
+
+// [water] Falling in: the splash takes most of the speed, then a slow sink
+// no faster than water.sink_max.
+@(test)
+water_splash_and_slow_sink :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 12}, {0, 12}, false
+	fastest: f32 = 0
+	entered := false
+	for _ in 0 ..< 240 {
+		game.tick(s, DT)
+		if s.ball.in_water {
+			if !entered {entered = true; continue}
+			fastest = max(fastest, s.ball.vel.y)
+		}
+	}
+	testing.expect(t, entered, "in the water")
+	testing.expectf(t, fastest <= s.tuning.water.sink_max + 0.01, "sank at %v u/s", fastest)
+}
+
+// [water] Every swipe is a stroke that way, unlimited (no double jump in
+// water); E darts sideways.
+@(test)
+water_strokes :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 24}, {}, false
+	run(s, 0.1)
+	testing.expect(t, s.ball.in_water, "in the water")
+	y0 := s.ball.pos.y
+	for _ in 0 ..< 3 {
+		game.swipe(s, dir_deg(-90))
+		run(s, 0.25)
+	}
+	testing.expect_value(t, s.stats.kicks[.Stroke], 3)
+	testing.expect_value(t, s.stats.kicks[.Double_Jump], 0)
+	testing.expectf(t, s.ball.pos.y < y0 - 2, "rose with the strokes (%v -> %v)", y0, s.ball.pos.y)
+	x0 := s.ball.pos.x
+	game.swipe(s, dir_deg(0))
+	run(s, 0.4)
+	testing.expectf(t, s.ball.pos.x > x0 + 1.5, "darted right (%v -> %v)", x0, s.ball.pos.x)
+}
+
+// [water] An up-stroke at the surface hops out, high enough to land on the
+// east bank (its top is at the waterline).
+@(test)
+water_surface_hop_onto_the_bank :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-13.5, 14.4}, {}, false
+	run(s, 0.05)
+	testing.expect(t, s.ball.in_water, "at the surface")
+	game.swipe(s, dir_deg(-45)) // NE
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Surface_Hop)
+	s.key_move = 1
+	run(s, 1)
+	testing.expectf(t, s.ball.grounded && s.ball.pos.x > -12 && s.ball.pos.y < 14, "on the bank (%v)", s.ball.pos)
+}
+
+// [water] The disc keeps most of its speed in water; the ball loses most.
+@(test)
+water_disc_glides :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-45, 18}, {10, 0}, false
+	game.tick(s, DT)
+	game.spin(s, 0) // disc- (flat)
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	s.ball.vel = {10, 0}
+	run(s, 1)
+	testing.expectf(t, s.ball.vel.x > 5.5, "the disc kept %v u/s", s.ball.vel.x)
+
+	b := setup({20, 29.5})
+	defer free(b)
+	b.ball.pos, b.ball.vel, b.ball.grounded = {-45, 18}, {10, 0}, false
+	game.tick(b, DT)
+	b.ball.vel = {10, 0}
+	run(b, 1)
+	testing.expectf(t, b.ball.vel.x < 2, "the ball kept %v u/s", b.ball.vel.x)
+}
+
+// [water] The way in: from the shaft's top, left through the opening, down
+// to the east bank and into the water.
+@(test)
+water_room_way_in :: proc(t: ^testing.T) {
+	s := setup({1, 7.5}) // on the ledge through the opening
+	defer free(s)
+	s.key_move = -1
+	wet := false
+	for _ in 0 ..< 600 {
+		game.tick(s, DT)
+		if s.ball.in_water {wet = true; break}
+	}
+	testing.expectf(t, wet, "reached the water (%v)", s.ball.pos)
+}
+
+// [water] With a real thumb: swipes in water are strokes.
+@(test)
+phone_water_stroke :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 24}, {}, false
+	for _ in 0 ..< 30 do thumb_frame(s)
+	th := thumb_down(s, 1, ball_pt(s) + {80, 120})
+	thumb_stroke(&th, {0, -90}, 2)
+	thumb_up(&th)
+	testing.expect_value(t, s.stats.kicks[.Stroke], 1)
+}

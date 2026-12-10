@@ -313,4 +313,26 @@
     spikes_kill: true,    // spikes kill in one hit (Mega Man X), except during mercy;
                           // false = an ordinary hit that throws you off (Sonic)
   },
+
+  // Swimming: Super Mario World-style, looks like a jellyfish (water.odin).
+  water: {
+    gravity: 0.22,        // gravity times this in water
+    sink_max: 3,          // u/s: the fastest you sink
+    drag: 2.2,            // 1/s: the water's drag on the ball (most speed gone in ~0.5 s)
+    swim_speed: 5,        // holding a direction swims up to this...
+    swim_accel: 18,       // ...this fast
+    stroke_speed: 7,      // every swipe is a stroke that way: N/NE/NW/SE/SW add this...
+    stroke_dart: 8,       // ...E/W this...
+    stroke_dive: 7,       // ...S this
+    stroke_keep: 0.3,     // the speed you had keeps this much at a stroke
+    stroke_cd: 0.15,      // s between strokes (unlimited, like SMW)
+    hop_depth: 1,         // u: an up-stroke this close under the surface hops out...
+    hop_speed: 13,        // ...this fast (enough for a bank at the waterline)
+    entry_keep_x: 0.6,    // the splash: sideways speed kept entering the water...
+    entry_keep_y: 0.35,   // ...and vertical
+    disc_drag: 0.29,      // the disc keeps ~75% of its speed per second...
+    disc_gravity: 0.3,    // ...and hardly sinks
+    bell: 0.12,           // sinking, the goo flattens this much (the jellyfish bell)
+    pulse: 0.8,           // a stroke's goo pulse (1 = as strong as a kick)
+  },
 }

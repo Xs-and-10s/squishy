@@ -74,6 +74,8 @@ Ball :: struct {
 	accel:        Vec2, // last tick's acceleration, for the wobble
 	hit_flash:    f32, // s left of the "ouch" tint
 	drop_t:       f32, // s left dropping through semisolid platforms (they're ignored)
+	in_water:     bool, // center in water (water.odin)
+	stroke_cd:    f32,  // s until the next stroke
 }
 
 Kick_Kind :: enum u8 {
@@ -95,6 +97,8 @@ Kick_Kind :: enum u8 {
 	Thump,
 	Ledge_Pop,
 	Drop, // swipe S on a semisolid platform: drop through
+	Stroke,      // a swipe in water
+	Surface_Hop, // an up-stroke at the surface: out of the water
 }
 
 // What a swipe was: where its finger started, which way, how far, and which

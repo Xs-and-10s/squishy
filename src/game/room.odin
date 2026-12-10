@@ -5,7 +5,8 @@ opposite-wall jumps), a dais with a one-kick enemy, a clear runway to build
 up to critical speed, a low overhang (kick the ceiling), an updraft floor to
 ceiling (the disc sails up it and is pinned to the ceiling), a sidewind
 across the top (a vertical disc sails right on it), a two-kick spiked
-enemy up high, spikes on the overhang, a checkpoint and two semisolid platforms.
+enemy up high, spikes on the overhang, a checkpoint and two semisolid platforms. West of the shaft: the water
+room.
 
 Coordinates in u, y down. Edit the numbers here to reshape the room.
 */
@@ -20,6 +21,7 @@ MAX_WINDS :: 4
 MAX_CHECKPOINTS :: 8
 MAX_SPIKES :: 8
 MAX_SEMIS :: 8
+MAX_WATERS :: 4
 
 // A zone of moving air: an updraft (vel up) or a sidewind (vel sideways).
 // The disc feels all of it (it sails); the round ball a little.
@@ -32,6 +34,7 @@ Wind :: struct {
 }
 
 Room :: struct {
+	lo:         Vec2, // the room's top-left corner (the water room reaches west past x 0)
 	size:       Vec2,
 	start:      Vec2,
 	warp:       Vec2, // the debug warp's drop point (overlay corner button)
@@ -39,6 +42,8 @@ Room :: struct {
 	solid_n:    int,
 	semis:      [MAX_SEMIS]Rect, // semisolid (jump-through) platforms: only their top is solid, from above
 	semi_n:     int,
+	waters:     [MAX_WATERS]Rect, // water: its top is the surface
+	water_n:    int,
 	winds:      [MAX_WINDS]Wind,
 	wind_n:     int,
 	checkpoints: [MAX_CHECKPOINTS]Vec2, // a post's foot, on a floor: touch it to respawn there (heals)
@@ -51,16 +56,21 @@ Room :: struct {
 build_room :: proc(s: ^State) {
 	r := &s.room
 	r^ = {}
-	r.size = {64, 32}
+	r.lo = {-64, 0}
+	r.size = {128, 32}
 	r.start = {20, 29.5}
 	r.warp = {16, 5} // in the sidewind's band, at its upwind end
 	r.wall_aids = true // the sandbox teaches wall jumps
 
-	// Shell. The floor's top is at y = 30.
-	add_solid(r, {0, 30, 64, 2})  // floor
-	add_solid(r, {0, 0, 64, 2})   // ceiling (underside at y = 2)
-	add_solid(r, {0, 0, 2, 32})   // left wall
-	add_solid(r, {62, 0, 2, 32})  // right wall
+	// Shell. The floor's top is at y = 30. The main room is x 0..64; the
+	// water room is x -64..0, through an opening at the top of the shaft.
+	add_solid(r, {-64, 30, 128, 2}) // floor
+	add_solid(r, {-64, 0, 128, 2})  // ceiling (underside at y = 2)
+	add_solid(r, {0, 8, 2, 24})     // the main room's left wall, open above y 8
+	add_solid(r, {62, 0, 2, 32})    // right wall
+	add_solid(r, {-64, 0, 2, 32})   // the water room's far wall
+
+	build_water_room(r)
 
 	// The shaft at the far left: a pillar 3 u from the left wall, for
 	// same-wall and opposite-wall jumps. Roll in under it (a 3 u gap), climb
@@ -136,6 +146,34 @@ add_checkpoint :: proc(r: ^Room, foot: Vec2) {
 	if r.checkpoint_n >= MAX_CHECKPOINTS do return
 	r.checkpoints[r.checkpoint_n] = foot
 	r.checkpoint_n += 1
+}
+
+// The water room, west of the shaft: climb the shaft, go left through the
+// opening onto a short ledge, drop to the east bank (at the waterline),
+// then into the water. Banks at the waterline at both ends (getting in and
+// hopping out at the corner), semisolids above it (water to air and back).
+build_water_room :: proc(r: ^Room) {
+	add_solid(r, {-4, 8, 6, 1})      // the ledge through the opening
+	add_solid(r, {-12, 14, 10, 16})  // east bank, top at the waterline
+	add_semi(r, {-9.5, 11, 3, 0.35}) // a step back up to the ledge
+	add_solid(r, {-62, 14, 8, 16})   // west bank, top at the waterline
+	add_water(r, {-54, 14, 42, 16})  // the water: surface at y 14
+	add_semi(r, {-44, 10.5, 6, 0.35})
+	add_semi(r, {-29, 10.5, 6, 0.35})
+	add_semi(r, {-37, 7.5, 5, 0.35})
+	add_semi(r, {-48, 22, 5, 0.35})  // and one underwater, to stand on
+}
+
+add_water :: proc(r: ^Room, rect: Rect) {
+	if r.water_n >= MAX_WATERS do return
+	r.waters[r.water_n] = rect
+	r.water_n += 1
+}
+
+// The water p is in, if any.
+water_at :: proc(s: ^State, p: Vec2) -> (Rect, bool) {
+	for w in s.room.waters[:s.room.water_n] do if in_rect(w, p) do return w, true
+	return {}, false
 }
 
 add_semi :: proc(r: ^Room, rect: Rect) {

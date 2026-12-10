@@ -51,15 +51,19 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		sdt *= s.tuning.kick.hang_scale
 	}
 
+	water_tick(s, dt)
 	switch b.form {
 	case .Ball:
 		if b.burst_t > 0 {
 			b.vel = b.burst_vel // the burst: full speed, nothing else
+		} else if b.in_water {
+			water_forces(s, sdt)
 		} else {
 			ball_forces(s, sdt)
 		}
 	case .Disc:
 		disc_forces(s, sdt)
+		if b.in_water do water_disc(s, sdt)
 	case .Duck:
 		duck_forces(s, sdt)
 	}
