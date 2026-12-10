@@ -1,6 +1,7 @@
 package game
 
 import "core:math"
+import "core:math/linalg"
 import sdl "vendor:sdl3"
 
 /*
@@ -9,9 +10,11 @@ Water: Super Mario World-style swimming that looks like a jellyfish.
 In water gravity is weak, you sink slowly (water.sink_max), the water drags
 on you, and holding left or right swims that way. Every swipe is a stroke
 in its own direction (unlimited, water.stroke_cd apart): N/NE/NW push up
-like an SMW stroke, S dives, E/W dart. The air moves (double jump, air
-dash) don't exist underwater; kicking an enemy still works; the Hang Tap is
-left in for testing. Near the surface an up-stroke is a surface hop: out
+like an SMW stroke, S dives, E/W dart; a swipe that keeps going strokes
+again every gestures.chain_pt (queued, stroke_cd apart). No kicks, jumps or
+air moves underwater, and no Hang Tap or dash charge: a column touch is
+the shock (an electric ring that hurts plain enemies, stuns spiked ones).
+S on a semisolid still drops through. Near the surface an up-stroke is a surface hop: out
 of the water with about a jump. Entering the water damps your speed (the
 splash). The disc keeps most of its speed (water.disc_drag) and hardly
 sinks: the way to glide far underwater. Each stroke is a jellyfish bell
@@ -27,16 +30,25 @@ water_tick :: proc(s: ^State, dt: f32) {
 		// The splash: the water takes most of the speed.
 		look_impact(&s.look, {0, -1}, abs(b.vel.y), s.tuning.look)
 		b.vel *= Vec2{wt.entry_keep_x, wt.entry_keep_y}
-		b.burst_t = 0
-		b.used_hang = false // a fresh hang tap in the water (testing)
+		b.burst_t, b.hang_t = 0, 0 // no hang tap in water (the shock instead)
+		b.charge_finger, b.charge_t = 0, 0
 		if abs(b.vel.y) > 4 do haptic(s, 0.5, 0.2)
 	}
 	b.in_water = in_water
+	// A swipe that keeps going strokes again (gestures.chain_pt).
+	s.recognizer.chain_swipes = in_water
+	b.shock_cd = max(b.shock_cd - dt, 0)
+	if b.shock_fx >= 0 do b.shock_fx += dt
 	if in_water {
-		b.used_double, b.used_dash = false, false
+		b.used_double, b.used_dash, b.used_hang = false, false, false
+		b.charge_finger, b.charge_t = 0, 0
 		b.stroke_cd = max(b.stroke_cd - dt, 0)
+		if b.stroke_cd == 0 && b.stroke_queue > 0 {
+			b.stroke_queue -= 1
+			stroke(s, b.stroke_dir)
+		}
 	} else {
-		b.stroke_cd = 0
+		b.stroke_cd, b.stroke_queue = 0, 0
 	}
 }
 
@@ -70,7 +82,13 @@ water_disc :: proc(s: ^State, dt: f32) {
 stroke :: proc(s: ^State, dir: Vec2) -> bool {
 	b := &s.ball
 	wt := &s.tuning.water
-	if b.stroke_cd > 0 do return false
+	if b.stroke_cd > 0 {
+		// Mid-stroke: queue it (a chained swipe gives one stroke per link,
+		// stroke_cd apart).
+		b.stroke_queue = min(b.stroke_queue + 1, wt.stroke_queue_max)
+		b.stroke_dir = dir
+		return true
+	}
 	w, _ := water_at(s, b.pos)
 	b.stroke_cd = wt.stroke_cd
 	if dir.y < -0.5 && b.pos.y - w.y < wt.hop_depth {
@@ -88,6 +106,55 @@ stroke :: proc(s: ^State, dir: Vec2) -> bool {
 	b.grounded = false
 	finish_kick(s, .Stroke, b.pos, -dir, dir)
 	return true
+}
+
+// The shock (a column touch in water): an electric ring that hurts plain
+// enemies within water.shock_radius of Squishy's surface, and stuns and
+// shoves spiked ones. False while it recharges (water.shock_cd).
+shock :: proc(s: ^State) -> bool {
+	b := &s.ball
+	wt := &s.tuning.water
+	if b.shock_cd > 0 do return false
+	b.shock_cd, b.shock_fx = wt.shock_cd, 0
+	r := ball_radius(s) + wt.shock_radius
+	for &e, i in s.enemies {
+		if !e.alive do continue
+		d := e.pos - b.pos
+		if linalg.length(d) - s.tuning.enemy.radius > r do continue
+		away := linalg.normalize0(d)
+		if e.spiked {
+			e.stun = max(e.stun, wt.shock_stun)
+			e.vel += away * wt.shock_push
+		} else {
+			hit_enemy(s, i, away)
+		}
+	}
+	s.stats.kicks[.Shock] += 1
+	log_event(s, Kick_Kind.Shock, b.pos, {})
+	look_impact(&s.look, {0, -1}, 8, s.tuning.look)
+	haptic(s, 1, 1)
+	return true
+}
+
+draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
+	b := &s.ball
+	wt := &s.tuning.water
+	T :: 0.3
+	if b.shock_fx < 0 || b.shock_fx > T || s.life.dying do return
+	k := b.shock_fx / T
+	ppu := px_per_u(s)
+	rad := (ball_radius(s) + wt.shock_radius * (0.3 + 0.7 * k)) * ppu
+	c := world_to_px(s, b.pos)
+	N :: 28
+	prev: Vec2
+	for i in 0 ..= N {
+		a := f32(i) / N * math.TAU
+		jag: f32 = (i % 2 == 0) ? 1.08 : 0.92 // a zigzag ring: electric
+		p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
+		if i > 0 do thick_line(r, prev, p, max(ppu * 0.06, 2), {0.75, 0.95, 1, 0.9 * (1 - k)})
+		prev = p
+	}
+	soft_ellipse(r, c, {rad * 0.9, 0}, {0, rad * 0.9}, {0.6, 0.9, 1, 0}, {0.6, 0.9, 1, 0.25 * (1 - k)})
 }
 
 // The jellyfish bell: sinking flattens it a little (a target for the

@@ -39,6 +39,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	}
 	draw_splat(r, s)
 	draw_water(r, s)
+	draw_shock(r, s)
 	draw_wall_hints(r, s)
 	draw_fade(r, s)
 	draw_health(r, s)
@@ -279,6 +280,8 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Drop:           return "drop through"
 		case .Stroke:         return "stroke"
 		case .Surface_Hop:    return "surface hop"
+		case .Shock:          return "shock!"
+		case .Super_Jump:     return "SUPER jump"
 		case .None:          return ""
 		}
 	case gestures.Kind:
@@ -368,7 +371,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

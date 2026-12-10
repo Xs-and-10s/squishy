@@ -39,9 +39,12 @@ touch :: proc(s: ^State, e: Touch_Event) {
 	if e.phase == .Down && e.id == s.ball.hang_finger do s.ball.hang_finger = 0
 	if e.phase == .Down && in_neutral(s, e.pos) {
 		// Squishy's own column: never moves the ball. In the air it's a
-		// hang tap; on the ground it charges a dash.
+		// hang tap; on the ground it charges a dash; in water it's the shock.
 		gestures.set_charge(&s.recognizer, e.id)
-		if s.ball.grounded {
+		if s.ball.in_water {
+			if shock(s) do note_input(s, "col touch: SHOCK")
+			else do note_input(s, "col touch: shock recharging")
+		} else if s.ball.grounded {
 			s.ball.charge_finger, s.ball.charge_t = e.id, 0
 			note_input(s, "col touch: charge")
 		} else if s.ball.hang_t > 0 {
@@ -178,6 +181,7 @@ pt_per_speed :: proc(s: ^State) -> f32 {
 Debug_Button :: enum {
 	Restart, // the room as it started: ball at the start, enemies back
 	Warp,    // drop into the sidewind's upwind end, at rest, Hang Tap ready
+	Water,   // drop onto the east bank, by the water
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -210,5 +214,11 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		s.ball.pos = s.room.warp
 		camera_reset(s, s.room.warp)
 		note_input(s, "debug: warp to sidewind")
+	case .Water:
+		s.life.dying, s.life.fade_in = false, 0
+		reset_ball(s)
+		s.ball.pos = s.room.water_spawn
+		camera_reset(s, s.room.water_spawn)
+		note_input(s, "debug: warp to the water")
 	}
 }

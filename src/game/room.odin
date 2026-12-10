@@ -38,6 +38,7 @@ Room :: struct {
 	size:       Vec2,
 	start:      Vec2,
 	warp:       Vec2, // the debug warp's drop point (overlay corner button)
+	water_spawn: Vec2, // the H2O debug button's drop point, by the water
 	solids:     [MAX_SOLIDS]Rect,
 	solid_n:    int,
 	semis:      [MAX_SEMIS]Rect, // semisolid (jump-through) platforms: only their top is solid, from above
@@ -125,6 +126,10 @@ build_room :: proc(s: ^State) {
 
 	spawn_enemy(s, {pos = {28, 28.45}, x0 = 25.6, x1 = 30.4, spiked = false})
 	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
+	// Underwater: a plain one on the seabed (shock it) and a spiked one
+	// (the shock only stuns it).
+	spawn_enemy(s, {pos = {-38, 29.45}, x0 = -42, x1 = -34, spiked = false})
+	spawn_enemy(s, {pos = {-22, 29.45}, x0 = -25, x1 = -18, spiked = true})
 }
 
 // A strip of spikes, in whole 1 u tiles (a block's size), two teeth each:
@@ -155,6 +160,7 @@ add_checkpoint :: proc(r: ^Room, foot: Vec2) {
 build_water_room :: proc(r: ^Room) {
 	add_solid(r, {-4, 8, 6, 1})      // the ledge through the opening
 	add_solid(r, {-12, 14, 10, 16})  // east bank, top at the waterline
+	r.water_spawn = {-7, 13.5}
 	add_semi(r, {-9.5, 11, 3, 0.35}) // a step back up to the ledge
 	add_solid(r, {-62, 14, 8, 16})   // west bank, top at the waterline
 	add_water(r, {-54, 14, 42, 16})  // the water: surface at y 14

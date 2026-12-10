@@ -291,6 +291,12 @@ ignoring semisolids, starting down at `semi_drop_speed`). An up-swipe
 on one is an ordinary jump. Enemies stand on them like floors. The sandbox
 has two over the runway, a full jump apart.
 
+## Super jump
+
+On the ground, hold a finger on Squishy's column (the charge star), then
+swipe N/NE/NW: the super jump (`kick.super_jump` 19 u/s, about 5 u; a full
+jump is about 3). Over a big foe, then Hang Tap + thump.
+
 ## Water (first pass: the controls)
 
 West of the shaft is the water room: climb the shaft, go left through the
@@ -301,16 +307,22 @@ opening at its top, drop to the east bank and roll in. Numbers under
   on you, and holding left or right swims that way (`swim_speed`).
 - **Every swipe is a stroke** that way, unlimited, `stroke_cd` apart: N,
   NE and NW push up like a Super Mario World stroke, S dives, E/W dart.
-  Double jumps and air dashes don't exist in water; kicking an enemy still
-  works. Kicks against walls and floors are off for now (to brainstorm).
+  **Chain strokes:** a swipe that keeps going the same way strokes again
+  every `gestures.chain_pt` (40 pt); they queue, `stroke_cd` apart, so the
+  longer the swipe the more strokes. No kicks, jumps (also on the seabed),
+  double jumps or air dashes underwater. S/SE/SW on a semisolid still drops
+  through.
+- **Shock** (replaces the Hang Tap and the dash charge in water): touch
+  Squishy's column for an electric ring that hurts plain enemies within
+  `shock_radius` of him and stuns and shoves spiked ones (`shock_cd`
+  apart). There's a plain and a spiked enemy on the seabed to try it on.
 - **Surface hop:** an up-stroke with your center within `hop_depth` of the
   surface pops you out (`hop_speed`), enough to land on a bank at the
   waterline.
 - **Splash:** entering the water takes most of your speed (`entry_keep_*`).
 - **Disc:** keeps most of its speed (`disc_drag`, ~75% a second) and
   hardly sinks: the way to glide far.
-- **Hang Tap:** works as on land, refreshed on entering the water (left in
-  for testing).
+- **H2O** (overlay button) drops you on the east bank by the water.
 - **Look:** each stroke is a jellyfish bell pulse (the goo pushes out the
   back); sinking, the bell flattens a little.
 

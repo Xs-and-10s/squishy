@@ -1831,7 +1831,7 @@ phone_debug_restart :: proc(t: ^testing.T) {
 	thumb_up(&btn)
 	alive := 0
 	for e in s.enemies do if e.alive do alive += 1
-	testing.expect_value(t, alive, 2)
+	testing.expect_value(t, alive, 4)
 	testing.expect(t, abs(s.ball.pos.x - s.room.start.x) < 0.5, "ball back at the start")
 	testing.expect_value(t, s.stats.defeated, 1)
 }
@@ -2246,4 +2246,116 @@ phone_water_stroke :: proc(t: ^testing.T) {
 	thumb_stroke(&th, {0, -90}, 2)
 	thumb_up(&th)
 	testing.expect_value(t, s.stats.kicks[.Stroke], 1)
+}
+
+// [water 2, 3] S on a semisolid drops through, underwater and above the water.
+@(test)
+water_semi_drop :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {-45.5, 21.5}, {}
+	run(s, 0.6)
+	testing.expect(t, s.ball.in_water && s.ball.grounded, "standing on the underwater semisolid")
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Drop)
+	run(s, 1)
+	testing.expectf(t, s.ball.pos.y > 23, "dropped through (%v)", s.ball.pos)
+
+	a := setup({20, 29.5})
+	defer free(a)
+	a.ball.pos, a.ball.vel = {-41, 10}, {}
+	run(a, 0.3)
+	testing.expect(t, a.ball.grounded && !a.ball.in_water, "on a semisolid above the water")
+	game.swipe(a, dir_deg(135)) // SW
+	testing.expect_value(t, last_kick(a), game.Kick_Kind.Drop)
+}
+
+// [water 5] A swipe that keeps going strokes again every chain_pt: one long
+// held N swipe, several strokes (queued, stroke_cd apart).
+@(test)
+phone_water_chain_strokes :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-30, 26}, {}, false
+	for _ in 0 ..< 30 do thumb_frame(s)
+	th := thumb_down(s, 1, ball_pt(s) + {90, 150})
+	thumb_stroke(&th, {0, -170}, 2)
+	for _ in 0 ..< 60 do thumb_frame(s)
+	thumb_up(&th)
+	testing.expectf(t, s.stats.kicks[.Stroke] >= 3, "%v strokes", s.stats.kicks[.Stroke])
+}
+
+// [water 6, 2] In water a column touch is the shock, not a hang tap or a
+// dash charge: a plain enemy in range is hurt, a spiked one stunned.
+@(test)
+phone_water_shock :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	plain, spiked := &s.enemies[2], &s.enemies[3]
+	s.ball.pos, s.ball.vel, s.ball.grounded = plain.pos + {1.8, -1}, {}, false
+	spiked.pos, spiked.home = plain.pos + {3.5, 0}, plain.pos + {3.5, 0}
+	for _ in 0 ..< 3 do thumb_frame(s)
+	testing.expect(t, s.ball.in_water, "in the water")
+	col := thumb_down(s, 1, ball_pt(s))
+	thumb_up(&col)
+	testing.expect(t, s.ball.hang_t == 0 && s.ball.charge_finger == 0, "no hang, no charge")
+	testing.expect_value(t, s.stats.kicks[.Shock], 1)
+	testing.expect(t, !plain.alive, "the plain one is hurt")
+	testing.expect(t, spiked.alive && spiked.stun > 0, "the spiked one is stunned")
+	again := thumb_down(s, 2, ball_pt(s))
+	thumb_up(&again)
+	testing.expect_value(t, s.stats.kicks[.Shock], 1) // recharging
+}
+
+// [water 7, 8, 9] On the seabed N/NE/NW are strokes, never jumps; a swipe
+// at an enemy in water is a stroke too (no kicks underwater).
+@(test)
+water_seabed_strokes_no_kicks :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {-30, 29.5}, {}
+	run(s, 0.3)
+	testing.expect(t, s.ball.in_water && s.ball.grounded, "on the seabed")
+	for d in ([3]f32{-90, -45, -135}) {
+		game.swipe(s, dir_deg(d))
+		testing.expect_value(t, last_kick(s), game.Kick_Kind.Stroke)
+		run(s, 1.5)
+	}
+	testing.expect(t, s.stats.kicks[.Ground] + s.stats.kicks[.Jump_Fallback] + s.stats.kicks[.Super_Jump] == 0, "no jumps")
+	e := &s.enemies[2]
+	s.ball.pos, s.ball.vel = e.pos + {-1.3, 0}, {}
+	game.swipe(s, dir_deg(0))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Stroke)
+	testing.expect_value(t, s.stats.kicks[.Enemy], 0)
+}
+
+// [land 1] Charged (a thumb held on Squishy's column), then a swipe N: the
+// super jump, well above a full jump.
+@(test)
+phone_super_jump :: proc(t: ^testing.T) {
+	s := phone({46, 29.5})
+	defer free(s)
+	y0 := s.ball.pos.y
+	th := thumb_down(s, 1, ball_pt(s))
+	for _ in 0 ..< 20 do thumb_frame(s) // charge
+	thumb_stroke(&th, {0, -110}, 0)
+	thumb_up(&th)
+	testing.expect_value(t, s.stats.kicks[.Super_Jump], 1)
+	top := s.ball.pos.y
+	for _ in 0 ..< 90 {
+		thumb_frame(s)
+		top = min(top, s.ball.pos.y)
+	}
+	testing.expectf(t, y0 - top > 4.5, "rose %v u", y0 - top)
+}
+
+// [water 4] The H2O button drops Squishy on the east bank by the water.
+@(test)
+phone_debug_water_button :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	q := game.debug_button_rect(s, .Water)
+	btn := thumb_down(s, 2, {q.x + q.w * 0.5, q.y + q.h * 0.5})
+	thumb_up(&btn)
+	testing.expectf(t, abs(s.ball.pos.x - s.room.water_spawn.x) < 0.5, "by the water (%v)", s.ball.pos)
 }

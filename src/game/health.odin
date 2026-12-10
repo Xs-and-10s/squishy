@@ -89,7 +89,7 @@ respawn :: proc(s: ^State) {
 	ht := &s.tuning.health
 	p := respawn_point(s)
 	cp := s.life.checkpoint
-	s.ball = {pos = p}
+	s.ball = {pos = p, shock_fx = -1}
 	camera_reset(s, p)
 	healed := s.life.healed_at
 	s.life = {checkpoint = cp, healed_at = healed, mercy_t = ht.respawn_mercy, fade_in = ht.fade_time}

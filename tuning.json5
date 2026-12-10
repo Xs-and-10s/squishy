@@ -53,6 +53,7 @@
                           // sliding sideways between the zones just moves
     spent_slides: true,   // after a swipe fires, keep the finger down and slide it sideways:
                           // it's a move finger again (steer a jump in the air)
+    chain_pt: 40,         // pt: in water a swipe that keeps going strokes again every this far
     // Disc = the pizza-dough wiggle, starting on Squishy's column (neutral band).
     spin_leg_min: 12,     // pt: each back-and-forth leg of the wiggle
     spin_reversals: 1,    // 1 = there and back is enough (2 = there, back, there)
@@ -157,6 +158,7 @@
     enemy_refresh: true,  // kicking an enemy in the air gives back double jump, air dash and hang
     dash_time: 0.2,       // s with no gravity
     dash_charge: 0.2,     // s holding a finger on Squishy's column before a flick E/W dashes
+    super_jump: 19,       // u/s: charged, then N/NE/NW: the super jump (~5 u; a full jump is ~3)
 
     // Hang tap: in the air, touch Squishy's column. Heavy slow motion for
     // hang_time s (once per airtime), then swipe: N high jump, NE/NW oblique
@@ -202,6 +204,7 @@
     air_dash: true,
     ground_dash: true,    // hold on Squishy's column, then flick E/W
     hang: true,           // hang tap
+    super_jump: true,     // hold on Squishy's column (on the ground), then swipe N/NE/NW
   },
 
   // Forgiveness: small helps you only notice when they're gone.
@@ -325,7 +328,12 @@
     stroke_dart: 8,       // ...E/W this...
     stroke_dive: 7,       // ...S this
     stroke_keep: 0.3,     // the speed you had keeps this much at a stroke
-    stroke_cd: 0.15,      // s between strokes (unlimited, like SMW)
+    stroke_cd: 0.15,      // s between strokes (unlimited, like SMW)...
+    stroke_queue_max: 8,  // ...a swipe that keeps going queues up to this many
+    shock_radius: 2.5,    // u: a column touch in water shocks enemies this far from Squishy
+    shock_cd: 0.8,        // s between shocks
+    shock_stun: 1.5,      // s a spiked enemy is stunned (plain ones are hurt)
+    shock_push: 6,        // u/s a spiked enemy is shoved away
     hop_depth: 1,         // u: an up-stroke this close under the surface hops out...
     hop_speed: 13,        // ...this fast (enough for a bank at the waterline)
     entry_keep_x: 0.6,    // the splash: sideways speed kept entering the water...
