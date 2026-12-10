@@ -10,8 +10,20 @@
 {
   sim_hz: 120,            // physics ticks per second
   view_short: 12,         // u across the screen's short side (smaller = closer)
-  camera_follow: 6,       // how fast the camera catches up
-  camera_lookahead: 0.25, // s of velocity the camera looks ahead
+  camera_follow: 6,       // how fast the camera catches up sideways (1/s)
+  camera_lookahead: 0.3,  // s of velocity the camera looks ahead...
+  camera_lead_max: 3,     // ...at most this many u...
+  camera_lead_rate: 4,    // ...and the lead eases this fast (a turnaround swings the view across)
+  camera_dead_zone: 0.4,  // u the ball can wander sideways before the camera moves
+  camera_recenter: 2,     // at rest on a floor, it centers the ball again this fast
+  camera_catchup: 1.5,    // the follow gets this much faster per u the camera is behind (bursts)
+  camera_follow_y: 5,     // how fast the camera catches up up and down
+  camera_ground_y: 0.6,   // on a floor or a wall the ball sits this far down the screen
+  camera_window_top: 0.3, // in the air the camera holds its height (jumps don't bob the screen)
+  camera_window_bottom: 0.65, // while the ball stays between these; landing eases to the new floor
+  camera_fall_speed: 9,   // falling faster than this, the window's bottom rises...
+  camera_fall_full: 18,   // ...until at this speed...
+  camera_fall_y: 0.4,     // ...it's here: the view leads down to where you'll land
   camera_ball_max_y: 0.7, // the ball never sits lower than this much of the way down the screen
                           // (keeps jump swipes away from the bottom edge: iOS Reachability)
   camera_edge_margin: 0.25, // the ball never sits closer than this much of the width to either side

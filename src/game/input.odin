@@ -127,10 +127,9 @@ move_intent :: proc(s: ^State) -> f32 {
 		// not where he is: at speed the camera leads him, so he drifts back
 		// on screen, and a fixed thumb would seem farther and farther away
 		// (he'd keep speeding up).
-		// Steady state, the camera sits lookahead s ahead of him, less the
-		// 1/camera_follow s it lags behind.
-		drift := s.tuning.camera_lookahead - 1 / max(s.tuning.camera_follow, 0.1)
-		anchor := ball_pt + s.ball.vel.x * drift * px_per_u(s) / s.px_per_pt
+		// Steady state, he sits camera_rest_offset from the screen's center;
+		// the anchor is where he'd be with the camera settled on him.
+		anchor := ball_pt - camera_rest_offset(s, s.ball.vel.x) * px_per_u(s) / s.px_per_pt
 		dead := neutral_half(s)
 		reach := max(s.tuning.ball.brake_reach_pt, 1)
 		for &f in s.recognizer.fingers {
@@ -206,7 +205,7 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	case .Warp:
 		reset_ball(s)
 		s.ball.pos = s.room.warp
-		s.camera = s.room.warp
+		camera_reset(s, s.room.warp)
 		note_input(s, "debug: warp to sidewind")
 	}
 }

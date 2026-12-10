@@ -1628,20 +1628,22 @@ s_run_max :: proc() -> f32 {
 // he eases down to match (still rolling, no brake).
 @(test)
 phone_thumb_distance_sets_speed :: proc(t: ^testing.T) {
-	s := phone({33, 29.5}) // the open runway to the right
+	s := phone({32, 29.5}) // the open runway to the right
 	defer free(s)
+	for _ in 0 ..< 90 do thumb_frame(s) // the camera centers him
 	th := thumb_down(s, 1, ball_pt(s) + {70, 150})
-	for _ in 0 ..< 60 do thumb_frame(s)
+	for _ in 0 ..< 80 do thumb_frame(s)
 	near := s.ball.vel.x
 	testing.expectf(t, near > 2 && near < s.tuning.ball.roll_max - 2, "thumb near: %v u/s at %v move %v fence %v", near, s.ball.pos, s.ball.move, s.ball.fence_pt)
-	thumb_move(&th, {120, 0}, 10)
-	for _ in 0 ..< 40 do thumb_frame(s)
+	thumb_move(&th, {80, 0}, 10)
+	for _ in 0 ..< 30 do thumb_frame(s)
 	far := s.ball.vel.x
 	testing.expectf(t, far > near + 3, "thumb far: %v u/s (near %v)", far, near)
-	thumb_move(&th, {-120, 0}, 10)
-	for _ in 0 ..< 30 do thumb_frame(s)
+	thumb_move(&th, {-80, 0}, 10)
+	for _ in 0 ..< 20 do thumb_frame(s)
 	back := s.ball.vel.x
-	testing.expectf(t, back < far - 3 && back > 1, "thumb back in: %v u/s (far %v)", back, far)
+	testing.expectf(t, back < far - 2 && abs(back - near) < 1.5, "thumb back in: %v u/s (far %v near %v)", back, far, near)
+	testing.expectf(t, s.ball.pos.x < 60, "still on the runway: %v", s.ball.pos)
 	thumb_up(&th)
 }
 
@@ -1832,4 +1834,107 @@ phone_debug_restart :: proc(t: ^testing.T) {
 	testing.expect_value(t, alive, 2)
 	testing.expect(t, abs(s.ball.pos.x - s.room.start.x) < 0.5, "ball back at the start")
 	testing.expect_value(t, s.stats.defeated, 1)
+}
+
+// Squishy's place on the screen, 0..1 each way.
+screen_frac :: proc(s: ^game.State) -> game.Vec2 {
+	return game.world_to_px(s, s.ball.pos) / s.screen
+}
+
+// [camera 1] A jump in place doesn't bob the screen: in the air the camera
+// holds the floor's height while he stays inside the window.
+@(test)
+camera_jump_holds_height :: proc(t: ^testing.T) {
+	s := phone({46, 29.5})
+	defer free(s)
+	for _ in 0 ..< 60 do thumb_frame(s)
+	y0 := s.camera.y
+	s.ball.vel.y = -12
+	top, moved: f32 = 99, 0
+	for _ in 0 ..< 90 {
+		thumb_frame(s)
+		top = min(top, s.ball.pos.y)
+		moved = max(moved, abs(s.camera.y - y0))
+	}
+	testing.expectf(t, top < 28, "jumped (top %v)", top)
+	testing.expectf(t, moved < 0.2, "camera moved %v u during the jump", moved)
+}
+
+// [camera 1] Rising out of the window's top (here a launch up the room),
+// the camera follows; landing on a higher floor it settles there.
+@(test)
+camera_follows_out_of_the_window :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	for _ in 0 ..< 60 do thumb_frame(s)
+	s.ball.pos, s.ball.vel = {21, 20}, {0, -3} // just over the platform at y 21
+	lowest: f32 = 1
+	for _ in 0 ..< 120 {
+		thumb_frame(s)
+		lowest = min(lowest, screen_frac(s).y)
+	}
+	testing.expect(t, s.ball.grounded, "landed on the platform")
+	testing.expectf(t, lowest > s.tuning.camera_window_top - 0.03, "ball went to %v of the screen", lowest)
+	testing.expectf(t, abs(screen_frac(s).y - s.tuning.camera_ground_y) < 0.03, "settled at %v down the screen", screen_frac(s).y)
+}
+
+// [camera 2] A turnaround swings the view across instead of snapping.
+@(test)
+camera_turnaround_swings :: proc(t: ^testing.T) {
+	s := phone({40, 29.5})
+	defer free(s)
+	s.key_move = 1
+	for _ in 0 ..< 60 do thumb_frame(s)
+	s.key_move = -1
+	prev, jump: f32 = s.camera.x, 0
+	for _ in 0 ..< 60 {
+		thumb_frame(s)
+		jump = max(jump, abs(s.camera.x - prev))
+		prev = s.camera.x
+	}
+	testing.expectf(t, jump < 0.3, "camera jumped %v u in one frame", jump)
+	testing.expect(t, s.cam.lead < -1, "now leading left")
+}
+
+// [camera 3] A Hang Tap dash (32 u/s) doesn't drag Squishy to the edge
+// guard: the follow speeds up with the distance.
+@(test)
+camera_keeps_up_with_a_dash :: proc(t: ^testing.T) {
+	s := phone_air()
+	defer free(s)
+	s.ball.pos = {20, 24}
+	for _ in 0 ..< 30 do thumb_frame(s)
+	col := thumb_down(s, 1, ball_pt(s))
+	thumb_up(&col)
+	for _ in 0 ..< 3 do thumb_frame(s)
+	th := thumb_down(s, 2, ball_pt(s) + {0, 80})
+	thumb_stroke(&th, {90, 0}, 2)
+	thumb_up(&th)
+	testing.expect(t, dashes(s) == 1, "dashed")
+	edge: f32 = 0
+	for _ in 0 ..< 30 {
+		thumb_frame(s)
+		edge = max(edge, screen_frac(s).x)
+	}
+	testing.expectf(t, edge < 0.7, "ball reached %v across the screen", edge)
+}
+
+// [camera 4] A long fall: the view leads down (he's above the middle at
+// full fall speed) and he never sinks below camera_ball_max_y.
+@(test)
+camera_looks_down_on_a_fall :: proc(t: ^testing.T) {
+	s := phone({46, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {46, 9}, {}
+	s.ball.grounded = false
+	thumb_frame(s)
+	lowest, fast_frac: f32 = 0, 1
+	for _ in 0 ..< 120 {
+		thumb_frame(s)
+		if s.ball.grounded do break
+		lowest = max(lowest, screen_frac(s).y)
+		if s.ball.vel.y > 16 do fast_frac = min(fast_frac, screen_frac(s).y)
+	}
+	testing.expectf(t, lowest <= s.tuning.camera_ball_max_y + 0.01, "sank to %v", lowest)
+	testing.expectf(t, fast_frac < 0.5, "at full fall he sat %v down the screen", fast_frac)
 }

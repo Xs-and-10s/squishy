@@ -21,8 +21,20 @@ TUNING_FILE :: #load("../../tuning.json5")
 Tuning :: struct {
 	sim_hz:           int, // fixed physics ticks per second
 	view_short:       f32, // u of world across the screen's short side
-	camera_follow:    f32, // how quickly the camera catches up (1/s)
-	camera_lookahead: f32, // s of velocity the camera looks ahead
+	camera_follow:    f32, // how quickly the camera catches up (1/s), sideways
+	camera_lookahead: f32, // s of velocity the camera looks ahead...
+	camera_lead_max:  f32, // ...at most this many u...
+	camera_lead_rate: f32, // ...and the lead eases this fast (1/s): a turnaround swings the view
+	camera_dead_zone: f32, // u the target can wander sideways before the camera moves
+	camera_recenter:  f32, // at rest on a floor, it centers the ball again this fast (1/s)
+	camera_catchup:   f32, // the follow is this much faster per u the camera is off its target (1/s/u)
+	camera_follow_y:  f32, // how quickly the camera catches up (1/s), up and down
+	camera_ground_y:  f32, // on a floor or a wall the ball sits this far down the screen (0 top, 1 bottom)
+	camera_window_top: f32, // in the air the camera holds its height while the ball stays below this...
+	camera_window_bottom: f32, // ...and above this
+	camera_fall_speed: f32, // falling faster than this (u/s), the window's bottom rises...
+	camera_fall_full: f32, // ...until at this speed...
+	camera_fall_y:    f32, // ...it's here: the view leads down to where you'll land
 	camera_ball_max_y: f32, // the ball never sits lower than this fraction of the screen (0 top, 1 bottom)
 	camera_edge_margin: f32, // the ball never sits closer than this fraction of the width to a side (shows solid beyond the room)
 	neutral_pt:       f32, // pt each side of the ball's x: Squishy's own column (no move; hang tap, dash charge)
@@ -235,7 +247,19 @@ DEFAULT_TUNING :: Tuning {
 	sim_hz           = 120,
 	view_short       = 12,
 	camera_follow    = 6,
-	camera_lookahead = 0.25,
+	camera_lookahead = 0.3,
+	camera_lead_max  = 3,
+	camera_lead_rate = 4,
+	camera_dead_zone = 0.4,
+	camera_recenter  = 2,
+	camera_catchup   = 1.5,
+	camera_follow_y  = 5,
+	camera_ground_y  = 0.6,
+	camera_window_top = 0.3,
+	camera_window_bottom = 0.65,
+	camera_fall_speed = 9,
+	camera_fall_full = 18,
+	camera_fall_y    = 0.4,
 	camera_ball_max_y = 0.7,
 	camera_edge_margin = 0.25,
 	neutral_pt       = 30,

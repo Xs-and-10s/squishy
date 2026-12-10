@@ -20,9 +20,28 @@ right, or sliding from one side across to the other, keeps moving you.
 down and slide it sideways: it's a move finger again, so where it is (left
 or right of Squishy) steers you in the air.
 
-The camera keeps Squishy at least `camera_edge_margin` (25%) of the width
-from either side of the screen (past the room's edge is drawn solid), so
-the move zone on the wall side is never squeezed against the screen edge.
+The camera (`src/game/camera.odin`, `camera_*` in tuning.json5):
+
+- **Sideways** it leads where you're going (`camera_lookahead`, at most
+  `camera_lead_max` u). The lead eases (`camera_lead_rate`), so a
+  turnaround swings the view across instead of snapping. Inside a small
+  dead zone (`camera_dead_zone`) the view doesn't move; at rest it slowly
+  centers Squishy again (`camera_recenter`).
+- **Up and down** it works like Super Mario World: on a floor or a wall
+  Squishy sits `camera_ground_y` down the screen; in the air the camera
+  holds that height while he stays between `camera_window_top` and
+  `camera_window_bottom`, so jumps don't bob the screen. Rising out of the
+  window drags it along; landing eases it to the new floor.
+- **Long falls** (past the floor you left, faster than `camera_fall_speed`)
+  raise the window's bottom toward `camera_fall_y`, so you see where you'll
+  land.
+- **Bursts**: the farther Squishy is from where the camera wants him, the
+  faster it follows (`camera_catchup`), so dashes and Hang Tap moves don't
+  drag him to the edge.
+- **Guards**: Squishy stays at least `camera_edge_margin` (25%) of the
+  width from either side (past the room's edge is drawn solid), so the move
+  zone on the wall side is never squeezed against the screen edge, and never
+  lower than `camera_ball_max_y` (70%) down the screen (iOS Reachability).
 
 Holding at top rolling speed (`roll_max` 9 u/s) keeps building speed slowly
 (`run_accel`) up to `run_max`. From `critical_speed` (12.5 u/s) on, the goo
@@ -285,7 +304,7 @@ either lets go of every held finger.
   by hand. Feel on a real phone is unknown.
 - The disc collides as a circle; flying it edge-on through a gap narrower
   than the ball doesn't work yet.
-- Water, health, camera polish and orientation-based secrets are out of
+- Water, health and orientation-based secrets are out of
   scope for the sandbox. Portrait and landscape both work: the screen's
   short side always shows `view_short` (12 u), so upright shows more height
   and sideways more width.

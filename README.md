@@ -24,7 +24,8 @@ project, headless screenshot tool) is copied from `lostlink`.
 | `src/platform.odin`       | Haptics and system-gesture opt-outs (iOS via `ios/platform.m`).         |
 | `src/desktop_input.odin`  | Desktop only: the mouse is a finger; arrow keys / A, D roll.            |
 | `src/gestures/`           | The recognizer: touches in, Tap / Swipe / Spin out, finger roles. No SDL. |
-| `src/game/game.odin`      | Game state, fixed-tick clock, follow camera.                            |
+| `src/game/game.odin`      | Game state, fixed-tick clock.                                           |
+| `src/game/camera.odin`    | The camera: eased lead, SMW-style height hold, fall look-down, guards.  |
 | `src/game/input.odin`     | Gestures to actions; hold-left/right-of-the-ball movement.              |
 | `src/game/physics.odin`   | Rolling, air control, disc (frisbee) flight, duck, circle-vs-box collision. |
 | `src/game/kick.odin`      | Kick targeting and the kick outcomes (ground, walls, ceiling, enemy).   |
