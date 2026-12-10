@@ -84,6 +84,11 @@ Water_Tuning :: struct {
 	pulse:        f32, // a stroke's goo pulse, as strong as a kick times this
 	fountain_grip:   f32, // 1/s: a fountain's spray takes over your speed this fast...
 	fountain_center: f32, // ...and pulls you to its middle (1/s²)
+	whirl_grip_top:    f32, // 1/s: a whirlpool eases you into its swing this fast at the top (strokes get out)...
+	whirl_grip_bottom: f32, // ...and this fast at the spout (no way out)
+	whirl_track:       f32, // 1/s: pulls you back onto the swing's line
+	whirl_margin:      f32, // u: past the funnel's side before it lets go
+	whirl_depth_cue:   f32, // on the back of the swing Squishy looks this much smaller (and darker)
 }
 
 // Getting hurt (health.odin).
@@ -374,6 +379,7 @@ DEFAULT_TUNING :: Tuning {
 		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
 		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
 		fountain_grip = 8, fountain_center = 6,
+		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, whirl_depth_cue = 0.15,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,

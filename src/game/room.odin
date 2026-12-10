@@ -180,8 +180,18 @@ build_water_room :: proc(r: ^Room) {
 	// it that throws you up (onto the semisolid at y 7.5)...
 	add_flow(r, {kind = .Current, area = {-40, 14, 5, 16}, vel = {0, -10}})
 	add_flow(r, {kind = .Fountain, area = {-40, 6, 5, 8}, vel = {0, -16}})
-	// ...and a vortex in the west end: round and round, drawn in.
-	add_flow(r, {kind = .Vortex, area = {-52, 17, 10, 10}, spin = 7, core = 1.5, inflow = 3.5})
+	// ...and a whirlpool in the west end: a funnel from the surface down to
+	// a spout in a shelf, swinging you side to side as it pulls you down,
+	// then spitting you out into a chamber under the shelf. Near the top a
+	// few strokes get you out; deeper, there's no way back. From the
+	// chamber an upwelling at its east end takes you back up.
+	add_flow(r, {kind = .Whirlpool, area = {-51.5, 14, 7, 10}, core = 0.6, swing_top = 2.2, swing_bottom = 0.6, pull_top = 1, pull_bottom = 3.5})
+	add_solid(r, {-54, 24, 4.8, 1})   // the shelf, west of the spout...
+	add_solid(r, {-46.8, 24, 4.3, 1}) // ...and east of it (a gap for the way back up)
+	add_solid(r, {-41, 24, 1, 6})     // the chamber's east wall
+	add_flow(r, {kind = .Current, area = {-49.2, 24, 2.4, 2.5}, vel = {0, 12}}) // the spout spits you down
+	add_flow(r, {kind = .Current, area = {-42.5, 22, 1.5, 8}, vel = {0, -9}}) // the way back up
+	// (A Vortex, a spiral in the screen's plane, is kept for later levels.)
 }
 
 add_flow :: proc(r: ^Room, f: Flow) {

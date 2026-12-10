@@ -2484,37 +2484,83 @@ water_upwelling_fountain :: proc(t: ^testing.T) {
 	testing.expectf(t, landed, "landed on the high semisolid (%v)", s.ball.pos)
 }
 
-// [water sections] The vortex carries you round its middle and draws you in;
-// strokes get you out.
+// [water sections] The whirlpool swings you side to side (the back of the
+// swing shows), pulls you down slowly, and spits you out under the shelf;
+// the upwelling at the chamber's east end takes you back up.
 @(test)
-water_vortex_circulates :: proc(t: ^testing.T) {
+water_whirlpool_down_and_out :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	c := game.Vec2{-47, 22}
-	s.ball.pos, s.ball.vel, s.ball.grounded = c + {0, -3.5}, {}, false
-	prev := math.atan2(s.ball.pos.y - c.y, s.ball.pos.x - c.x)
-	turned: f32
-	far: f32
-	for _ in 0 ..< 360 {
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-48, 15}, {}, false
+	lo, hi, back: f32 = 0, -100, 0
+	lo = 0
+	through := -1.0
+	for i in 0 ..< 840 {
 		game.tick(s, DT)
-		d := s.ball.pos - c
-		a := math.atan2(d.y, d.x)
-		da := a - prev
-		if da > math.PI do da -= math.TAU
-		if da < -math.PI do da += math.TAU
-		turned += da
-		prev = a
-		far = max(far, linalg.length(d))
+		if s.ball.pos.y < 23 {
+			lo = min(lo, s.ball.pos.x)
+			hi = max(hi, s.ball.pos.x)
+		}
+		back = max(back, game.whirl_back(s))
+		if through < 0 && s.ball.pos.y > 25 do through = f64(i) * f64(DT)
 	}
-	testing.expectf(t, turned > math.PI, "went round (%v rad)", turned)
-	testing.expectf(t, far < 4.5, "stayed in (%v)", far)
-	// Out with strokes east.
-	for _ in 0 ..< 6 {
+	testing.expectf(t, lo < -49.5 && hi > -46.5, "swung side to side (%v..%v)", lo, hi)
+	testing.expectf(t, back > 0.9, "went round the back (%v)", back)
+	testing.expectf(t, through > 3, "spat out through the spout after %v s", through)
+	testing.expectf(t, s.ball.pos.y > 25 && s.ball.whirl == 0, "in the chamber (%v)", s.ball.pos)
+
+	u := setup({20, 29.5})
+	defer free(u)
+	u.ball.pos, u.ball.vel = {-41.75, 29.5}, {}
+	run(u, 2)
+	testing.expectf(t, u.ball.pos.y < 23.5, "back up through the gap (%v)", u.ball.pos)
+}
+
+// [water sections] Near the top a few strokes get you out of the whirlpool;
+// deep down they don't.
+@(test)
+water_whirlpool_escape :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-48, 15}, {}, false
+	run(s, 0.3)
+	testing.expect(t, s.ball.whirl != 0, "caught")
+	for _ in 0 ..< 3 {
 		game.swipe(s, dir_deg(0))
 		run(s, 0.2)
 	}
-	run(s, 0.5)
-	testing.expectf(t, s.ball.pos.x > -41, "stroked out (%v)", s.ball.pos)
+	run(s, 1)
+	testing.expectf(t, s.ball.whirl == 0 && s.ball.pos.x > -43 && s.ball.pos.y < 20, "stroked out near the top (%v)", s.ball.pos)
+
+	d := setup({20, 29.5})
+	defer free(d)
+	d.ball.pos, d.ball.vel, d.ball.grounded = {-48, 22}, {}, false
+	run(d, 0.2)
+	for _ in 0 ..< 3 {
+		game.swipe(d, dir_deg(0))
+		run(d, 0.2)
+	}
+	run(d, 2)
+	testing.expectf(t, d.ball.pos.y > 25, "deep down, no way out but the spout (%v)", d.ball.pos)
+}
+
+// [water sections] With a real thumb: E strokes out of the whirlpool's top.
+@(test)
+phone_water_whirlpool_escape :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-48, 15}, {}, false
+	for _ in 0 ..< 20 do thumb_frame(s)
+	testing.expect(t, s.ball.whirl != 0, "caught")
+	for i in 0 ..< 3 {
+		th := thumb_down(s, u64(1 + i), ball_pt(s) + {-60, 150})
+		thumb_stroke(&th, {90, 0}, 2)
+		thumb_up(&th)
+		for _ in 0 ..< 8 do thumb_frame(s)
+	}
+	for _ in 0 ..< 60 do thumb_frame(s)
+	testing.expectf(t, s.stats.kicks[.Stroke] >= 3, "three strokes (%v)", s.stats.kicks[.Stroke])
+	testing.expectf(t, s.ball.whirl == 0 && s.ball.pos.x > -43, "out of the whirlpool (%v)", s.ball.pos)
 }
 
 // [water sections] With a real thumb: ride the upwelling, then hold the

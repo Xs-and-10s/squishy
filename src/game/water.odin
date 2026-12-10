@@ -64,15 +64,17 @@ water_forces :: proc(s: ^State, dt: f32) {
 	b := &s.ball
 	wt := &s.tuning.water
 	flow := water_flow(s, b.pos)
-	b.vel.y += s.tuning.ball.gravity * wt.gravity * dt
+	if b.whirl == 0 do b.vel.y += s.tuning.ball.gravity * wt.gravity * dt // a whirlpool sets your sinking
 	// Swim: holding a direction eases toward swim_speed that way (through
 	// the water, so a current carries you while you swim).
 	if b.move != 0 && (b.vel.x - flow.x) * b.move < wt.swim_speed {
 		b.vel.x += b.move * wt.swim_accel * dt
 	}
 	// The drag pulls you toward the water's own speed (still water: rest).
-	b.vel -= (b.vel - flow) * min(wt.drag * dt, 1)
-	b.vel.y = min(b.vel.y, flow.y + wt.sink_max)
+	if b.whirl == 0 { // in a whirlpool its grip is the drag (whirl_forces)
+		b.vel -= (b.vel - flow) * min(wt.drag * dt, 1)
+		b.vel.y = min(b.vel.y, flow.y + wt.sink_max)
+	}
 	// On the bottom: no rolling at land speed, but a held direction still swims.
 	if b.grounded && b.move == 0 do b.vel.x -= (b.vel.x - flow.x) * min(wt.drag * 2 * dt, 1)
 }
@@ -84,6 +86,7 @@ water_disc :: proc(s: ^State, dt: f32) {
 	wt := &s.tuning.water
 	b.vel.y -= s.tuning.ball.gravity * s.tuning.disc.gravity_scale * (1 - wt.disc_gravity) * dt
 	flow := water_flow(s, b.pos)
+	if b.whirl != 0 do return
 	b.vel -= (b.vel - flow) * min(wt.disc_drag * dt, 1)
 	b.vel.y = min(b.vel.y, flow.y + wt.sink_max)
 }
@@ -238,15 +241,25 @@ Moving water (Room.flows), four kinds of water in the water room:
   strokes are relative to the water.
 - Fountain: above the surface over an upwelling, a column of spray that
   lifts you (any form) toward vel, and keeps you in its middle.
-- Vortex: a whirlpool round the area's center (radius area.w/2). Spins at
-  up to spin u/s at the core's edge (slower inside, fading to nothing at the
-  rim) and draws you in at inflow u/s. Stroke out, or ride it round.
+- Vortex: a spiral round the area's center (radius area.w/2), in the
+  screen's plane. Spins at up to spin u/s at the core's edge (slower inside,
+  fading to nothing at the rim) and draws you in at inflow u/s. Not placed
+  in the sandbox (kept for later water levels, maybe in clusters).
+- Whirlpool: a funnel seen from the side, from its area's top (wide,
+  area.w/2 each side) down to a spout at its bottom (core each side). It
+  spins you round its axis, which from the side is a swing side to side:
+  slow and wide at the top (period swing_top), quick and narrow at the
+  bottom (swing_bottom), while it pulls you down (pull_top..pull_bottom).
+  Near the top it holds you loosely (strokes get you out); deep down it
+  doesn't let go. Below the spout a current spits you out. On the back half
+  of the swing Squishy looks smaller and darker (whirl_back).
 */
 
 Flow_Kind :: enum {
 	Current,
 	Fountain,
 	Vortex,
+	Whirlpool,
 }
 
 Flow :: struct {
@@ -256,6 +269,10 @@ Flow :: struct {
 	spin:   f32,  // Vortex: u/s round at the core's edge (clockwise on screen)
 	core:   f32,  // Vortex: u: the core's radius
 	inflow: f32,  // Vortex: u/s drawn toward the middle
+	// Whirlpool: core = the spout's half-width; seconds per swing at the
+	// top and bottom; u/s pulled down at the top and bottom.
+	swing_top, swing_bottom: f32,
+	pull_top, pull_bottom:   f32,
 }
 
 // The water's velocity at p (u/s, y down). Zero outside the water.
@@ -266,7 +283,7 @@ water_flow :: proc(s: ^State, p: Vec2) -> Vec2 {
 		switch f.kind {
 		case .Current:
 			if in_rect(f.area, p) do v += f.vel
-		case .Fountain:
+		case .Fountain, .Whirlpool:
 		case .Vortex:
 			v += vortex_vel(f, p)
 		}
@@ -338,6 +355,8 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 				p0 := world_to_px(s, q)
 				thick_line(r, p0, p0 - d * 0.9 * k, line, col)
 			}
+		case .Whirlpool:
+			draw_whirlpool(r, s, f)
 		case .Vortex:
 			// Spiral arms turning round the middle.
 			c := Vec2{a.x + a.w * 0.5, a.y + a.h * 0.5}
@@ -355,6 +374,113 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 					if j > 0 do thick_line(r, prev, q, line, {0.7, 0.9, 1, 0.35 * (1 - fj * 0.7)})
 					prev = q
 				}
+			}
+		}
+	}
+}
+
+// How deep in the funnel p is (0 top .. 1 spout), its half-width there,
+// and whether p is inside it (with a little margin).
+whirl_at :: proc(f: Flow, p: Vec2, margin: f32 = 0) -> (depth, half: f32, inside: bool) {
+	a := f.area
+	depth = (p.y - a.y) / max(a.h, 0.01)
+	half = math.lerp(a.w * 0.5, f.core, clamp(depth, 0, 1))
+	c := a.x + a.w * 0.5
+	inside = depth >= 0 && depth <= 1 && abs(p.x - c) <= half + margin
+	return
+}
+
+// The whirlpool's hold on you (any form, in water): eases your speed
+// toward the swing and the pull, loosely at the top, tightly deep down.
+whirl_forces :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	wt := &s.tuning.water
+	if !b.in_water || b.burst_t > 0 {
+		b.whirl = 0
+		return
+	}
+	if b.whirl != 0 {
+		// Still in it? (A margin so the swing's lag doesn't drop you.)
+		_, _, inside := whirl_at(s.room.flows[b.whirl - 1], b.pos, wt.whirl_margin)
+		if !inside do b.whirl = 0
+	}
+	if b.whirl == 0 {
+		for f, i in s.room.flows[:s.room.flow_n] {
+			if f.kind != .Whirlpool do continue
+			_, half, inside := whirl_at(f, b.pos)
+			if !inside do continue
+			// Join the swing where you are, going the way you're going.
+			c := f.area.x + f.area.w * 0.5
+			th := math.asin(clamp((b.pos.x - c) / max(half, 0.01), -1, 1))
+			if b.vel.x < 0 do th = math.PI - th
+			b.whirl, b.whirl_phase = i + 1, th
+			break
+		}
+		if b.whirl == 0 do return
+	}
+	f := s.room.flows[b.whirl - 1]
+	depth, half, _ := whirl_at(f, b.pos)
+	depth = clamp(depth, 0, 1)
+	period := math.lerp(f.swing_top, f.swing_bottom, depth)
+	w := math.TAU / max(period, 0.05)
+	b.whirl_phase = math.mod(b.whirl_phase + w * dt, math.TAU)
+	c := f.area.x + f.area.w * 0.5
+	want := Vec2{
+		half * w * math.cos(b.whirl_phase) + (c + half * math.sin(b.whirl_phase) - b.pos.x) * wt.whirl_track,
+		math.lerp(f.pull_top, f.pull_bottom, depth),
+	}
+	grip := math.lerp(wt.whirl_grip_top, wt.whirl_grip_bottom, depth * depth)
+	b.vel += (want - b.vel) * min(grip * dt, 1)
+	b.grounded = false
+}
+
+// 0 in front .. 1 at the back of the whirlpool's swing.
+whirl_back :: proc(s: ^State) -> f32 {
+	b := &s.ball
+	if b.whirl == 0 do return 0
+	return max(-math.cos(b.whirl_phase), 0)
+}
+
+draw_whirlpool :: proc(r: ^sdl.Renderer, s: ^State, f: Flow) {
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	line := max(k * 0.05, 1.5)
+	a := f.area
+	c := a.x + a.w * 0.5
+	// The funnel's walls.
+	for side in ([2]f32{-1, 1}) {
+		p0 := world_to_px(s, {c + side * a.w * 0.5, a.y})
+		p1 := world_to_px(s, {c + side * f.core, a.y + a.h})
+		thick_line(r, p0, p1, line, {0.7, 0.9, 1, 0.2})
+	}
+	// Rings at a few depths, seen a little from above (flat ellipses),
+	// with bright streaks going round: the back half faint, the front bright.
+	RINGS :: 7
+	N :: 24
+	for i in 0 ..< RINGS {
+		d := (f32(i) + 0.5) / RINGS
+		half := math.lerp(a.w * 0.5, f.core, d)
+		y := a.y + a.h * d
+		tilt := half * 0.18
+		period := math.lerp(f.swing_top, f.swing_bottom, d)
+		spin := t * math.TAU / max(period, 0.05)
+		prev: Vec2
+		for j in 0 ..= N {
+			th := f32(j) / N * math.TAU
+			q := world_to_px(s, {c + half * math.sin(th), y - tilt * math.cos(th)})
+			front := math.cos(th) > 0
+			if j > 0 do thick_line(r, prev, q, line, {0.7, 0.9, 1, front ? 0.22 : 0.08})
+			prev = q
+		}
+		for m in 0 ..< 3 {
+			th0 := spin + f32(m) / 3 * math.TAU + f32(i) * 0.9
+			prev = world_to_px(s, {c + half * math.sin(th0), y - tilt * math.cos(th0)})
+			for j in 1 ..= 5 {
+				th := th0 - f32(j) * 0.12
+				q := world_to_px(s, {c + half * math.sin(th), y - tilt * math.cos(th)})
+				front := math.cos(th) > 0
+				thick_line(r, prev, q, line * 1.3, {0.85, 0.97, 1, front ? 0.55 : 0.2})
+				prev = q
 			}
 		}
 	}

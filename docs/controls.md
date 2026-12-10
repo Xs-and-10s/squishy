@@ -344,8 +344,15 @@ feel is `water.fountain_*`):
   then a column of spray above it that throws you past the semisolids.
   Steer out of it (hold a direction) onto the one either side; fall back in
   and it lifts you again.
-- **Vortex** in the west end: you go round its middle (clockwise) and are
-  drawn in. A few strokes get you out.
+- **Whirlpool** in the west end: a funnel from the surface down to a spout
+  in a shelf. It swings you side to side (its spin seen from the side; on
+  the back half Squishy looks smaller and darker), wide and slow at the top,
+  quick and narrow deep down, while pulling you down. Near the top a few
+  strokes get you out; deep down there's no way back. The spout spits you
+  into a chamber under the shelf; an upwelling at its east end takes you
+  back up (`water.whirl_*`; swing and pull speeds per whirlpool).
+- (A **vortex**, a spiral in the screen's plane that draws you in, is in
+  the code but not placed: kept for later water levels.)
 - **Look:** each stroke is a jellyfish bell pulse (the goo pushes out the
   back); sinking, the bell flattens a little.
 

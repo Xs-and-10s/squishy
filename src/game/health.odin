@@ -225,7 +225,7 @@ draw_checkpoints :: proc(r: ^sdl.Renderer, s: ^State) {
 
 // Squishy's drawn size and how visible he is (mercy flicker).
 ball_look :: proc(s: ^State) -> (center: Vec2, radius, alpha: f32) {
-	rad := s.tuning.ball.radius
+	rad := s.tuning.ball.radius * (1 - s.tuning.water.whirl_depth_cue * whirl_back(s)) // the back of a whirlpool's swing
 	k := 1 - s.life.shrink
 	alpha = 1
 	if s.life.mercy_t > 0 && math.mod(f32(s.frame_time), 0.14) < 0.07 do alpha = 0.35

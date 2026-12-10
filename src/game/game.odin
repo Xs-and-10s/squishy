@@ -83,6 +83,8 @@ Ball :: struct {
 	shock_t0:     f64,  // ...down since (frame time)...
 	shock_shown:  bool, // ...and its build-up has shown (the haptic tick)
 	shock_fx:     f32,  // s since the last shock (its ring), < 0 = none
+	whirl:        int,  // in a whirlpool: its flow index + 1 (0 = none)...
+	whirl_phase:  f32,  // ...where in the swing (sin = side, cos < 0 = the back half)
 }
 
 Kick_Kind :: enum u8 {

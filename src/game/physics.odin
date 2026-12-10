@@ -68,6 +68,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		duck_forces(s, sdt)
 	}
 	fountain_forces(s, sdt)
+	whirl_forces(s, sdt)
 
 	// Move and collide.
 	b.pos += b.vel * sdt
