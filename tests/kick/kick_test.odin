@@ -1460,3 +1460,19 @@ kick_stretches_the_goo :: proc(t: ^testing.T) {
 	for _ in 0 ..< 30 do game.update(s, 1.0 / 60)
 	testing.expectf(t, l.foot_w == 0 && abs(l.squash) < 0.1, "back to rest (foot %v squash %v)", l.foot_w, l.squash)
 }
+
+// [round 4, 2] A jump from an upward swipe still kicks the ground: the foot
+// goes down (against the jump), not up the swipe.
+@(test)
+up_swipe_jump_foot_kicks_the_ground :: proc(t: ^testing.T) {
+	for deg in ([]f32{270, 315, 225}) {
+		s := setup({14, 29.5})
+		game.update(s, 0.2)
+		game.swipe(s, dir_deg(deg))
+		for _ in 0 ..< 3 do game.update(s, 1.0 / 60)
+		l := &s.look
+		testing.expectf(t, l.foot_w > 0 && l.foot_dir.y > 0.6, "swipe %v: foot %v", deg, l.foot_dir)
+		if deg != 270 do testing.expectf(t, l.foot_dir.x * dir_deg(deg).x < 0, "swipe %v: foot not opposite the jump (%v)", deg, l.foot_dir)
+		free(s)
+	}
+}

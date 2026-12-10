@@ -462,6 +462,13 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 		look_kick(&s.look, dir, s.tuning.look.kick_hang, s.tuning.look)
 	case .Air_Dash:
 		look_kick(&s.look, dir, b.burst_t > 0 ? s.tuning.look.kick_hang : 1, s.tuning.look)
+	case .Ground, .Jump_Fallback:
+		// A jump off the ground kicks the ground, whichever way the swipe
+		// went: the foot pushes back against the jump (down for N, down
+		// and left for NE...).
+		push := linalg.normalize0(-b.vel)
+		if push.y < 0.3 do push = {0, 1}
+		look_kick(&s.look, push, 1, s.tuning.look)
 	case:
 		look_kick(&s.look, dir, 1, s.tuning.look)
 	}
