@@ -176,17 +176,24 @@ draw_spikes :: proc(r: ^sdl.Renderer, s: ^State) {
 		depth := sp.point.y != 0 ? c.h : c.w
 		mid := Vec2{c.x + c.w * 0.5, c.y + c.h * 0.5}
 		base := mid - sp.point * depth * 0.5 - along * length * 0.5
-		n := max(int(length / 0.5), 1)
+		// Two teeth per 1 u tile: thin at the base, steel, razor tips.
+		n := max(int(math.round(length / SPIKE_TOOTH)), 1)
 		w := length / f32(n)
+		ppu := px_per_u(s)
 		for k in 0 ..< n {
-			p0 := base + along * f32(k) * w
-			a := world_to_px(s, p0)
-			tip := world_to_px(s, p0 + along * w * 0.5 + sp.point * depth)
-			b := world_to_px(s, p0 + along * w)
-			tri(r, a, tip, b, {0.95, 0.35, 0.4, 0.95}, {1, 0.85, 0.85, 1})
+			p0 := base + along * (f32(k) * w + w * 0.14)
+			p1 := base + along * (f32(k) * w + w * 0.86)
+			tip_w := base + along * (f32(k) * w + w * 0.5) + sp.point * depth
+			a, b, tip := world_to_px(s, p0), world_to_px(s, p1), world_to_px(s, tip_w)
+			tri(r, a, tip, b, {0.32, 0.36, 0.42, 1}, {0.88, 0.92, 0.97, 1})
+			// The lit edge and a cold-white glint at the point.
+			thick_line(r, a, tip, max(ppu * 0.025, 1), {0.92, 0.96, 1, 0.85})
+			soft_ellipse(r, tip, {ppu * 0.06, 0}, {0, ppu * 0.06}, {1, 1, 1, 0.9}, {1, 1, 1, 0})
 		}
 	}
 }
+
+SPIKE_TOOTH :: 0.5 // u: two teeth per 1 u tile
 
 tri :: proc(r: ^sdl.Renderer, a, tip, b: Vec2, base, top: [4]f32) {
 	fb := sdl.FColor{base.r, base.g, base.b, base.a}

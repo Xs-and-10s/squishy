@@ -131,6 +131,9 @@ Kick_Tuning :: struct {
 	cooldown:       f32, // s between kicks
 	swipe_up_jumps: bool, // a swipe up with nothing above, while grounded, jumps anyway
 	swipe_down_jumps: bool, // a swipe down (S/SE/SW) on the ground jumps too (kicks the ground)
+	semi_drop:       f32, // s a swipe S on a semisolid platform ignores semisolids (drop through; 0 = off)...
+	semi_drop_speed: f32, // ...starting down at least this fast (u/s)...
+	semi_drop_side:  f32, // ...and for SE/SW, sideways at least this fast that way (u/s)
 
 	ground_speed:   f32, // kick the ground: upward speed (the jump)
 	ground_lateral: f32, // ...plus sideways push away from a diagonal swipe
@@ -296,7 +299,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	kick = {
 		reach = 0.6, enemy_reach = 1.3, cone = 50,
-		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false,
+		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false, semi_drop = 0.25, semi_drop_speed = 3, semi_drop_side = 3,
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, pt_per_inch_ref = 153.33, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2,

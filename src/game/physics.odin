@@ -69,7 +69,8 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	corner_nudge(s)
 	ledge_pop(s)
 	contacts: [MAX_CONTACTS]Contact
-	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb)
+	b.drop_t = max(b.drop_t - dt, 0)
+	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb, b.drop_t > 0)
 
 	b.grounded, b.ceiling, b.wall_side = false, false, 0
 	if b.burst_t > 0 {
@@ -191,6 +192,18 @@ corner_nudge :: proc(s: ^State) {
 		b.pos = p
 		return
 	}
+}
+
+// The semisolid platform Squishy is standing on, if any.
+on_semi :: proc(s: ^State) -> (Rect, bool) {
+	b := &s.ball
+	if !b.grounded do return {}, false
+	r := ball_radius(s)
+	for rect in s.room.semis[:s.room.semi_n] {
+		if b.pos.x < rect.x - r * 0.7 || b.pos.x > rect.x + rect.w + r * 0.7 do continue
+		if abs(b.pos.y + r - rect.y) < 0.06 do return rect, true
+	}
+	return {}, false
 }
 
 // Ledge pop: hitting a platform's side with your center just below its top,
@@ -481,11 +494,22 @@ overlaps_any :: proc(s: ^State, p: Vec2, r: f32) -> bool {
 // absorb: a corner (not a flat face) never bounces, and taking the speed into
 // it away may not turn or grow either axis: the goo squishes onto the corner
 // and keeps only what it had along it.
-collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounce, bounce_min: f32, absorb := false) -> int {
+//
+// Semisolid platforms count only from above: center over the top and not
+// rising (and not while dropping through one: drop).
+collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounce, bounce_min: f32, absorb := false, drop := false) -> int {
 	n := 0
 	SKIN :: 0.02 // count surfaces this close as touching (resting contact)
+	n_solid := s.room.solid_n
 	for _ in 0 ..< 3 {
-		for rect in s.room.solids[:s.room.solid_n] {
+		for k in 0 ..< n_solid + s.room.semi_n {
+			rect: Rect
+			if k < n_solid {
+				rect = s.room.solids[k]
+			} else {
+				rect = s.room.semis[k - n_solid]
+				if drop || pos.y >= rect.y || vel.y < 0 do continue
+			}
 			q := closest_point(rect, pos^)
 			d := pos^ - q
 			dist := linalg.length(d)

@@ -5,7 +5,7 @@ opposite-wall jumps), a dais with a one-kick enemy, a clear runway to build
 up to critical speed, a low overhang (kick the ceiling), an updraft floor to
 ceiling (the disc sails up it and is pinned to the ceiling), a sidewind
 across the top (a vertical disc sails right on it), a two-kick spiked
-enemy up high, spikes on the overhang and two checkpoints.
+enemy up high, spikes on the overhang, a checkpoint and two semisolid platforms.
 
 Coordinates in u, y down. Edit the numbers here to reshape the room.
 */
@@ -19,6 +19,7 @@ MAX_SOLIDS :: 32
 MAX_WINDS :: 4
 MAX_CHECKPOINTS :: 8
 MAX_SPIKES :: 8
+MAX_SEMIS :: 8
 
 // A zone of moving air: an updraft (vel up) or a sidewind (vel sideways).
 // The disc feels all of it (it sails); the round ball a little.
@@ -36,6 +37,8 @@ Room :: struct {
 	warp:       Vec2, // the debug warp's drop point (overlay corner button)
 	solids:     [MAX_SOLIDS]Rect,
 	solid_n:    int,
+	semis:      [MAX_SEMIS]Rect, // semisolid (jump-through) platforms: only their top is solid, from above
+	semi_n:     int,
 	winds:      [MAX_WINDS]Wind,
 	wind_n:     int,
 	checkpoints: [MAX_CHECKPOINTS]Vec2, // a post's foot, on a floor: touch it to respawn there (heals)
@@ -79,6 +82,11 @@ build_room :: proc(s: ^State) {
 	// critical speed for a higher jump.
 	add_solid(r, {25, 29, 6, 1})
 
+	// Semisolid platforms over the runway: jump up through them from below,
+	// land on top, swipe S on them to drop through.
+	add_semi(r, {32.5, 27, 5, 0.35})
+	add_semi(r, {33.5, 24, 4, 0.35})
+
 	// A low overhang on the runway: kick its ceiling from below (or bonk
 	// on it with a high jump).
 	add_solid(r, {39, 25, 5, 1})
@@ -88,7 +96,7 @@ build_room :: proc(s: ^State) {
 	// The right: a wall to bounce or wall-jump between, and an updraft past
 	// it for the disc.
 	add_solid(r, {48, 18, 4, 1})
-	add_spikes(r, {48.3, 19, 3.4, 0.45}, {0, 1}) // ceiling spikes under it
+	add_spikes(r, {48.5, 19, 3, 0.45}, {0, 1}) // ceiling spikes under it
 	add_solid(r, {52, 6, 1, 18})
 	// It runs floor to ceiling, so a flat disc riding it up is pressed onto
 	// the ceiling and stays a disc.
@@ -100,16 +108,17 @@ build_room :: proc(s: ^State) {
 	// the updraft. Tilt the other way to drop out of it.
 	add_wind(r, {{12, 2, 42, 6}, {10, 0}, 14})
 
-	// Checkpoints: the start, and the step under the spiked enemy's ledge
-	// (retry the sidewind from there).
-	add_checkpoint(r, {r.start.x + 2, 30})
+	// A checkpoint on the step under the spiked enemy's ledge (retry the
+	// sidewind from there). The level's start is the implicit first
+	// checkpoint: no post there.
 	add_checkpoint(r, {21.5, 15})
 
 	spawn_enemy(s, {pos = {28, 28.45}, x0 = 25.6, x1 = 30.4, spiked = false})
 	spawn_enemy(s, {pos = {31, 11.45}, x0 = 28, x1 = 35, spiked = true})
 }
 
-// A strip of spikes: area, and the way they point (away from the floor,
+// A strip of spikes, in whole 1 u tiles (a block's size), two teeth each:
+// area, and the way they point (away from the floor,
 // ceiling or wall they sit on: {0,-1} on a floor, {0,1} under a ceiling,
 // {±1,0} on a wall).
 Spikes :: struct {
@@ -127,6 +136,12 @@ add_checkpoint :: proc(r: ^Room, foot: Vec2) {
 	if r.checkpoint_n >= MAX_CHECKPOINTS do return
 	r.checkpoints[r.checkpoint_n] = foot
 	r.checkpoint_n += 1
+}
+
+add_semi :: proc(r: ^Room, rect: Rect) {
+	if r.semi_n >= MAX_SEMIS do return
+	r.semis[r.semi_n] = rect
+	r.semi_n += 1
 }
 
 add_solid :: proc(r: ^Room, rect: Rect) {
