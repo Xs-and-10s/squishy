@@ -15,6 +15,7 @@ import "../gestures"
 Contact :: struct {
 	normal: Vec2, // from the surface toward the circle
 	impact: f32,  // closing speed along the normal before the hit
+	block:  int,  // the block it is (Room.blocks), -1 for a plain solid or a semisolid
 }
 
 MAX_CONTACTS :: 8
@@ -76,7 +77,11 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	ledge_pop(s)
 	contacts: [MAX_CONTACTS]Contact
 	b.drop_t = max(b.drop_t - dt, 0)
+	attack, before := attacking(s), b.vel
 	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb, b.drop_t > 0)
+	n = block_contacts(s, contacts[:n], before, attack)
+	bumpers_tick(s)
+	b.spring_t = max(b.spring_t - dt, 0)
 
 	b.grounded, b.ceiling, b.wall_side = false, false, 0
 	if b.burst_t > 0 {
@@ -185,7 +190,7 @@ corner_nudge :: proc(s: ^State) {
 	most := s.tuning.assist.corner_nudge
 	if most <= 0 || b.vel.y >= 0 do return
 	r := ball_radius(s)
-	for rect in s.room.solids[:s.room.solid_n] {
+	for rect in s.room.live[:s.room.live_n] {
 		if b.pos.y <= rect.y + rect.h do continue // not below it
 		if b.pos.x >= rect.x && b.pos.x <= rect.x + rect.w do continue // head-on: a real bonk
 		q := closest_point(rect, b.pos)
@@ -221,7 +226,7 @@ ledge_pop :: proc(s: ^State) {
 	at := &s.tuning.assist
 	if at.ledge_pop <= 0 || b.form != .Ball do return
 	r := ball_radius(s)
-	for rect in s.room.solids[:s.room.solid_n] {
+	for rect in s.room.live[:s.room.live_n] {
 		// Center just below the top (hitting the side), or a little above it
 		// (clipping the top corner, which would otherwise soak up your speed).
 		below := b.pos.y - rect.y
@@ -277,7 +282,7 @@ ball_forces :: proc(s: ^State, dt: f32) {
 	} else if b.grounded {
 		// Let go of a direction: a short coast before friction, so lifting the
 		// move thumb to swipe doesn't lose critical speed.
-		roll(s, dt, bt.roll_accel, bt.roll_max, b.coast_t > 0 ? 0 : bt.ground_friction)
+		roll(s, dt, bt.roll_accel * ground_grip(s, true), bt.roll_max, b.coast_t > 0 ? 0 : bt.ground_friction * ground_grip(s))
 		// Keep holding at top speed and it keeps building, slowly, to run_max.
 		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < bt.run_max {
 			b.vel.x += b.move * bt.run_accel * dt
@@ -317,7 +322,7 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 		if b.vel.x * b.move < 0 {
 			// Turning round: harder the farther from Squishy the finger is,
 			// and a skid at speed.
-			k := bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far)
+			k := bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far) * ground_grip(s)
 			if abs(b.vel.x) > bt.skid_speed {
 				k *= bt.skid
 				if !b.skidding {
@@ -488,7 +493,7 @@ cancel_form :: proc(s: ^State) {
 }
 
 overlaps_any :: proc(s: ^State, p: Vec2, r: f32) -> bool {
-	for rect in s.room.solids[:s.room.solid_n] {
+	for rect in s.room.live[:s.room.live_n] {
 		if linalg.length(closest_point(rect, p) - p) < r do return true
 	}
 	return false
@@ -507,12 +512,14 @@ overlaps_any :: proc(s: ^State, p: Vec2, r: f32) -> bool {
 collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounce, bounce_min: f32, absorb := false, drop := false) -> int {
 	n := 0
 	SKIN :: 0.02 // count surfaces this close as touching (resting contact)
-	n_solid := s.room.solid_n
+	n_solid := s.room.live_n
 	for _ in 0 ..< 3 {
 		for k in 0 ..< n_solid + s.room.semi_n {
 			rect: Rect
+			block := -1
 			if k < n_solid {
-				rect = s.room.solids[k]
+				rect = s.room.live[k]
+				block = s.room.live_block[k]
 			} else {
 				rect = s.room.semis[k - n_solid]
 				if drop || pos.y >= rect.y || vel.y < 0 do continue
@@ -562,13 +569,13 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 			// Record once per surface direction.
 			dup := false
 			for &c in out[:n] {
-				if linalg.dot(c.normal, normal) > 0.95 {
+				if linalg.dot(c.normal, normal) > 0.95 && c.block == block {
 					c.impact = max(c.impact, impact)
 					dup = true
 				}
 			}
 			if !dup && n < len(out) {
-				out[n] = {normal, impact}
+				out[n] = {normal, impact, block}
 				n += 1
 			}
 		}

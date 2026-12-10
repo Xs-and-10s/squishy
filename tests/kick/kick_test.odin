@@ -2683,3 +2683,161 @@ turning_drops_fingers :: proc(t: ^testing.T) {
 	for _ in 0 ..< 10 do thumb_frame(s)
 	testing.expect_value(t, s.ball.move, f32(0))
 }
+
+// [platforms] Ice: let go and Squishy slides much farther than on a plain
+// floor.
+@(test)
+ice_slides :: proc(t: ^testing.T) {
+	stop :: proc(at: game.Vec2) -> f32 {
+		s := setup(at)
+		defer free(s)
+		s.ball.vel.x = 6
+		x0 := s.ball.pos.x
+		run(s, 3)
+		return s.ball.pos.x - x0
+	}
+	ice := stop({65.6, 29.5})
+	testing.expect(t, ice < 75 - 65.6, "stayed on the ice")
+	plain := stop({40, 29.5})
+	testing.expectf(t, ice > plain * 3, "ice %v u, plain %v u", ice, plain)
+}
+
+// [platforms] Breakable blocks: a kick E at the wall of them breaks one; N
+// from below in the air breaks the shelf; a thump digs down through it; a
+// Hang Tap dash plows through the wall. Rolling into them doesn't.
+@(test)
+breakable_blocks :: proc(t: ^testing.T) {
+	s := setup({77.45, 29.5})
+	defer free(s)
+	game.swipe(s, dir_deg(0))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Break)
+	testing.expect_value(t, s.stats.broken, 1)
+
+	a := setup({20, 29.5})
+	defer free(a)
+	a.ball.pos, a.ball.vel, a.ball.grounded = {83.5, 27}, {}, false
+	game.tick(a, DT)
+	game.swipe(a, dir_deg(-90))
+	testing.expect_value(t, last_kick(a), game.Kick_Kind.Break)
+
+	d := setup({82.5, 24.54}) // on top of the shelf
+	defer free(d)
+	testing.expect(t, d.ball.grounded, "on the shelf")
+	d.ball.pos.y = 22
+	d.ball.grounded = false
+	run(d, 0.05)
+	game.start_hang(d)
+	game.swipe(d, dir_deg(90)) // thump
+	run(d, 1)
+	testing.expectf(t, d.stats.broken >= 1 && d.ball.pos.y > 27, "dug through (%v broken, at %v)", d.stats.broken, d.ball.pos)
+
+	h := setup({20, 29.5})
+	defer free(h)
+	h.ball.pos, h.ball.vel, h.ball.grounded = {75.5, 28.3}, {}, false
+	game.tick(h, DT)
+	game.start_hang(h)
+	run(h, 0.2)
+	game.swipe(h, dir_deg(0))
+	run(h, 0.4)
+	testing.expectf(t, h.stats.broken >= 1 && h.ball.pos.x > 79, "plowed through (%v broken, at %v)", h.stats.broken, h.ball.pos)
+
+	r := setup({76, 29.5})
+	defer free(r)
+	r.key_move = 1
+	run(r, 1)
+	testing.expectf(t, r.stats.broken == 0 && r.ball.pos.x < 78, "a plain roll just stops (%v)", r.ball.pos)
+}
+
+// [platforms] A crumbling platform holds you a moment, shakes, falls, and
+// grows back.
+@(test)
+crumbling_platform :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {93.25, 24.4}, {}
+	run(s, 0.3)
+	k := &s.room.blocks[0]
+	for &b in s.room.blocks[:s.room.block_n] do if b.kind == .Crumble && b.rect.x == 92 do k = &b
+	testing.expect(t, s.ball.grounded && !k.gone && k.t > 0, "standing on it, shaking")
+	run(s, 0.4)
+	testing.expectf(t, k.gone && !s.ball.grounded, "it fell (%v)", s.ball.pos)
+	run(s, s.tuning.blocks.crumble_regrow + 2) // (the splat on the spikes below is in slow motion)
+	testing.expect(t, !k.gone, "grew back")
+}
+
+// [platforms] A spring bounces you about 4 u; an up-swipe as you land
+// (buffered) or just after the bounce sends you about twice as high.
+@(test)
+spring_bounce_and_boost :: proc(t: ^testing.T) {
+	apex :: proc(swipe_before, swipe_after: bool) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel = {101, 26}, {}
+		top := f32(99)
+		bounced := false
+		for _ in 0 ..< 240 {
+			if swipe_before && !bounced && s.ball.pos.y > 28.4 && s.ball.vel.y > 0 && s.ball.pending_t == 0 do game.swipe(s, dir_deg(-90))
+			game.tick(s, DT)
+			if !bounced && (last_kick(s) == .Spring || last_kick(s) == .Spring_Boost) {
+				bounced = true
+				if swipe_after do game.swipe(s, dir_deg(-90))
+			}
+			if bounced do top = min(top, s.ball.pos.y)
+		}
+		return 29 - top
+	}
+	plain := apex(false, false)
+	testing.expectf(t, plain > 3 && plain < 5, "plain bounce %v u", plain)
+	before := apex(true, false)
+	after := apex(false, true)
+	testing.expectf(t, before > 7, "boost from a swipe just before landing: %v u", before)
+	testing.expectf(t, after > 7, "boost from a swipe just after: %v u", after)
+}
+
+// [platforms] A bumper knocks you straight away from its middle.
+@(test)
+bumper_knocks :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {91, 18}, {0, 4}, false
+	knocked := false
+	for _ in 0 ..< 60 {
+		game.tick(s, DT)
+		if last_kick(s) == .Bumper {knocked = true; break}
+	}
+	testing.expect(t, knocked, "hit the bumper")
+	testing.expectf(t, s.ball.vel.y < -12, "knocked up (%v)", s.ball.vel)
+}
+
+// [platforms] With real thumbs: a flick E at the block wall breaks it, and
+// an up-flick right as you bounce off the spring boosts.
+@(test)
+phone_platforms :: proc(t: ^testing.T) {
+	s := phone({77.45, 29.5})
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {60, 150})
+	thumb_stroke(&th, {90, 0}, 2)
+	thumb_up(&th)
+	testing.expect_value(t, s.stats.broken, 1)
+
+	p := phone({20, 29.5})
+	defer free(p)
+	p.ball.pos, p.ball.vel, p.ball.grounded = {101, 26}, {}, false
+	for i := 0; i < 120 && last_kick(p) != .Spring; i += 1 do thumb_frame(p)
+	testing.expect_value(t, last_kick(p), game.Kick_Kind.Spring)
+	up := thumb_down(p, 2, ball_pt(p) + {60, 200})
+	thumb_stroke(&up, {0, -90}, 0)
+	thumb_up(&up)
+	testing.expect_value(t, last_kick(p), game.Kick_Kind.Spring_Boost)
+}
+
+// [platforms] The lab is through the gap at the bottom of the main room's
+// right wall: roll right from the runway and you're in.
+@(test)
+lab_way_in :: proc(t: ^testing.T) {
+	s := setup({50, 29.5})
+	defer free(s)
+	s.key_move = 1
+	run(s, 2.5)
+	testing.expectf(t, s.ball.pos.x > 65, "in the lab (%v)", s.ball.pos)
+}

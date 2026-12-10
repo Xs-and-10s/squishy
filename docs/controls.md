@@ -291,6 +291,30 @@ ignoring semisolids, starting down at `semi_drop_speed`). An up-swipe
 on one is an ordinary jump. Enemies stand on them like floors. The sandbox
 has two over the runway, a full jump apart.
 
+## Platform types, batch 1 (the platform lab)
+
+East of the main room, through the gap at the bottom of its right wall
+(or the **LAB** overlay button, left of the island). Tuning: `blocks`.
+
+- **Ice** (the lab's first 10 u of floor): speeding up takes `ice_accel`
+  (0.5) of its usual strength, stopping and turning round only `ice_grip`
+  (0.12). Getting going is easy; stopping is the trouble.
+- **Breakable blocks** (tight 1 u tiles): whatever hurts a plain enemy
+  breaks one. A kick at it (E/W at a wall of them; N from below in the air;
+  S standing on one; SE/SW at a wall stay wall jumps), any dash into it (you
+  plow on through), ramming it at speed, a thump (digs straight down
+  through), an attacking double jump or Hang Tap jump rising into it, and
+  the shock underwater. Rolling into them just stops you.
+- **Crumbling platforms** over a spike pit (checkpoint just before it):
+  land and it shakes for `crumble_shake` (0.5 s), then falls; it grows back
+  `crumble_regrow` (3 s) later.
+- **Spring**: landing bounces you about 4 u (`spring_speed`). An up-swipe
+  just before landing (it waits, it isn't a jump off the spring) or within
+  `spring_window` (0.15 s) after the bounce boosts it to about 8 u
+  (`spring_boost`), enough for the ledge on the lab's far wall.
+- **Bumpers** over the pit: touching one knocks you straight away from its
+  middle at `bumper_speed`, ending any dash or thump.
+
 ## Super jump
 
 On the ground, hold a finger on Squishy's column (the charge star), then

@@ -65,6 +65,19 @@ Tuning :: struct {
 	assist:   Assist_Tuning,
 	health:   Health_Tuning,
 	water:    Water_Tuning,
+	blocks:   Block_Tuning,
+}
+
+// Platforms with a behavior (blocks.odin).
+Block_Tuning :: struct {
+	crumble_shake:  f32, // s a crumbling platform shakes once you're on it...
+	crumble_regrow: f32, // ...and s after it falls until it grows back
+	spring_speed:   f32, // u/s a spring bounces you up...
+	spring_boost:   f32, // ...this with an up-swipe just before landing or just after...
+	spring_window:  f32, // ...within this many s after the bounce
+	ice_grip:       f32, // on ice braking, turning and friction have this much of their strength...
+	ice_accel:      f32, // ...and speeding up this much
+	bumper_speed:   f32, // u/s a bumper knocks you away
 }
 
 // Swimming (water.odin).
@@ -394,6 +407,7 @@ DEFAULT_TUNING :: Tuning {
 		fountain_grip = 8, fountain_center = 6,
 		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, whirl_depth_cue = 0.15,
 	},
+	blocks = {crumble_shake = 0.5, crumble_regrow = 3, spring_speed = 17, spring_boost = 25, spring_window = 0.15, ice_grip = 0.12, ice_accel = 0.5, bumper_speed = 15},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
 		splat_time = 0.9, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,

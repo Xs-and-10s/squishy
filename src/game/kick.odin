@@ -112,6 +112,7 @@ Surface :: struct {
 	normal: Vec2, // toward the ball
 	gap:    f32,
 	rect:   Rect, // the solid it's on
+	block:  int,  // which block it is (Room.blocks), -1 if none
 }
 
 // The nearest surface of the room within kick.reach whose normal faces the
@@ -120,15 +121,17 @@ Surface :: struct {
 near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 	b := &s.ball
 	r := ball_radius(s)
-	best := Surface{gap = math.F32_MAX}
-	for k in 0 ..< s.room.solid_n + s.room.semi_n {
+	best := Surface{gap = math.F32_MAX, block = -1}
+	for k in 0 ..< s.room.live_n + s.room.semi_n {
 		rect: Rect
-		if k < s.room.solid_n {
-			rect = s.room.solids[k]
+		block := -1
+		if k < s.room.live_n {
+			rect = s.room.live[k]
+			block = s.room.live_block[k]
 		} else {
 			// A semisolid's top is a floor, from above (and not while
 			// dropping through).
-			rect = s.room.semis[k - s.room.solid_n]
+			rect = s.room.semis[k - s.room.live_n]
 			if facing.y >= 0 || b.pos.y >= rect.y || b.drop_t > 0 do continue
 		}
 		q := closest_point(rect, b.pos)
@@ -142,7 +145,7 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 		if facing.y == 0 && (q.y <= rect.y + 0.01 || q.y >= rect.y + rect.h - 0.01) do continue
 		gap := d - r
 		if gap <= s.tuning.kick.reach && gap < best.gap {
-			best = {true, q, n, gap, rect}
+			best = {true, q, n, gap, rect, block}
 		}
 	}
 	return best
@@ -190,6 +193,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		return stroke(s, dir)
 	}
 
+	if spring_kick(s, dir) do return true
 	enemy := find_enemy(s, dir)
 	side, wall := wall_near(s)
 	if side == 0 && b.wall_coyote_t > 0 && !b.grounded {
@@ -218,6 +222,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		finish_kick(s, .Enemy, s.enemies[enemy].pos, -dir, dir)
 		if wall_kind == .None do return true
 	}
+	if enemy < 0 && kick_block(s, dir) do return true
 
 	if wall_kind != .None {
 		nx := wall.normal.x // points away from the wall
@@ -268,6 +273,11 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		b.charge_finger, b.charge_t = 0, 0
 		finish_kick(s, .Super_Jump, b.pos + {0, ball_radius(s)}, {0, -1}, dir)
 		return true
+	}
+	if up_jumps && !b.grounded && floor.found && floor.block >= 0 && s.room.blocks[floor.block].kind == .Spring {
+		// Coming down onto a spring: the up-swipe waits for the bounce (and
+		// boosts it), it isn't a jump off the spring's top.
+		return false
 	}
 	if (b.grounded || floor.found || b.coyote_t > 0) && (down_jumps || up_jumps) {
 		base := jump_speed(s, kt.ground_speed)

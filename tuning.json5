@@ -310,6 +310,17 @@
 
   // Getting hurt: a hit wounds you (smaller, dimmer goo), the last hit
   // splats you back to the last checkpoint. Checkpoints heal.
+  // Platforms with a behavior (blocks.odin): breakable, crumbling, springs, ice, bumpers.
+  blocks: {
+    crumble_shake: 0.5,   // s a crumbling platform shakes once you're on it...
+    crumble_regrow: 3,    // ...and s after it falls until it grows back
+    spring_speed: 17,     // u/s a spring bounces you (about 3.8 u high)...
+    spring_boost: 25,     // ...this with an up-swipe just before landing or just after (about 8 u)...
+    spring_window: 0.15,  // ...within this many s after the bounce
+    ice_grip: 0.12,       // on ice braking, turning and friction have this much of their strength...
+    ice_accel: 0.5,       // ...and speeding up this much (you can get going, stopping's the trouble)
+    bumper_speed: 15,     // u/s a bumper knocks you straight away from its middle
+  },
   health: {
     hits: 2,              // hits you can take; the last sends you to the checkpoint
     mercy: 1.2,           // s after a hit when nothing hurts you (you flicker, pass through enemies)

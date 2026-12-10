@@ -83,6 +83,8 @@ Ball :: struct {
 	shock_t0:     f64,  // ...down since (frame time)...
 	shock_shown:  bool, // ...and its build-up has shown (the haptic tick)
 	shock_fx:     f32,  // s since the last shock (its ring), < 0 = none
+	spring_t:     f32,  // s left to boost a spring's bounce with an up-swipe
+	on_ice:       bool, // standing on ice (blocks.ice_grip)
 	whirl:        int,  // in a whirlpool: its flow index + 1 (0 = none)...
 	whirl_phase:  f32,  // ...where in the swing (sin = side, cos < 0 = the back half)
 }
@@ -110,6 +112,10 @@ Kick_Kind :: enum u8 {
 	Surface_Hop, // an up-stroke at the surface: out of the water
 	Shock,       // a column touch in water: the jellyfish sting
 	Super_Jump,  // charged, then N/NE/NW on the ground
+	Break,        // a kick broke a breakable block
+	Spring,       // bounced off a spring
+	Spring_Boost, // ...with an up-swipe: higher
+	Bumper,       // knocked away by a bumper
 }
 
 // What a swipe was: where its finger started, which way, how far, and which
@@ -170,6 +176,8 @@ State :: struct {
 	camera:      Vec2, // world point at the screen's center, u
 	cam:         Camera, // the camera's own state (camera.odin)
 	life:        Life,   // health, checkpoint, the splat (health.odin)
+	shards:      [SHARD_N]Shard, // bits of broken blocks (blocks.odin)
+	shard_next:  int,
 
 	// Clock.
 	tick:        u64,
@@ -191,6 +199,7 @@ State :: struct {
 	stats:       struct {
 		kicks:     [Kick_Kind]int,
 		defeated:  int,
+		broken:    int, // breakable blocks
 		ouches:    int,
 	},
 }
@@ -241,6 +250,7 @@ tick :: proc(s: ^State, dt: f32) {
 	// not just Squishy's. Touch timing stays in real time.
 	w := world_scale(s)
 	s.world_time += f64(dt * w)
+	blocks_tick(s, dt * w)
 	if !s.life.dying do ball_tick(s, dt)
 	enemies_tick(s, dt * w)
 	health_tick(s, dt)
