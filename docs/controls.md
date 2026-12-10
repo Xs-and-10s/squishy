@@ -100,7 +100,8 @@ band on the overlay) doesn't move you. Touching it:
   first, or keep the finger down and swipe from it.
 - **from disc form**: the same hang tap, and Squishy stays a disc through
   the slow motion; a wiggle re-tilts (and ends the hang), a swipe is the
-  hang move as a ball. Going disc (or re-tilting) inside a wind zone gives
+  hang move as a ball. During a hang a wiggle anywhere counts
+  (`disc.hang_any_wiggle`), not only from the column. Going disc (or re-tilting) inside a wind zone gives
   the hang tap back (`disc.wind_refreshes_hang`), so flights chain there:
   sail the sidewind disc\, hang tap over the updraft, wiggle disc-, ride
   up. Only in wind, or hang jump + disc would fly forever.
@@ -119,7 +120,8 @@ grows toward where he's going as he speeds up; the thumb pushing him is a
 wall it can't grow past (the faint blue line on the overlay). So a thumb
 near the column holds a steady roll, a thumb farther out lets him build to
 a run, and pulling the thumb back in eases him down to match
-(`fence_ease`, no brake). Braking is the thumb crossing to the other side.
+(`fence_ease`, no brake). Slide the thumb across to the other side and
+it's the turnaround skid (above `skid_speed`, with a squash).
 The distance is measured from where the camera puts Squishy at that speed,
 so his drifting back on screen as the camera leads him doesn't count.
 

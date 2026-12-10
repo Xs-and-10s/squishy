@@ -1736,7 +1736,7 @@ phone_sidewind_hang_updraft_chain :: proc(t: ^testing.T) {
 	thumb_up(&tap)
 	for _ in 0 ..< 10 do thumb_frame(s) // getting your bearings, in slow motion
 	// Wiggle disc- from the column.
-	w2 := thumb_down(s, 3, ball_pt(s) + {0, 130})
+	w2 := thumb_down(s, 3, ball_pt(s) + {90, 160}) // anywhere, in a hang
 	thumb_move(&w2, {26, 0}, 4)
 	thumb_move(&w2, {-26, 0}, 4)
 	thumb_up(&w2)
@@ -1745,4 +1745,51 @@ phone_sidewind_hang_updraft_chain :: proc(t: ^testing.T) {
 	y0 := s.ball.pos.y
 	for _ in 0 ..< 60 do thumb_frame(s)
 	testing.expectf(t, s.ball.pos.x > 54.8 && s.ball.pos.x < 60.2 && s.ball.pos.y <= y0 + 0.2, "riding the updraft (%v from y %v)", s.ball.pos, y0)
+}
+
+// [polish 4, round 2] Both: the thumb on the side you're going fences your
+// speed; slide it across to the other side and it's a turnaround skid
+// (from fence speed too, not only above roll_max), with a squash.
+@(test)
+phone_fence_then_skid :: proc(t: ^testing.T) {
+	s := phone({33, 29.5})
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {70, 150})
+	for _ in 0 ..< 50 do thumb_frame(s)
+	v0 := s.ball.vel.x
+	testing.expectf(t, v0 > 4.5, "rolling at fence speed (%v)", v0)
+	thumb_move(&th, {-170, 0}, 6) // across Squishy to the other side
+	skidded := false
+	stop := -1
+	for i in 0 ..< 30 {
+		thumb_frame(s)
+		skidded ||= s.ball.skidding
+		if s.ball.vel.x <= 0 && stop < 0 do stop = i
+	}
+	testing.expectf(t, skidded && stop >= 0 && stop < 12, "skid: %v, stopped after %v frames (from %v u/s)", skidded, stop, v0)
+	thumb_up(&th)
+}
+
+// [polish 4, round 2] During a hang tap, a wiggle anywhere makes the disc
+// (no need to find the column again); without a hang it must start there.
+@(test)
+phone_hang_wiggle_anywhere :: proc(t: ^testing.T) {
+	for hang in ([]bool{true, false}) {
+		s := phone({20, 29.5})
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
+		thumb_frame(s)
+		if hang {
+			tap := thumb_down(s, 1, ball_pt(s) + {0, 130})
+			for _ in 0 ..< 3 do thumb_frame(s)
+			thumb_up(&tap)
+			testing.expect(t, s.ball.hang_t > 0, "hang")
+		}
+		w := thumb_down(s, 2, ball_pt(s) + {110, 160})
+		thumb_move(&w, {26, 0}, 4)
+		thumb_move(&w, {-26, 0}, 4)
+		thumb_up(&w)
+		if hang do testing.expectf(t, s.ball.form == .Disc, "hang: off-column wiggle made no disc (%v)", s.ball.form)
+		else do testing.expectf(t, s.ball.form == .Ball, "no hang: off-column wiggle made a disc")
+		free(s)
+	}
 }

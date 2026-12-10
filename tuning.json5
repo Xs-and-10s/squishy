@@ -71,8 +71,8 @@
     brake: 80,            // turning round (or landing against your motion), finger far away...
     brake_near: 0.6,      // ...times this with the finger just outside Squishy's column
     brake_reach_pt: 120,  // pt beyond the column for full braking
-    skid: 1.5,            // turning round faster than roll_max: braking times this (Mario 64-style
-                          // skid: momentum dies fast when you ask to go the other way)
+    skid: 1.5,            // turning round faster than skid_speed: braking times this (Mario 64-style
+    skid_speed: 4,        // skid: momentum dies fast when you ask to go the other way, with a squash)
     ground_friction: 28,  // slowing down with nothing held (after `coast` at speed)
     air_accel: 42,        // holding left/right in the air
     air_brake: 70,        // ...against your sideways motion: a quick turnaround
@@ -215,6 +215,7 @@
     air_control: 6,       // holding left/right in disc form
     wall_slide: 1,        // flying into a wall: back to a ball and straight into a wall slide, held
                           // this many s without holding toward the wall (0 = off: drop like a log)
+    hang_any_wiggle: true, // during a hang tap a wiggle anywhere makes (or re-tilts) the disc
     wind_refreshes_hang: true, // going disc (or re-tilting) in an updraft or sidewind gives the hang tap
                           // back, so flights chain there: disc, hang tap, disc... (only in wind:
                           // anywhere, hang jump + disc could fly forever)

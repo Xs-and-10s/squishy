@@ -113,6 +113,9 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	// On the ground a column swipe waits for its lift, so a slide wiggle
 	// can't be cut short by a jump.
 	s.recognizer.hold_band_swipes = s.tuning.kick.ground_band_waits && b.grounded
+	// During a hang tap a wiggle anywhere makes (or re-tilts) the disc: the
+	// slow motion is for lining up, not for finding Squishy's column again.
+	s.recognizer.any_spin = s.tuning.disc.hang_any_wiggle && b.hang_t > 0
 	// Wall slide: in the air, holding into a wall, stick and slide down slowly.
 	// A disc flown into a wall: back to a ball, straight into a wall slide
 	// (held there for disc.wall_slide s without holding toward the wall).
@@ -296,13 +299,23 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 			// Turning round: harder the farther from Squishy the finger is,
 			// and a skid at speed.
 			k := bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far)
-			if abs(b.vel.x) > bt.roll_max do k *= bt.skid
+			if abs(b.vel.x) > bt.skid_speed {
+				k *= bt.skid
+				if !b.skidding {
+					// Digging in: a squash against the motion, a bump.
+					b.skidding = true
+					look_impact(&s.look, {b.move, 0}, abs(b.vel.x), s.tuning.look)
+					haptic(s, 0.5, 0.3)
+				}
+			}
 			b.vel.x += b.move * k * dt
 			if b.vel.x * b.move > 0 do b.vel.x = 0 // stop, then accelerate next tick
 		} else if abs(b.vel.x) < top {
 			b.vel.x = clamp(b.vel.x + b.move * accel * dt, -top, top)
 		}
+		if b.vel.x * b.move >= 0 do b.skidding = false
 	} else {
+		b.skidding = false
 		dv := friction * dt
 		b.vel.x = abs(b.vel.x) <= dv ? 0 : b.vel.x - math.sign(b.vel.x) * dv
 	}

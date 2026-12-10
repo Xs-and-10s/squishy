@@ -154,6 +154,9 @@ Recognizer :: struct {
 	// (on the ground, where a column wiggle is a duck slide and an early
 	// swipe would jump before the wiggle could come back).
 	hold_band_swipes: bool,
+	// Set by the game each tick: any finger may wiggle into a disc, not only
+	// one that landed on Squishy's column (during a hang tap).
+	any_spin: bool,
 }
 
 init :: proc(r: ^Recognizer, cfg: Config) {
@@ -408,7 +411,7 @@ sample_segment :: proc(r: ^Recognizer, f: ^Finger, next: Vec2, t: f64) {
 		f.leg_start = f.sample
 		f.leg_dir = seg
 		quick := t - f.t0 <= cfg.spin_window
-		if f.reversals >= cfg.spin_reversals && quick && (f.charge || !cfg.spin_band_only) {
+		if f.reversals >= cfg.spin_reversals && quick && (f.charge || !cfg.spin_band_only || r.any_spin) {
 			a := math.atan2(f.axis.y, f.axis.x) * math.DEG_PER_RAD
 			if a < 0 do a += 180
 			if a >= 180 do a -= 180
