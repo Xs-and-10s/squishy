@@ -46,7 +46,7 @@ directions** (N, NE, E, SE, S, SW, W, NW) and then:
 | on a wall                 | E/W into the wall  | bounce off, vertical speed kept                                          |
 | under a ceiling, in the air | N/NE/NW          | propelled down                                                           |
 | on the ground             | S/SE/SW            | jump; a diagonal pushes you sideways, away from the kick                 |
-| on the ground             | N/NE/NW            | jump too, toward the swipe (`swipe_up_jumps`)                            |
+| on the ground             | N/NE/NW            | the same jump (as high as a swipe down), toward the swipe (`swipe_up_jumps`) |
 | in the air                | N/NE/NW            | **double jump**, once per airtime; NE/NW really go that way (`double_jump_side`) |
 | in the air                | E/W, SE/SW         | **air dash**, once per airtime; hurts plain enemies (`dash_hits`). SE/SW waits instead if a floor or wall is about to come in reach (it becomes that jump) |
 | on the ground, after a charge | E/W            | **ground dash** (see Squishy's column below)                             |
@@ -159,10 +159,20 @@ Details:
 
 ## Disc: spin (the pizza-dough wiggle)
 
-Wiggle a finger quickly back and forth, an ellipse that's almost a line:
-three legs (`spin_reversals` 2) of at least `spin_leg_min` (16 pt) within
-`spin_window` (0.7 s). The wiggle's angle locks the disc's tilt to the
-nearest of:
+Put a finger on **Squishy's column** (the neutral band), then wiggle it
+quickly there and back, an ellipse that's almost a line: one reversal
+(`spin_reversals` 1) of legs at least `spin_leg_min` (12 pt) within
+`spin_window` (0.8 s). The finger may rest on the column first for as long
+as you like. A wiggle that starts anywhere else does nothing
+(`spin_band_only`), so it's never mistaken for a swipe or a move.
+
+In the air the band touch starts a hang tap at once; the wiggle cancels it
+(normal time again, and the hang is still yours for later). A single flick
+from the band, with no wiggle back, stays a swipe (the hang moves, or the
+ground dash). So that a wiggle has room, a swipe from the band fires early
+only after `band_swipe_early` (70 pt), or on lift.
+
+The wiggle's angle locks the disc's tilt to the nearest of:
 
 | Wiggle along           | Tilt               | Flies like                                        |
 |------------------------|--------------------|---------------------------------------------------|
@@ -179,7 +189,10 @@ the across-face speed it loses becomes along-edge speed downhill
 against the *air*, an **updraft** (the green column on the right) lifts it
 like a sail. The round ball barely feels the updraft.
 
-- **Spin again** in the air to change the tilt.
+- **Spin again** (from the band) in the air to change the tilt.
+- Measured headless: dropped into the updraft, the flat disc rises about
+  11 u in 2 s and is still climbing (about 6 u/s); 15° glides out of it
+  sideways; on edge it just drops.
 - **Tap** (a quick touch-and-lift anywhere) turns it back into a ball.
   Landing does too. So does kicking.
 - **On the ground**, a spin **ducks**: a flat, low slide (`disc.duck_radius`

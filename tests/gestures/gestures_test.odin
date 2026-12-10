@@ -27,11 +27,13 @@ stroke :: proc(r: ^Rec, id: u64, a, b: g.Vec2, t0, dur: f64, lift := true) -> f6
 }
 
 // The pizza-dough wiggle: back and forth along angle (deg, y down).
-wiggle :: proc(r: ^Rec, id: u64, at: g.Vec2, angle: f32, amp: f32, legs: int, leg_time: f64) {
+// band: it lands on Squishy's column (a charge finger), where the disc starts.
+wiggle :: proc(r: ^Rec, id: u64, at: g.Vec2, angle: f32, amp: f32, legs: int, leg_time: f64, band := true) {
 	a := angle * math.RAD_PER_DEG
 	d := g.Vec2{math.cos(a), math.sin(a)}
 	t := 0.0
 	g.feed(r, {id = id, phase = .Down, pos = at, time = t})
+	if band do g.set_charge(r, id)
 	pos := at
 	for leg in 0 ..< legs {
 		target := at + d * amp * (leg % 2 == 0 ? 1 : -1)
@@ -140,7 +142,7 @@ spin_angles :: proc(t: ^testing.T) {
 @(test)
 slow_wiggle_is_not_a_spin :: proc(t: ^testing.T) {
 	r := new_rec()
-	wiggle(&r, 1, {200, 400}, 0, 30, 3, 0.4) // 1.2 s: too slow
+	wiggle(&r, 1, {200, 400}, 0, 30, 3, 2.0) // legs far slower than spin_window: too slow
 	for o in g.take(&r) do testing.expect(t, o.kind != .Spin, "no spin")
 }
 
@@ -212,7 +214,7 @@ charge_finger_holds_then_swipes :: proc(t: ^testing.T) {
 	testing.expect(t, !g.is_move_finger(&r.fingers[0]), "never moves the ball")
 	g.feed(&r, {id = 3, phase = .Move, pos = {202, 400}, time = 0.6})
 	stroke_t := 0.6
-	for i in 1 ..= 6 do g.feed(&r, {id = 3, phase = .Move, pos = {202 + f32(i) * 8, 400}, time = stroke_t + f64(i) * 0.01})
+	for i in 1 ..= 10 do g.feed(&r, {id = 3, phase = .Move, pos = {202 + f32(i) * 8, 400}, time = stroke_t + f64(i) * 0.01})
 	out := g.take(&r)
 	testing.expect_value(t, len(out), 1)
 	if len(out) == 1 {
@@ -246,4 +248,45 @@ slide_after_swipe_steers :: proc(t: ^testing.T) {
 	g.feed(&r, {id = 1, phase = .Move, pos = {230, 436}, time = 0.15})
 	testing.expect(t, g.is_move_finger(&r.fingers[0]), "steering now")
 	testing.expect_value(t, len(g.take(&r)), 0)
+}
+
+// The disc only starts on Squishy's column: the same wiggle anywhere else
+// is nothing (not a swipe, not a spin).
+@(test)
+wiggle_off_the_band_is_nothing :: proc(t: ^testing.T) {
+	r := new_rec()
+	wiggle(&r, 1, {200, 400}, 0, 30, 3, 0.07, band = false)
+	testing.expect_value(t, len(g.take(&r)), 0)
+}
+
+// Generous: a there-and-back of 20 pt legs, at a relaxed pace, after the
+// finger rested on the column for half a second, is a disc.
+@(test)
+band_wiggle_after_a_rest :: proc(t: ^testing.T) {
+	r := new_rec()
+	g.feed(&r, {id = 1, phase = .Down, pos = {200, 400}, time = 0})
+	g.set_charge(&r, 1)
+	tt := 0.5
+	for i in 1 ..= 10 do g.feed(&r, {id = 1, phase = .Move, pos = {200 + f32(i) * 2, 400 + f32(i) * 0.5}, time = tt + f64(i) * 0.012})
+	for i in 1 ..= 10 do g.feed(&r, {id = 1, phase = .Move, pos = {220 - f32(i) * 2, 405 - f32(i) * 0.5}, time = tt + 0.12 + f64(i) * 0.012})
+	out := g.take(&r)
+	testing.expect_value(t, len(out), 1)
+	if len(out) == 1 {
+		testing.expect_value(t, out[0].kind, g.Kind.Spin)
+		testing.expect_value(t, g.snap_tilt(out[0].angle), 15)
+	}
+}
+
+// A single flick from the column (no wiggle back) stays a swipe: the hang
+// moves and the ground dash.
+@(test)
+band_flick_is_a_swipe :: proc(t: ^testing.T) {
+	r := new_rec()
+	g.feed(&r, {id = 1, phase = .Down, pos = {200, 400}, time = 0})
+	g.set_charge(&r, 1)
+	for i in 1 ..= 6 do g.feed(&r, {id = 1, phase = .Move, pos = {200 + f32(i) * 9, 400}, time = 0.3 + f64(i) * 0.01})
+	g.feed(&r, {id = 1, phase = .Up, pos = {254, 400}, time = 0.37})
+	out := g.take(&r)
+	testing.expect_value(t, len(out), 1)
+	if len(out) == 1 do testing.expect_value(t, out[0].kind, g.Kind.Swipe)
 }

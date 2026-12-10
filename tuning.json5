@@ -29,6 +29,8 @@
     tap_max: 0.22,        // s: a quick touch-and-lift (cancels the disc)
     swipe_min: 28,        // pt: shortest swipe (kick)
     swipe_max_time: 0.35, // s: a slower stroke is a drag, not a swipe
+    band_swipe_early: 70, // pt: the same for a finger that landed on Squishy's column: longer, so
+                          // a wiggle there has room before a swipe would fire
     swipe_early: 40,      // pt: a straight stroke this long kicks before you lift (0 = only on lift);
                           // a jump then keeps growing as the stroke goes on
     flick_min: 40,        // pt: a held move finger that flicks this far kicks too (0 = off)...
@@ -36,10 +38,12 @@
                           // sliding sideways between the zones just moves
     spent_slides: true,   // after a swipe fires, keep the finger down and slide it sideways:
                           // it's a move finger again (steer a jump in the air)
-    spin_leg_min: 16,     // pt: each back-and-forth leg of the spin wiggle
-    spin_reversals: 2,    // there-back-there
-    spin_window: 0.7,     // s: the whole wiggle within this
-    reversal_deg: 120,    // a turn sharper than this is "back"
+    // Disc = the pizza-dough wiggle, starting on Squishy's column (neutral band).
+    spin_leg_min: 12,     // pt: each back-and-forth leg of the wiggle
+    spin_reversals: 1,    // 1 = there and back is enough (2 = there, back, there)
+    spin_window: 0.8,     // s: the whole wiggle within this
+    reversal_deg: 110,    // a turn sharper than this is "back"
+    spin_band_only: true, // only a finger that landed on Squishy's column can wiggle into a disc
     sample_step: 4,       // pt between direction samples
   },
 

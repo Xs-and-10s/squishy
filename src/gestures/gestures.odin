@@ -20,6 +20,9 @@ Gestures:
 	       swipe_early long. dir is the stroke's unit direction (y down).
 	Spin   a quick back-and-forth (the pizza-dough wiggle): spin_reversals
 	       reversals of legs at least spin_leg_min long, within spin_window.
+	       With spin_band_only, only a charge finger (one that landed on
+	       Squishy's column, set_charge) can spin: a wiggle anywhere else is
+	       nothing, so it's never mistaken for a swipe or a move.
 	       angle is the wiggle's axis in degrees, 0 to 180, y down
 	       (0 horizontal, 90 vertical, 15 = right end lower).
 */
@@ -51,6 +54,7 @@ Config :: struct {
 	swipe_min:      f32, // pt: shortest swipe
 	swipe_max_time: f64, // s from landing to lifting; slower is a drag, not a swipe
 	swipe_early:    f32, // pt: a straight stroke this long fires before the lift (0 = only on lift)
+	band_swipe_early: f32, // pt: the same for a charge finger: longer, leaving room for a wiggle
 	flick_min:      f32, // pt: a held move finger that travels this far within swipe_max_time fires a swipe (0 = off)
 	flick_up_only:  bool, // ...only upward flicks (jump while rolling); sideways slides stay moves
 	spent_slides:   bool, // a finger whose swipe already fired, slid sideways, becomes a move finger (steer a jump)
@@ -58,6 +62,7 @@ Config :: struct {
 	spin_reversals: int, // direction reversals that make a spin (2 = there, back, there)
 	spin_window:    f64, // s: the whole wiggle within this
 	reversal_deg:   f32, // a turn sharper than this many degrees is a reversal
+	spin_band_only: bool, // only charge fingers (landed on Squishy's column) can spin
 	sample_step:    f32, // pt between direction samples
 }
 
@@ -68,13 +73,15 @@ DEFAULT_CONFIG :: Config {
 	swipe_min      = 28,
 	swipe_max_time = 0.35,
 	swipe_early    = 40,
+	band_swipe_early = 70,
 	flick_min      = 40,
 	flick_up_only  = true,
 	spent_slides   = true,
-	spin_leg_min   = 16,
-	spin_reversals = 2,
-	spin_window    = 0.7,
-	reversal_deg   = 120,
+	spin_leg_min   = 12,
+	spin_reversals = 1,
+	spin_window    = 0.8,
+	reversal_deg   = 110,
+	spin_band_only = true,
 	sample_step    = 4,
 }
 
@@ -347,7 +354,7 @@ stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 		step := linalg.normalize0(seg) * cfg.sample_step
 		next := f.sample + step
 		if linalg.length(seg) < cfg.sample_step * 2 do next = p
-		sample_segment(r, f, next)
+		sample_segment(r, f, next, t)
 		f.sample = next
 		if f.role != .Stroke do return
 	}
@@ -359,9 +366,10 @@ stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 		f.axis = {}
 	}
 	// Early swipe: a long straight stroke fires without waiting for the lift.
-	if cfg.swipe_early > 0 && f.reversals == 0 && t - f.t0 <= cfg.swipe_max_time {
+	early := f.charge ? cfg.band_swipe_early : cfg.swipe_early
+	if early > 0 && f.reversals == 0 && t - f.t0 <= cfg.swipe_max_time {
 		d := p - f.start
-		if linalg.length(d) >= cfg.swipe_early {
+		if linalg.length(d) >= early {
 			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held})
 			f.role = .Spent
 			f.spent_at, f.can_slide = p, true
@@ -370,7 +378,7 @@ stroke :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 }
 
 @(private)
-sample_segment :: proc(r: ^Recognizer, f: ^Finger, next: Vec2) {
+sample_segment :: proc(r: ^Recognizer, f: ^Finger, next: Vec2, t: f64) {
 	cfg := &r.cfg
 	seg := linalg.normalize0(next - f.sample)
 	leg := f.sample - f.leg_start
@@ -387,7 +395,8 @@ sample_segment :: proc(r: ^Recognizer, f: ^Finger, next: Vec2) {
 		f.reversals += 1
 		f.leg_start = f.sample
 		f.leg_dir = seg
-		if f.reversals >= cfg.spin_reversals {
+		quick := t - f.t0 <= cfg.spin_window
+		if f.reversals >= cfg.spin_reversals && quick && (f.charge || !cfg.spin_band_only) {
 			a := math.atan2(f.axis.y, f.axis.x) * math.DEG_PER_RAD
 			if a < 0 do a += 180
 			if a >= 180 do a -= 180

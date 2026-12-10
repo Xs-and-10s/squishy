@@ -872,3 +872,75 @@ wall_aids_only_at_true_walls :: proc(t: ^testing.T) {
 	testing.expect(t, side != 0, "it is a wall for kicks")
 	testing.expect_value(t, game.wall_aid_side(s), 0)
 }
+
+// Real touches on Squishy's column: a wiggle there makes the disc (and
+// cancels the hang the touch began); a plain touch stays a hang; on the
+// ground the same wiggle ducks.
+band_touch :: proc(s: ^game.State, wiggle: bool) {
+	s.screen = {1179, 2556}
+	s.px_per_pt = 3
+	p := game.world_to_px(s, s.ball.pos) / 3 + {0, 120}
+	tt := s.frame_time
+	game.touch(s, {1, .Down, p, tt})
+	if !wiggle do return
+	for i in 1 ..= 8 do game.touch(s, {1, .Move, p + {f32(i) * 3, 0}, tt + f64(i) * 0.012})
+	for i in 1 ..= 8 do game.touch(s, {1, .Move, p + {24 - f32(i) * 3, 0}, tt + 0.1 + f64(i) * 0.012})
+	game.touch(s, {1, .Up, p, tt + 0.2})
+}
+
+@(test)
+disc_from_the_band :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {34, 20}, {5, 0}
+	s.ball.coyote_t = 0
+	for _ in 0 ..< 3 do game.update(s, f64(DT))
+	band_touch(s, false)
+	testing.expect(t, s.ball.hang_t > 0, "a band touch in the air starts the hang")
+	band_touch(s, true)
+	testing.expect_value(t, s.ball.form, game.Form.Disc)
+	testing.expect_value(t, s.ball.tilt, 0)
+	testing.expect(t, s.ball.hang_t == 0 && !s.ball.used_hang, "the wiggle cancels the hang and keeps it for later")
+
+	g := setup({20, 29.5})
+	defer free(g)
+	band_touch(g, true)
+	testing.expect_value(t, g.ball.form, game.Form.Duck)
+}
+
+// A swipe up on the ground jumps exactly like a swipe down.
+@(test)
+swipe_up_and_down_jump_the_same :: proc(t: ^testing.T) {
+	peak :: proc(deg, len: f32) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		game.swipe(s, dir_deg(deg), {len = len})
+		top := s.ball.pos.y
+		for _ in 0 ..< 240 {
+			game.tick(s, DT)
+			top = min(top, s.ball.pos.y)
+		}
+		return 29.55 - top
+	}
+	for l in ([]f32{30, 60, 120}) do testing.expectf(t, abs(peak(90, l) - peak(270, l)) < 0.01, "len %v: down %v up %v", l, peak(90, l), peak(270, l))
+}
+
+// The flat disc rises in the updraft (x 55 to 60, air at 11 u/s up).
+@(test)
+disc_sails_up_the_updraft :: proc(t: ^testing.T) {
+	for tilt in ([]f32{0, 15, 90}) {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel = {57.5, 26}, {0, 0}
+		s.ball.coyote_t = 0
+		game.tick(s, DT)
+		game.spin(s, tilt)
+		top := s.ball.pos.y
+		for _ in 0 ..< 240 {
+			game.tick(s, DT)
+			top = min(top, s.ball.pos.y)
+		}
+		rise := 26 - top
+		if tilt == 0 do testing.expectf(t, rise > 5, "flat disc sails up (%v)", rise)
+	}
+}

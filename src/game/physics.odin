@@ -326,6 +326,9 @@ spin :: proc(s: ^State, angle: f32) {
 	if b.grounded && b.form != .Disc {
 		if s.tuning.disc.duck_on_ground do set_form(s, .Duck)
 	} else {
+		// The band touch began a hang; the wiggle wins: normal time, and the
+		// hang is still there for later.
+		if b.hang_t > 0 do b.hang_t, b.used_hang = 0, false
 		if b.form != .Disc do b.vel *= s.tuning.disc.enter_keep
 		set_form(s, .Disc)
 		b.tilt = tilt
