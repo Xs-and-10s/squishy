@@ -281,6 +281,15 @@ like a sail. The round ball barely feels the updraft.
 - **Into an enemy** (`disc.hits_enemies`): back to a ball and bounced off.
   A plain enemy takes a hit, like a kick; a spiked one hurts you.
 
+## Semisolid platforms
+
+The thin, lighter planks with a dashed underside are semisolid
+(jump-through): you rise up through them from below and land on their top.
+Standing on one, swipe **S** (or SE/SW) to drop through it (`kick.semi_drop`
+0.25 s ignoring semisolids, starting down at `semi_drop_speed`). An up-swipe
+on one is an ordinary jump. Enemies stand on them like floors. The sandbox
+has two over the runway, a full jump apart.
+
 ## Health and the fail loop
 
 - **Hits** (`health` in tuning.json5): being bumped off an enemy is a

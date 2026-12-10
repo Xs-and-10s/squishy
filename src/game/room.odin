@@ -5,7 +5,7 @@ opposite-wall jumps), a dais with a one-kick enemy, a clear runway to build
 up to critical speed, a low overhang (kick the ceiling), an updraft floor to
 ceiling (the disc sails up it and is pinned to the ceiling), a sidewind
 across the top (a vertical disc sails right on it), a two-kick spiked
-enemy up high, spikes on the overhang and two checkpoints.
+enemy up high, spikes on the overhang, two checkpoints and two semisolid platforms.
 
 Coordinates in u, y down. Edit the numbers here to reshape the room.
 */
@@ -19,6 +19,7 @@ MAX_SOLIDS :: 32
 MAX_WINDS :: 4
 MAX_CHECKPOINTS :: 8
 MAX_SPIKES :: 8
+MAX_SEMIS :: 8
 
 // A zone of moving air: an updraft (vel up) or a sidewind (vel sideways).
 // The disc feels all of it (it sails); the round ball a little.
@@ -36,6 +37,8 @@ Room :: struct {
 	warp:       Vec2, // the debug warp's drop point (overlay corner button)
 	solids:     [MAX_SOLIDS]Rect,
 	solid_n:    int,
+	semis:      [MAX_SEMIS]Rect, // semisolid (jump-through) platforms: only their top is solid, from above
+	semi_n:     int,
 	winds:      [MAX_WINDS]Wind,
 	wind_n:     int,
 	checkpoints: [MAX_CHECKPOINTS]Vec2, // a post's foot, on a floor: touch it to respawn there (heals)
@@ -78,6 +81,11 @@ build_room :: proc(s: ^State) {
 	// From the middle, the floor runs clear to the right: room to roll up to
 	// critical speed for a higher jump.
 	add_solid(r, {25, 29, 6, 1})
+
+	// Semisolid platforms over the runway: jump up through them from below,
+	// land on top, swipe S on them to drop through.
+	add_semi(r, {32.5, 27, 5, 0.35})
+	add_semi(r, {33.5, 24, 4, 0.35})
 
 	// A low overhang on the runway: kick its ceiling from below (or bonk
 	// on it with a high jump).
@@ -127,6 +135,12 @@ add_checkpoint :: proc(r: ^Room, foot: Vec2) {
 	if r.checkpoint_n >= MAX_CHECKPOINTS do return
 	r.checkpoints[r.checkpoint_n] = foot
 	r.checkpoint_n += 1
+}
+
+add_semi :: proc(r: ^Room, rect: Rect) {
+	if r.semi_n >= MAX_SEMIS do return
+	r.semis[r.semi_n] = rect
+	r.semi_n += 1
 }
 
 add_solid :: proc(r: ^Room, rect: Rect) {

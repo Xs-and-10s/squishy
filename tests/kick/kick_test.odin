@@ -2072,3 +2072,56 @@ checkpoint_heals_once :: proc(t: ^testing.T) {
 	testing.expect_value(t, s.life.wounds, 1)
 	testing.expect_value(t, s.life.checkpoint, 2)
 }
+
+// [semisolids] Jump up through a semisolid platform from below and land on
+// its top.
+@(test)
+semi_jump_up_through_and_land :: proc(t: ^testing.T) {
+	s := setup({35, 29.5})
+	defer free(s)
+	s.ball.vel.y = -18
+	s.ball.grounded = false
+	rose_through := false
+	for _ in 0 ..< 240 {
+		game.tick(s, DT)
+		if s.ball.pos.y < 27 - 0.5 do rose_through = true
+	}
+	testing.expect(t, rose_through, "rose up through it")
+	testing.expectf(t, s.ball.grounded && abs(s.ball.pos.y - (27 - s.tuning.ball.radius)) < 0.05, "standing on it (%v)", s.ball.pos)
+}
+
+// [semisolids] Swipe S standing on one: drop through to the floor below.
+// Swipe up on one: an ordinary jump.
+@(test)
+semi_swipe_s_drops_through :: proc(t: ^testing.T) {
+	s := setup({35, 26.5})
+	defer free(s)
+	run(s, 0.2)
+	testing.expect(t, s.ball.grounded, "standing on the semisolid")
+	game.swipe(s, dir_deg(90))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Drop)
+	run(s, 1)
+	testing.expectf(t, s.ball.grounded && s.ball.pos.y > 29, "dropped to the floor (%v)", s.ball.pos)
+
+	u := setup({35, 26.5})
+	defer free(u)
+	run(u, 0.2)
+	game.swipe(u, dir_deg(-90))
+	testing.expect(t, u.ball.vel.y < -5, "an up-swipe on it jumps")
+}
+
+// [semisolids] With a real thumb on the phone: a quick swipe down on the
+// semisolid drops through; it doesn't jump.
+@(test)
+phone_semi_drop :: proc(t: ^testing.T) {
+	s := phone({35, 26.5})
+	defer free(s)
+	for _ in 0 ..< 20 do thumb_frame(s)
+	testing.expect(t, s.ball.grounded, "on the semisolid")
+	th := thumb_down(s, 1, ball_pt(s) + {90, 60})
+	thumb_stroke(&th, {0, 90}, 2)
+	thumb_up(&th)
+	for _ in 0 ..< 60 do thumb_frame(s)
+	testing.expectf(t, s.ball.pos.y > 29, "dropped through (%v)", s.ball.pos)
+	testing.expect_value(t, s.stats.kicks[.Drop], 1)
+}

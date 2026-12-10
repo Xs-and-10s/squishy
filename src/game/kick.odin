@@ -120,7 +120,16 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 	b := &s.ball
 	r := ball_radius(s)
 	best := Surface{gap = math.F32_MAX}
-	for rect in s.room.solids[:s.room.solid_n] {
+	for k in 0 ..< s.room.solid_n + s.room.semi_n {
+		rect: Rect
+		if k < s.room.solid_n {
+			rect = s.room.solids[k]
+		} else {
+			// A semisolid's top is a floor, from above (and not while
+			// dropping through).
+			rect = s.room.semis[k - s.room.solid_n]
+			if facing.y >= 0 || b.pos.y >= rect.y || b.drop_t > 0 do continue
+		}
 		q := closest_point(rect, b.pos)
 		v := b.pos - q
 		d := linalg.length(v)
@@ -230,6 +239,18 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 			b.vel.y = max(b.vel.y, kt.ceiling_speed)
 			b.vel.x -= dir.x * kt.ground_lateral
 			finish_kick(s, .Ceiling, c.point, c.normal, dir)
+			return true
+		}
+	}
+
+	// S (or SE/SW) on a semisolid platform: drop through it.
+	if down && kt.semi_drop > 0 {
+		if _, ok := on_semi(s); ok {
+			b.drop_t = kt.semi_drop
+			b.vel.y = max(b.vel.y, kt.semi_drop_speed)
+			b.grounded, b.coyote_t = false, 0
+			b.pos.y += 0.05
+			finish_kick(s, .Drop, b.pos + {0, ball_radius(s)}, {0, -1}, dir)
 			return true
 		}
 	}

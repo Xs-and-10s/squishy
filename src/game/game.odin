@@ -73,6 +73,7 @@ Ball :: struct {
 	roll:         f32, // radians rolled, for drawing
 	accel:        Vec2, // last tick's acceleration, for the wobble
 	hit_flash:    f32, // s left of the "ouch" tint
+	drop_t:       f32, // s left dropping through semisolid platforms (they're ignored)
 }
 
 Kick_Kind :: enum u8 {
@@ -93,6 +94,7 @@ Kick_Kind :: enum u8 {
 	Hang_Dash,
 	Thump,
 	Ledge_Pop,
+	Drop, // swipe S on a semisolid platform: drop through
 }
 
 // What a swipe was: where its finger started, which way, how far, and which

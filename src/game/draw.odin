@@ -125,6 +125,18 @@ draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 		fill_rect(r, p, size, SOLID)
 		fill_rect(r, p, {size.x, max(k * 0.08, 2)}, SOLID_TOP)
 	}
+	// Semisolids: a lighter plank with a dashed underside (you can come up
+	// through it).
+	for rect in s.room.semis[:s.room.semi_n] {
+		p := world_to_px(s, {rect.x, rect.y})
+		size := Vec2{rect.w, rect.h} * k
+		fill_rect(r, p, size, {SOLID.r, SOLID.g, SOLID.b, SOLID.a * 0.55})
+		fill_rect(r, p, {size.x, max(k * 0.08, 2)}, SOLID_TOP)
+		dash := k * 0.3
+		for x := f32(0); x < size.x; x += dash * 2 {
+			fill_rect(r, {p.x + x, p.y + size.y - max(k * 0.04, 1)}, {min(dash, size.x - x), max(k * 0.04, 1)}, {SOLID_TOP.r, SOLID_TOP.g, SOLID_TOP.b, SOLID_TOP.a * 0.5})
+		}
+	}
 	// The camera may show below the room (camera_ball_max_y) or beside it
 	// (camera_edge_margin): it's all solid.
 	bottom := world_to_px(s, {0, s.room.size.y}).y
@@ -262,6 +274,7 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Hang_Dash:      return "hang: dash"
 		case .Thump:          return "hang: thump"
 		case .Ledge_Pop:      return "ledge pop"
+		case .Drop:           return "drop through"
 		case .None:          return ""
 		}
 	case gestures.Kind:
