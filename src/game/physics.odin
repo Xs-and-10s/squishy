@@ -262,6 +262,11 @@ ball_forces :: proc(s: ^State, dt: f32) {
 		}
 		// Faster than that (a dash, a kick): ease back down.
 		if abs(b.vel.x) > bt.run_max do b.vel.x -= math.sign(b.vel.x) * min(bt.ground_friction * dt, abs(b.vel.x) - bt.run_max)
+		// The thumb fences the column: no faster than its distance allows,
+		// easing down quickly when it's pulled in (not while dashing).
+		if cap := fence_speed(s); cap > 0 && b.move != 0 && b.dash_t == 0 && b.vel.x * b.move > cap {
+			b.vel.x -= b.move * min(bt.fence_ease * dt, b.vel.x * b.move - cap)
+		}
 	} else {
 		// Wall stick: holding away from a wall you're on, it holds you a
 		// moment first (a thumb resting on the far side doesn't peel you off).

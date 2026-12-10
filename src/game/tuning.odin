@@ -75,6 +75,10 @@ Ball_Tuning :: struct {
 	critical_jump:   f32, // jump speed times this at critical speed
 	fall_gravity:    f32, // gravity times this while falling (SMW: heavier down than up)
 	wall_slide:      f32, // in the air, holding into a wall: slide down it no faster than this
+	thumb_fence:     bool, // the thumb pushing you is a wall Squishy's column can't grow past: its distance caps your speed
+	fence_margin_pt: f32, // ...the column stops this short of the thumb
+	fence_min_speed: f32, // ...but you always roll at least this fast
+	fence_ease:      f32, // ...slowing to the cap this hard when the thumb comes in (u/s^2)
 	brake:           f32, // decel when holding against your motion, finger far from Squishy...
 	brake_near:      f32, // ...times this with the finger just outside Squishy's column
 	brake_reach_pt:  f32, // pt beyond the column at which braking is full
@@ -243,7 +247,7 @@ DEFAULT_TUNING :: Tuning {
 		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
 		critical_speed = 12.5, critical_jump = 1.2,
 		fall_gravity = 1.5, wall_slide = 2,
-		brake = 80, brake_near = 0.6, brake_reach_pt = 120, skid = 1.5, ground_friction = 28,
+		thumb_fence = true, fence_margin_pt = 4, fence_min_speed = 3, fence_ease = 40, brake = 80, brake_near = 0.6, brake_reach_pt = 120, skid = 1.5, ground_friction = 28,
 		air_accel = 42, air_brake = 70, air_max = 9, air_drag = 0.15,
 		bounce = 0.35, bounce_min = 9,
 		speed_hit = 12.5, bump = 7, updraft_push = 0.25,

@@ -62,6 +62,12 @@
     critical_jump: 1.2,   // jump speed times this at critical speed
     fall_gravity: 1.5,    // gravity times this while falling (SMW: heavier down than up)
     wall_slide: 2,        // in the air, holding into a wall: stick and slide down this slowly
+    thumb_fence: true,    // the thumb pushing you is a wall Squishy's column can't grow past, so its
+                          // distance caps your speed: near the column a roll, farther out a run;
+                          // pull it back in and you ease down to match
+    fence_margin_pt: 4,   // the column stops this short of the thumb
+    fence_min_speed: 3,   // you always roll at least this fast
+    fence_ease: 40,       // slowing to the cap this hard when the thumb comes in
     brake: 80,            // turning round (or landing against your motion), finger far away...
     brake_near: 0.6,      // ...times this with the finger just outside Squishy's column
     brake_reach_pt: 120,  // pt beyond the column for full braking

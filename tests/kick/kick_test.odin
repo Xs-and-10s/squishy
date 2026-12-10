@@ -1618,3 +1618,25 @@ snappier_turnarounds :: proc(t: ^testing.T) {
 s_run_max :: proc() -> f32 {
 	return game.DEFAULT_TUNING.ball.run_max
 }
+
+// [polish 4, 1] The thumb fences Squishy's column: held close, a steady
+// roll that doesn't build; slid farther out, he speeds up; slid back in,
+// he eases down to match (still rolling, no brake).
+@(test)
+phone_thumb_distance_sets_speed :: proc(t: ^testing.T) {
+	s := phone({33, 29.5}) // the open runway to the right
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {70, 150})
+	for _ in 0 ..< 60 do thumb_frame(s)
+	near := s.ball.vel.x
+	testing.expectf(t, near > 2 && near < s.tuning.ball.roll_max - 2, "thumb near: %v u/s at %v move %v fence %v", near, s.ball.pos, s.ball.move, s.ball.fence_pt)
+	thumb_move(&th, {120, 0}, 10)
+	for _ in 0 ..< 40 do thumb_frame(s)
+	far := s.ball.vel.x
+	testing.expectf(t, far > near + 3, "thumb far: %v u/s (near %v)", far, near)
+	thumb_move(&th, {-120, 0}, 10)
+	for _ in 0 ..< 30 do thumb_frame(s)
+	back := s.ball.vel.x
+	testing.expectf(t, back < far - 3 && back > 1, "thumb back in: %v u/s (far %v)", back, far)
+	thumb_up(&th)
+}

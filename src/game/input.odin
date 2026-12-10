@@ -109,10 +109,19 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 move_intent :: proc(s: ^State) -> f32 {
 	sum := s.key_move
 	far: [2]f32 // left, right
+	fence: [2]f32 // pt to the farthest thumb each way
 	if s.key_move < 0 do far[0] = 1
 	if s.key_move > 0 do far[1] = 1
 	if s.screen.x > 0 {
 		ball_pt := world_to_px(s, s.ball.pos).x / s.px_per_pt
+		// The fence is measured from where the camera means to put Squishy,
+		// not where he is: at speed the camera leads him, so he drifts back
+		// on screen, and a fixed thumb would seem farther and farther away
+		// (he'd keep speeding up).
+		// Steady state, the camera sits lookahead s ahead of him, less the
+		// 1/camera_follow s it lags behind.
+		drift := s.tuning.camera_lookahead - 1 / max(s.tuning.camera_follow, 0.1)
+		anchor := ball_pt + s.ball.vel.x * drift * px_per_u(s) / s.px_per_pt
 		dead := neutral_half(s)
 		reach := max(s.tuning.ball.brake_reach_pt, 1)
 		for &f in s.recognizer.fingers {
@@ -122,13 +131,36 @@ move_intent :: proc(s: ^State) -> f32 {
 			if dx > dead {
 				sum += 1
 				far[1] = max(far[1], k)
+				fence[1] = max(fence[1], f.pos.x - anchor)
 			} else if dx < -dead {
 				sum -= 1
 				far[0] = max(far[0], k)
+				fence[0] = max(fence[0], anchor - f.pos.x)
 			}
 		}
 	}
 	m := clamp(sum, -1, 1)
 	s.ball.move_far = m < 0 ? far[0] : (m > 0 ? far[1] : 0)
+	// Keys have no thumb to fence the column: no cap.
+	s.ball.fence_pt = s.key_move != 0 ? 0 : (m < 0 ? fence[0] : (m > 0 ? fence[1] : 0))
 	return m
+}
+
+// The thumb fences Squishy's column. The column grows toward where he's
+// going as he speeds up (column_pt: its leading edge is neutral_half plus
+// pt_per_speed per u/s out); the thumb pushing him is a wall it can't grow
+// past. So the thumb's distance caps his speed: near the column a steady
+// roll, farther out a run, and pulling the thumb back in eases him down to
+// match (ball.fence_ease). 0 = no cap.
+fence_speed :: proc(s: ^State) -> f32 {
+	bt := &s.tuning.ball
+	if !bt.thumb_fence || s.ball.fence_pt <= 0 do return 0
+	room := s.ball.fence_pt - neutral_half(s) - bt.fence_margin_pt
+	return max(room / pt_per_speed(s), bt.fence_min_speed)
+}
+
+// How far (pt) the column's leading edge moves out per u/s of speed.
+pt_per_speed :: proc(s: ^State) -> f32 {
+	lead := px_per_u(s) / max(s.px_per_pt, 0.01) * s.tuning.neutral_lead
+	return max(lead + s.tuning.neutral_speed_pt * 0.5, 0.1)
 }
