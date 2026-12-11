@@ -293,3 +293,48 @@ down_air_kick_pops :: proc(t: ^testing.T) {
 	testing.expectf(t, s.ball.vel.y <= -s.tuning.kick.stomp_pop + 0.01, "popped up (%v)", s.ball.vel)
 	testing.expectf(t, abs(s.ball.vel.x - 3) < 0.01, "no knockback sideways (%v)", s.ball.vel)
 }
+
+// [goal] Into the ring's face (not edge-on): it bounces you back; through
+// it edge-on: the goal, with a star burst.
+@(test)
+goal_ring_bounces_a_miss :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.start_level(s, 77)
+	ring := s.level.goal - {0, game.GOAL_H}
+	s.world_time = 0 // face-on
+	s.ball.pos, s.ball.vel = ring - {0.3, 0}, {10, 0}
+	s.level.prev_x = s.ball.pos.x
+	run(s, 0.05)
+	testing.expect(t, !s.level.done, "not through")
+	testing.expectf(t, s.ball.vel.x < -4 && s.ball.pos.x < ring.x, "bounced back (%v at %v)", s.ball.vel, s.ball.pos)
+	game.start_level(s, 77)
+	s.world_time = f64(3.14159265 / 3.2)
+	s.ball.pos, s.ball.vel = ring - {0.3, 0}, {10, 0}
+	s.level.prev_x = s.ball.pos.x
+	run(s, 0.05)
+	testing.expect(t, s.level.done, "through")
+}
+
+// [wall climb] The Meadow's wall-climb chunk can be climbed: up the shaft
+// with same-wall jumps (S swipes, holding into the wall), onto the cliff.
+@(test)
+wall_climb_chunk_climbs :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	wc := game.chunk_index("wall climb")
+	game.start_level_with(s, {game.chunk_index("start"), wc, game.chunk_index("goal")}, {false, false, false})
+	testing.expect(t, s.room.wall_aids, "zone 1 shows the wall aids")
+	cliff_x := f32(14 + 16.5)
+	s.ball.pos, s.ball.vel, s.ball.coyote_t, s.ball.grounded = {cliff_x - 0.5, -1.5}, {}, 0, false
+	s.key_move = 1
+	run(s, 0.1)
+	for _ in 0 ..< 12 {
+		if s.ball.pos.y < -9.6 do break
+		game.swipe(s, dir_deg(92))
+		s.key_move = 1
+		run(s, 0.45)
+	}
+	run(s, 0.6)
+	testing.expectf(t, s.ball.grounded && s.ball.pos.y < -9 && s.ball.pos.x > cliff_x, "up on the cliff (%v)", s.ball.pos)
+}

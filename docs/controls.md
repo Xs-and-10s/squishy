@@ -731,6 +731,14 @@ and on the goal banner.
   the goal. Difficulty climbs across each half, a hard chunk is always
   followed by an easier one, the same chunk never comes twice running, and
   the floor stays within 14 u of the start's.
+- Chunks belong to a zone (`Zone`: Meadow, Cliffs, Lake, Storm) or to any.
+  The level is all Meadow for now; the others come with their chunks.
+  Meadow chunks: a breakable wall, a Smoothie pair, a Smoothie on a mesa,
+  a spring at the foot of a cliff, cloud steps over a pit, a semisolid
+  climb, a crumbling bridge, and a wall climb (a cliff with a pillar
+  beside it: wall-jump up the shaft). Zone 1 shows the wall aids (glow,
+  climb and leap arrows), drawn crisp over the pixel look. Going through
+  the goal ring bursts the Hang Tap's star from Squishy.
 - Ground reaches down to the level's bottom; falling past it (a pit)
   splats you back to the last checkpoint.
 - Landing on a Smoothie from a jump or a fall defeats it and pops you off
@@ -746,7 +754,7 @@ and on the goal banner.
 - The goal (the "Lollipop") is a stem with a ring over it that turns. Go
   through the ring while it's edge-on (it looks like a line, give or take:
   `GOAL_EDGE_ON`) to finish; past it while it looks like a full circle and
-  nothing happens, so turn round and try again. It brightens while it's
+  it bounces you back off its face (with a flash), so try again. It brightens while it's
   open. A Hang Tap slows its turning too. The banner shows your time, how
   fast you went through, and the seed.
 - Checkpoints are stone doorways seen half side-on: two posts and a
