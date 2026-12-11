@@ -775,8 +775,11 @@ and on the goal banner.
   climb, a crumbling bridge, and a wall climb (a cliff with a pillar
   beside it: wall-jump up the shaft). Only the Meadow shows the wall aids
   (glow, climb and leap arrows), drawn crisp over the pixel look.
-- **The Cliffs** go up. Their door is the **disc shrine**: the disc floats
-  over a stone, turning, with a wiggle traced under it. In a level the
+- **The Cliffs** go up. Their door is the **disc shrine**: a ring of
+  stone doorways (the checkpoint's, in a circle) seen from the side. Roll
+  in through the left doorway and out the right; the middle doorway faces
+  you, and through it the disc floats over an altar, turning, with a
+  wiggle traced under it. In a level the
   wiggle makes no disc in the air until you roll through it (a duck on
   the ground still works); then DISC! / WIGGLE IN THE AIR shows. Each new
   run (and RESTART) takes it back. The sandbox, the title and a level with
@@ -796,12 +799,18 @@ and on the goal banner.
   still come back). The exception: a downward air kick (S, SE, SW) pops
   you off the enemy like a stomp (`kick.stomp_pop`), so a row can be
   hop-kicked.
-- The goal (the "Lollipop") is a stem with a ring over it that turns. Go
-  through the ring while it's edge-on (it looks like a line, give or take:
-  `GOAL_EDGE_ON`) to finish; past it while it looks like a full circle and
-  it bounces you back off its face (with a flash), so try again. It brightens while it's
-  open. A Hang Tap slows its turning too. GOAL! shows, then the end screen
-  (below).
+- The goal is **three Lollipops**: rings turning on stems. Go through any
+  one while it's edge-on (it looks like a line, give or take:
+  `GOAL_EDGE_ON`) to finish; into one while it looks like a full circle
+  and it bounces you back off its face (with a flash). They sit on the arc
+  of a full jump at critical speed from the lit takeoff mark: the first
+  near its top (10 u up), the second on the way down, the third on a nub
+  of a stem. Each turns a little behind the last, so time the jump to the
+  first and the others open as you reach them: all three is a TRIPLE
+  LOLLIPOP (it needs about 13 to 13.5 u/s, a takeoff within about half a
+  u of the mark, and the jump within about 0.1 s). After you've finished,
+  a closed one lets you by. A Hang Tap slows their turning too. GOAL!
+  (and x2, x3) shows, then the end screen (below), with LOLLIPOPS n / 3.
 - Checkpoints are stone doorways seen half side-on: two posts and a
   lintel. Go through between the posts (in front of the back one, behind
   the near one). You can stand on the lintel, and landing on it doesn't

@@ -453,8 +453,13 @@ draw_end :: proc(r: ^sdl.Renderer, s: ^State) {
 		text_mid(r, s, cx, y, best, 1.1, {1, 0.95, 0.55, 0.9})
 		y += ts * 2
 	}
+	if lv.rings >= GOAL_RINGS {
+		text_mid(r, s, cx, y, "TRIPLE LOLLIPOP!", 1.4, {1, 0.75, 0.9, 1})
+		y += ts * 2.2
+	}
 	gap: f32 = land ? 1.6 : 2.4
 	lines := [?]cstring{
+		fmt.ctprintf("LOLLIPOPS  %d / %d", lv.rings, GOAL_RINGS),
 		fmt.ctprintf("THROUGH THE RING  %.0f u/s", lv.pass_speed),
 		fmt.ctprintf("SPLATS  %d", s.run.splats),
 		fmt.ctprintf("DEFEATED  %d", run_defeated(s)),

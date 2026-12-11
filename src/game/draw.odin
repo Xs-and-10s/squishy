@@ -39,6 +39,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_spikes(r, s)
 	draw_checkpoints(r, s)
 	draw_goal(r, s)
+	draw_shrine_back(r, s)
 	draw_disc_pickup(r, s)
 	draw_enemies(r, s)
 	if !s.life.dying {
@@ -49,6 +50,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		draw_hang_burst(r, s)
 		draw_goal_burst(r, s)
 	}
+	draw_shrine_front(r, s) // (the ring's near stones, over Squishy)
 	draw_splat(r, s)
 	if !s.run.stage do draw_water(r, s)
 	draw_flows(r, s)
