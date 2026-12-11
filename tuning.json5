@@ -59,7 +59,7 @@
   // The sounds (sound.odin, synth.odin): all synthesized, no audio files.
   sound: {
     volume: 0.8,          // everything times this (into a soft limiter)
-    roll: 1,              // the rolling bed (and the ice hiss) times this
+    roll: 0.5,            // the rolling bed (and the ice hiss) times this (halved for Mark; its sound is up for redesign)
     air: 1,               // air rushing past times this
     drone: 0.09,          // the Hang Tap's slow-motion drone, this loud
     rain: 1,              // rain (the hiss and the drops) times this...
