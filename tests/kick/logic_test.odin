@@ -210,3 +210,32 @@ phone_bonk_the_switch :: proc(t: ^testing.T) {
 	for _ in 0 ..< 40 do thumb_frame(s)
 	testing.expectf(t, s.room.channel[.Red], "bonked it ON (%v)", last_kick(s))
 }
+
+// [thump plate, phone] A held thumb rolls Squishy up onto the thump plate
+// from beside it (its low edge is no corner to stop on); then jump, Hang
+// Tap and S: the thump presses it.
+@(test)
+phone_roll_onto_the_thump_plate :: proc(t: ^testing.T) {
+	s := phone({224.6, 17.5})
+	defer free(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {70, 150})
+	for i := 0; i < 120 && s.ball.pos.x < 226; i += 1 do thumb_frame(s)
+	thumb_up(&mv)
+	for _ in 0 ..< 60 do thumb_frame(s)
+	on := s.ball.pos.x > 225.5 && s.ball.pos.x < 227.5 && abs(s.ball.pos.y - 17.4) < 0.05
+	testing.expectf(t, on && s.ball.grounded, "rolled up onto it (%v)", s.ball.pos)
+	testing.expect(t, !s.room.channel[.Purple], "rolling on it doesn't press it")
+	// Jump straight up, then the Hang Tap (a tap on the column) and S.
+	fl := thumb_down(s, 2, ball_pt(s) + {90, 200})
+	thumb_stroke(&fl, {0, -90}, 0)
+	thumb_up(&fl)
+	for _ in 0 ..< 18 do thumb_frame(s)
+	tap := thumb_down(s, 3, ball_pt(s) + {0, 60})
+	thumb_up(&tap)
+	testing.expect(t, s.ball.hang_t > 0, "hang tap")
+	sw := thumb_down(s, 4, ball_pt(s) + {0, 60})
+	thumb_stroke(&sw, {0, 90}, 0)
+	thumb_up(&sw)
+	for _ in 0 ..< 90 do thumb_frame(s)
+	testing.expectf(t, s.room.channel[.Purple], "the thump pressed it (%v, %v)", last_kick(s), s.ball.pos)
+}

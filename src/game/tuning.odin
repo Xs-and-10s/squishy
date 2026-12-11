@@ -177,6 +177,7 @@ Assist_Tuning :: struct {
 	apex_gravity:     f32, // ...gravity times this (a little hang time; 1 = off)
 	corner_nudge:     f32, // u: rising into a ledge's corner by at most this, slip round it (0 = off)
 	corner_absorb:    bool, // corners squish and keep only the speed along them, never bounce or fling
+	step_up:          f32,  // u: a step this low (a plate's edge) isn't a corner to squish on: you roll up over it
 	ledge_pop:        f32, // u: hitting a platform's side with your center at most this below its top
 	                       // (moving toward it) rolls you up onto it (0 = off)
 	ledge_pop_knock:  f32, // a plain enemy at the top gets shoved back this fast...
@@ -436,7 +437,7 @@ DEFAULT_TUNING :: Tuning {
 	assist = {
 		jump_buffer = 0.15, kick_buffer = 0.12,
 		apex_band = 3, apex_gravity = 0.5,
-		corner_nudge = 0.3, corner_absorb = true,
+		corner_nudge = 0.3, corner_absorb = true, step_up = 0.3,
 		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false, ledge_hold = 0.2, ledge_roll = 3,
 	},
 	water = {

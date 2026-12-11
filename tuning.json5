@@ -226,6 +226,7 @@
     apex_gravity: 0.5,    // ...gravity times this: a little hang time (1 = off)
     corner_nudge: 0.3,    // u: rising into a ledge's underside corner by this little, slip round it (0 = off)
     corner_absorb: true,  // corners squish and keep only the speed along them: no bounce, no fling
+    step_up: 0.3,         // u: a step this low (a plate's edge) isn't a corner to squish on: you roll up over it
     ledge_pop: 0.5,       // u: hit a platform's side with your center this close below its top,
                           // moving toward it, and you roll up onto it (0 = off)
     ledge_pop_knock: 8,   // a plain enemy standing there gets shoved back this fast...

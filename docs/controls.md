@@ -411,6 +411,12 @@ Stopped on a ledge's corner with nothing pressed: with the center at most
 creep round the corner pixel by pixel); further out he rolls off at once,
 at least `ledge_roll` (3 u/s).
 
+## Low steps (`assist.step_up`)
+
+Rolling into an edge no taller than `step_up` (0.3 u: a button or thump
+plate, a seam between two floors) rolls you up over it: it isn't a corner
+to squish on (`corner_absorb` still holds when you drop onto a corner).
+
 ## Super jump
 
 On the ground, hold a finger on Squishy's column (the charge star), then
