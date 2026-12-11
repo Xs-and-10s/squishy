@@ -3007,7 +3007,9 @@ cloud_climb_to_dark_cloud :: proc(t: ^testing.T) {
 	testing.expectf(t, hop(s, 1, 99.8, full) && abs(s.ball.pos.y - 8.05) < 0.1, "onto the third (%v)", s.ball.pos)
 	testing.expectf(t, hop(s, -1, 93.8, full) && abs(s.ball.pos.y - 5.55) < 0.1, "onto the dark cloud (%v)", s.ball.pos)
 	run(s, 0.5)
-	testing.expect(t, s.life.checkpoint == s.room.checkpoint_n, "its checkpoint")
+	cp := -1
+	for c, i in s.room.checkpoints[:s.room.checkpoint_n] do if c == {93, 6} do cp = i
+	testing.expect(t, cp >= 0 && s.life.checkpoint == cp + 1, "its checkpoint")
 }
 
 // [platforms, dark cloud] With real thumbs: from the last light cloud, a

@@ -90,6 +90,8 @@ Ball :: struct {
 	bumped:       bool, // the burst under way is a bumper's (not an attack)
 	whirl:        int,  // in a whirlpool: its flow index + 1 (0 = none)...
 	whirl_phase:  f32,  // ...where in the swing (sin = side, cos < 0 = the back half)
+	ride:         int,  // standing on a moving block (mover, belt, raft): its index + 1 (0 = none)...
+	ride_saw:     int,  // ...or a seesaw: its index + 1
 }
 
 Kick_Kind :: enum u8 {
@@ -255,6 +257,7 @@ tick :: proc(s: ^State, dt: f32) {
 	s.world_time += f64(dt * w)
 	hang_wait_tick(s)
 	blocks_tick(s, dt * w)
+	movers_tick(s, dt * w)
 	if !s.life.dying do ball_tick(s, dt)
 	enemies_tick(s, dt * w)
 	health_tick(s, dt)

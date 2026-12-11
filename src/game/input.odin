@@ -243,7 +243,7 @@ Debug_Button :: enum {
 	Restart, // the room as it started: ball at the start, enemies back
 	Warp,    // drop into the sidewind's upwind end, at rest, Hang Tap ready
 	Water,   // drop onto the east bank, by the water
-	Lab,     // drop into the platform lab (left of the island)
+	Lab,     // drop into the platform lab (left of the island); from there, the moving-platform lab
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -284,10 +284,14 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		camera_reset(s, s.room.water_spawn)
 		note_input(s, "debug: warp to the water")
 	case .Lab:
+		// In the first lab, on to the second (the moving platforms);
+		// anywhere else, the first.
+		second := s.ball.pos.x >= s.room.lab.x - 4 && s.ball.pos.x < s.room.lab2.x - 2
+		at := second ? s.room.lab2 : s.room.lab
 		s.life.dying, s.life.fade_in = false, 0
 		reset_ball(s)
-		s.ball.pos = s.room.lab
-		camera_reset(s, s.room.lab)
-		note_input(s, "debug: warp to the platform lab")
+		s.ball.pos = at
+		camera_reset(s, at)
+		note_input(s, second ? "debug: warp to the moving-platform lab" : "debug: warp to the platform lab")
 	}
 }

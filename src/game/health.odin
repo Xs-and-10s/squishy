@@ -96,6 +96,7 @@ respawn :: proc(s: ^State) {
 	// Every finger starts over (the touches during the splat were ignored).
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	restore_crumbled(s)
+	reset_movers(s)
 	note_input(s, "respawn")
 }
 

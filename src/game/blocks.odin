@@ -48,6 +48,9 @@ Block_Kind :: enum {
 	Storm,   // a dark cloud: top only, stays; landing on it starts rain below
 	Spring,
 	Ice,
+	Mover, // movers.odin: top only, moves (shuttle, loop, ride)
+	Belt,  // a conveyor: solid, its top carries you
+	Raft,  // top only, floats on water
 }
 
 Block :: struct {
@@ -58,6 +61,14 @@ Block :: struct {
 	hits:   int, // Ice: direct hits (N/S) it takes to break, 0 = never (floor ice)
 	cracks: int, // ...and how many it has had
 	gone_t: f32, // s since it went (its poof, its fall)
+	// Moving platforms (movers.odin).
+	mover:   Mover,
+	home:    Rect, // where it starts (Mover, Raft)
+	belt:    f32,  // Belt: u/s its top runs (+ = right)
+	raft_vx: f32,  // Raft: drifting
+	sink:    f32,  // Raft: u it's sunk under you
+	delta:   Vec2, // this tick's move (what's on it moves the same)...
+	vel:     Vec2, // ...and that as a velocity
 }
 
 Bumper :: struct {
@@ -83,7 +94,11 @@ restore_crumbled :: proc(s: ^State) {
 
 // A top-only block (like a semisolid)?
 top_only :: proc(s: ^State, block: int) -> bool {
-	return block >= 0 && (s.room.blocks[block].kind == .Cloud || s.room.blocks[block].kind == .Storm)
+	if block < 0 do return false
+	#partial switch s.room.blocks[block].kind {
+	case .Cloud, .Storm, .Mover, .Raft: return true
+	}
+	return false
 }
 
 // A row (or column) of 1 u breakable tiles filling rect.
@@ -185,7 +200,7 @@ blocks_tick :: proc(s: ^State, dt: f32) {
 		case .Storm:
 			k.t = max(k.t - dt, 0) // rain left
 			k.gone_t += dt         // (rain's age, for drawing)
-		case .Breakable, .Ice:
+		case .Breakable, .Ice, .Mover, .Belt, .Raft: // (movers.odin)
 		}
 	}
 	for &u in s.room.bumpers[:s.room.bumper_n] do u.t += dt
@@ -254,7 +269,7 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 		k := &s.room.blocks[c.block]
 		if k.gone do continue // broken just now
 		switch k.kind {
-		case .Breakable:
+		case .Breakable, .Mover, .Belt, .Raft:
 		case .Crumble, .Cloud:
 			if c.normal.y < -0.6 && k.t == 0 {
 				k.t = 0.0001 // starts shaking
@@ -526,6 +541,7 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 				x := p.x + (f32(i) + 0.5 + 0.3 * math.sin(f32(i) * 1.7)) * k
 				thick_line(r, {x, p.y + k * 0.28}, {x + k * 0.3, p.y + k * 0.16}, line, {1, 1, 1, 0.7})
 			}
+		case .Mover, .Belt, .Raft: // draw_movers
 		}
 	}
 	for u in s.room.bumpers[:s.room.bumper_n] {

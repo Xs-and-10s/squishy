@@ -29,6 +29,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_winds(r, s)
 	draw_solids(r, s)
 	draw_blocks(r, s)
+	draw_movers(r, s)
 	draw_spikes(r, s)
 	draw_checkpoints(r, s)
 	draw_enemies(r, s)
