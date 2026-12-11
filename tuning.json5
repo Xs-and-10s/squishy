@@ -451,7 +451,7 @@
     shock_ramp: 0.15,     // ...reaching full this much later
     shock_stun: 1.5,      // s a spiked enemy is stunned (plain ones are hurt)
     shock_push: 6,        // u/s a spiked enemy is shoved away
-    shock_ring: 1,        // the release ring: 0 none, 1 a shockwave spreading out, 2 at the reach's edge (RNG button)
+    shock_ring: 1,        // the release ring (1 picked by Mark): 0 none, 1 a shockwave spreading out, 2 at the reach's edge (RNG button)
     shock_ring_time: 0.1, // s the shockwave takes to spread out to the reach
     hop_depth: 1,         // u: an up-stroke this close under the surface hops out...
     hop_speed: 13,        // ...this fast (enough for a bank at the waterline)
