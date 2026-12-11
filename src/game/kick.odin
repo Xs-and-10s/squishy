@@ -234,7 +234,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 			if kt.wall_snap {
 				// Right back against the wall, so climbing never drifts off it.
 				p := Vec2{wall.point.x + nx * (ball_radius(s) + 0.005), b.pos.y}
-				if !overlaps_any(s, p, ball_radius(s) - 0.02) do b.pos = p
+				if !overlaps_any(s, p, ball_radius(s) - 0.02) do snap_to(s, p)
 			}
 			b.vel = {-nx * kt.samewall_in, -jump_speed(s, kt.samewall_up)}
 			start_jump(s)

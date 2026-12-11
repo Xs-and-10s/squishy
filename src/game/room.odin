@@ -360,7 +360,7 @@ build_lab2 :: proc(r: ^Room) {
 	for i in 0 ..< 3 {
 		add_mover(r, {0, 0, 2.5, 0.5}, {mode = .Loop, a = {161.5, 10}, radius = 3, period = 9, phase = f32(i) / 3})
 	}
-	add_mover(r, {152, 7, 3, 0.5}, {mode = .Ride, a = {152, 7}, b = {142, 7}})
+	add_mover(r, {152, 7, 3, 0.5}, {mode = .Ride, a = {152, 7}, b = {141, 7}}) // stops 1 u short of the ledge: roll straight on
 	add_solid(r, {135, 7, 5, 1})
 	add_checkpoint(r, {137.5, 7})
 }

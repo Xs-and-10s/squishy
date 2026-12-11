@@ -48,6 +48,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_fade(r, s)
 	draw_health(r, s)
 	if s.tuning.debug_overlay do draw_overlay(r, s)
+	if s.tuning.debug_overlay do draw_tune(r, s)
 	sdl.RenderPresent(r)
 }
 
@@ -381,7 +382,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

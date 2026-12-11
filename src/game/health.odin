@@ -211,7 +211,7 @@ ball_look :: proc(s: ^State) -> (center: Vec2, radius, alpha: f32) {
 	alpha = 1
 	if s.life.mercy_t > 0 && math.mod(f32(s.frame_time), 0.14) < 0.07 do alpha = 0.35
 	// Smaller, but still sitting on what he sits on.
-	return s.ball.pos + {0, rad * (1 - k)}, rad * k, alpha
+	return s.ball.pos + s.ball.snap + {0, rad * (1 - k)}, rad * k, alpha
 }
 
 // The fade to and from the checkpoint, over everything but the overlay.

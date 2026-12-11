@@ -15,6 +15,7 @@ package squishy
 import "base:runtime"
 import "core:c"
 import "core:log"
+import "core:strings"
 import sdl "vendor:sdl3"
 
 import "game"
@@ -117,6 +118,10 @@ app_iterate :: proc "c" (appstate: rawptr) -> sdl.AppResult {
 
 	game.update(&app.game, dt)
 	haptics_pump(&app.game)
+	if c := game.take_clipboard(&app.game); c != "" {
+		sdl.SetClipboardText(strings.clone_to_cstring(c, context.temp_allocator))
+		delete(c)
+	}
 	audio_pump(&app.audio, &app.game, f32(dt))
 	game.draw(&app.game, app.renderer)
 	free_all(context.temp_allocator)

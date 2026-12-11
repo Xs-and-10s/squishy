@@ -402,6 +402,7 @@ Look_Tuning :: struct {
 	disc_long:       f32, // disc length, times the ball's diameter
 	disc_thin:       f32, // disc thickness, times the ball's diameter
 	morph:           f32, // 1/s: ball <-> disc morph speed
+	snap_time:       f32, // s: a snap (ledge pop, corner nudge) is drawn easing over: up with this time constant, sideways twice it
 }
 
 DEFAULT_TUNING :: Tuning {
@@ -435,26 +436,26 @@ DEFAULT_TUNING :: Tuning {
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
 		radius = 0.45, gravity = 38, max_fall = 18,
-		roll_accel = 28, roll_max = 9, run_accel = 3, run_max = 14,
-		critical_speed = 12.5, critical_jump = 1.2,
-		fall_gravity = 1.5, wall_slide = 2,
-		thumb_fence = true, fence_margin_pt = 4, fence_min_speed = 3, fence_ease = 40, brake = 80, brake_near = 0.6, brake_reach_pt = 120, skid = 1.5, skid_speed = 4, ground_friction = 28,
-		air_accel = 42, air_brake = 70, air_max = 9, air_drag = 0.15,
+		roll_accel = 37, roll_max = 9, run_accel = 3.25, run_max = 14,
+		critical_speed = 12.5, critical_jump = 1.29,
+		fall_gravity = 2.07, wall_slide = 2,
+		thumb_fence = true, fence_margin_pt = 4, fence_min_speed = 3, fence_ease = 40, brake = 80, brake_near = 0.6, brake_reach_pt = 120, skid = 1.5, skid_speed = 4, ground_friction = 32,
+		air_accel = 42, air_brake = 1, air_max = 9, air_drag = 0.15,
 		bounce = 0.35, bounce_min = 9,
 		speed_hit = 12.5, bump = 7, updraft_push = 0.25,
 	},
 	kick = {
 		reach = 0.6, enemy_reach = 1.3, cone = 50,
 		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false, semi_drop = 0.25, semi_drop_speed = 3, semi_drop_side = 3,
-		ground_speed = 12.5, ground_lateral = 5,
-		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, pt_per_inch_ref = 153.33, jump_grow_time = 0.25,
-		coyote = 0.1, coast = 0.3, dash_charge = 0.2, super_jump = 19,
-		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_wait = 0.08, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 14, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
+		ground_speed = 8.6, ground_lateral = 5,
+		full_jump_speed = 22.1, full_jump_in = 0.75, pt_per_inch = 160, pt_per_inch_ref = 153.33, jump_grow_time = 0.25,
+		coyote = 0.1, coast = 0.3, dash_charge = 0.2, super_jump = 29.5,
+		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_wait = 0.08, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 20.75, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
 		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
-		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
+		samewall_up = 10.6, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
 		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false, ground_band_waits = true,
-		double_jump_speed = 11, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
+		double_jump_speed = 18.8, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
 		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
 	},
@@ -470,7 +471,7 @@ DEFAULT_TUNING :: Tuning {
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
 		stretch = 0.012, stretch_max = 0.25,
-		disc_long = 1.6, disc_thin = 0.38, morph = 14,
+		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035,
 	},
 	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true, super_jump = true},
 	assist = {

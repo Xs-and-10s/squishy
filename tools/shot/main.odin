@@ -16,6 +16,8 @@ many seconds:
 	D<deg>     spin gesture along <deg> (snaps to flat, 45 down-right, vertical, 45 down-left)
 	T          tap
 	X          splat (the last hit)
+	U<n>       open the tuning panel on view n
+	V          the tuning panel in A/B mode
 	P<x>;<y>   put the ball at x, y (u), at rest
 
 e.g. "0:R,0.6:K90,1.1:D15" rolls right, jumps, then goes disc at 15° down-right.
@@ -128,6 +130,15 @@ apply :: proc(s: ^game.State, act: string) {
 		game.handle_gesture(s, {kind = .Spin, angle = deg})
 	case 'T':
 		game.handle_gesture(s, {kind = .Tap})
+	case 'U':
+		// The tuning panel, open (U<n>: on view n).
+		s.tune.open = true
+		n, _ := strconv.parse_int(arg)
+		s.tune.view = n
+	case 'V':
+		// The tuning panel in A/B mode.
+		s.tune.open = true
+		game.ab_start(s)
 	case 'X':
 		// The last hit: a splat.
 		for !s.life.dying {

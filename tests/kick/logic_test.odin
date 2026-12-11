@@ -96,6 +96,7 @@ thump_plate_opens_the_door :: proc(t: ^testing.T) {
 	run(s, 0.8)
 	testing.expect(t, !s.room.channel[.Purple], "landing on it: nothing")
 	s.ball.pos, s.ball.vel = {226.5, 13}, {}
+	game.tick(s, DT) // airborne again
 	game.start_hang(s)
 	game.swipe(s, dir_deg(90), {len = 60})
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Thump)
