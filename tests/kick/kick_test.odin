@@ -492,6 +492,30 @@ ledge_pop_onto_a_step :: proc(t: ^testing.T) {
 	testing.expect(t, s.ball.vel.x > 3, "kept its speed")
 }
 
+// Mark: the pop's snap was a visible jump. The physics still snaps (as
+// forgiving as before), but he's drawn easing up onto the step: no frame
+// moves him more than a small step, and he ends where the physics is.
+@(test)
+ledge_pop_is_drawn_smoothly :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {14 - 0.46, 24.3}, {6, 2}
+	s.ball.coyote_t = 0
+	prev, _, _ := game.ball_look(s)
+	biggest, snapped: f32
+	for _ in 0 ..< 30 {
+		before := s.ball.pos
+		game.update(s, 1.0 / 60)
+		snapped = max(snapped, s.ball.pos.y - before.y < -0.3 ? before.y - s.ball.pos.y : 0)
+		c, _, _ := game.ball_look(s)
+		biggest = max(biggest, abs(c.y - prev.y))
+		prev = c
+	}
+	testing.expectf(t, snapped > 0.5, "the physics still snaps (%v u)", snapped)
+	testing.expectf(t, biggest < 0.35, "drawn in small steps (biggest %v u a frame)", biggest)
+	testing.expectf(t, linalg.length(s.ball.snap) < 0.01, "caught up (%v)", s.ball.snap)
+}
+
 // The same pop onto the dais (x 25 to 31, top 29) with the plain enemy at
 // its edge: it's shoved back, unhurt; with ledge_pop_damage, hurt. A spiked
 // one blocks the pop and bumps you.

@@ -124,6 +124,15 @@ look_update :: proc(s: ^State, dt: f32) {
 	b := &s.ball
 	if dt <= 0 do return
 
+	// A snap eases out: up first (quick), then over (half as quick), so he
+	// rises over a ledge's corner rather than cutting through it.
+	if b.snap != {} {
+		ty := max(lt.snap_time, 0.001)
+		b.snap.y *= math.exp(-dt / ty)
+		b.snap.x *= math.exp(-dt / (2 * ty))
+		if abs(b.snap.x) < 0.002 && abs(b.snap.y) < 0.002 do b.snap = {}
+	}
+
 	// Squash spring.
 	// (In water, sinking, it rests a little flattened: the jellyfish bell.)
 	bell := water_bell(s)

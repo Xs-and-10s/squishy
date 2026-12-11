@@ -25,6 +25,7 @@ Form :: enum u8 {
 }
 
 Ball :: struct {
+	snap:         Vec2, // u: drawn this far from pos, easing to 0 (a snap like a ledge pop slides instead of jumping)
 	pos, vel:     Vec2,
 	form:         Form,
 	tilt:         f32, // disc tilt in degrees (gestures.DISC_TILTS)

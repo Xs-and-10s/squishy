@@ -402,6 +402,7 @@ Look_Tuning :: struct {
 	disc_long:       f32, // disc length, times the ball's diameter
 	disc_thin:       f32, // disc thickness, times the ball's diameter
 	morph:           f32, // 1/s: ball <-> disc morph speed
+	snap_time:       f32, // s: a snap (ledge pop, corner nudge) is drawn easing over: up with this time constant, sideways twice it
 }
 
 DEFAULT_TUNING :: Tuning {
@@ -470,7 +471,7 @@ DEFAULT_TUNING :: Tuning {
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
 		stretch = 0.012, stretch_max = 0.25,
-		disc_long = 1.6, disc_thin = 0.38, morph = 14,
+		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035,
 	},
 	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true, super_jump = true},
 	assist = {
