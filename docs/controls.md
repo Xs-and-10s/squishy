@@ -481,7 +481,7 @@ opening at its top, drop to the east bank and roll in. Numbers under
   `shock_radius` of him and stuns and shoves spiked ones (`shock_cd`
   apart). While it charges, light builds inside the goo with sparks
   jumping in it, a buzzing hum rises and the phone rumbles harder; on
-  release, jagged bolts crack out to the reach (and to each enemy in it)
+  release, jagged bolts crack out to the reach (and to each enemy in it, no ring)
   with a buzzing zap and a rumbling haptic. There's a plain and a spiked enemy on the seabed to try it on.
 - **Surface hop:** an up-stroke with your center within `hop_depth` of the
   surface pops you out (`hop_speed`), enough to land on a bank at the

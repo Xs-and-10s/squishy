@@ -224,8 +224,8 @@ draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
 	}
 	T :: 0.3
 	if b.shock_fx < 0 || b.shock_fx > T || s.life.dying do return
-	// Releasing it: a flash, lightning out to the reach (and into every
-	// enemy it reaches), then a zigzag ring spreading out.
+	// Releasing it: a flash and lightning out to the reach (and into every
+	// enemy it reaches). Mark dropped the zigzag ring (it read as a star).
 	k := b.shock_fx / T
 	c := world_to_px(s, b.pos)
 	reach := (ball_radius(s) + wt.shock_radius) * ppu
@@ -241,16 +241,6 @@ draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
 		if !e.alive && e.respawn < s.tuning.enemy.respawn - T do continue
 		if linalg.length(e.pos - b.pos) - s.tuning.enemy.radius > wt.shock_radius + ball_radius(s) do continue
 		bolt(r, c, world_to_px(s, e.pos), 6, i * 5 + flick, 0.15, line * 1.5, {1, 1, 0.85, fade})
-	}
-	rad := (ball_radius(s) + wt.shock_radius * (0.3 + 0.7 * k)) * ppu
-	N :: 28
-	prev: Vec2
-	for i in 0 ..= N {
-		a := f32(i) / N * math.TAU
-		jag: f32 = (i % 2 == 0) ? 1.08 : 0.92 // a zigzag ring: electric
-		p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
-		if i > 0 do thick_line(r, prev, p, line * 1.3, {0.75, 0.95, 1, 0.9 * fade})
-		prev = p
 	}
 }
 
