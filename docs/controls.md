@@ -508,7 +508,9 @@ feel is `water.fountain_*`):
 - **Upwelling + fountain**: water rising from the seabed to the surface,
   then a column of spray above it that throws you past the semisolids.
   Steer out of it (hold a direction) onto the one either side; fall back in
-  and it lifts you again.
+  and it lifts you again. Where it breaks the surface the water domes up
+  and boils with foam, drops shoot up the column, and a frothy crest tops
+  it, spilling drops out over the sides (looks only).
 - **Whirlpool** in the west end: a funnel from the surface down to a spout
   in a shelf. It swings you side to side (its spin seen from the side; on
   the back half Squishy looks smaller and darker), wide and slow at the top,

@@ -270,6 +270,77 @@ circle_line :: proc(r: ^sdl.Renderer, c: Vec2, rad, w: f32, col: [4]f32) {
 	}
 }
 
+// Where an upwelling breaks the surface under a fountain: the water domes
+// up and boils with foam, a jet of drops shoots up the column, and at the
+// top they spill out over both sides and fall back, like a fountain's
+// plume.
+draw_fountain_jet :: proc(r: ^sdl.Renderer, s: ^State, f: Flow) {
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	a := f.area
+	cx := a.x + a.w * 0.5
+	base := a.y + a.h // the surface
+	h := a.h
+	dot := max(k * 0.18, s.pixel.block * 2)
+	// The dome: the surface humps up over the upwelling, bobbing, with a
+	// bright rim like the surface line.
+	bob := 0.15 * math.sin(t * 9) + 0.07 * math.sin(t * 23)
+	dh := 0.8 + bob
+	hw := a.w * 0.5
+	ROWS :: 12
+	ov := max(s.pixel.block, 2) // overlap the strips so no seams show
+	prev: Vec2
+	for j in 0 ..= ROWS {
+		u := f32(j) / ROWS * 2 - 1 // -1..1 across
+		y := base - dh * (1 - u * u)
+		x := cx + u * hw
+		q := world_to_px(s, {x, y})
+		if j > 0 {
+			fill_rect(r, {prev.x - ov, min(prev.y, q.y)}, {q.x - prev.x + 2 * ov, world_to_px(s, {x, base}).y - min(prev.y, q.y) + 1}, {0.16, 0.34, 0.6, 1})
+			thick_line(r, prev, q, thin_line(s) * 1.5, {0.8, 0.95, 1, 0.9})
+		}
+		prev = q
+	}
+	// Foam: white blobs churning on the dome.
+	for i in 0 ..< 12 {
+		fi := f32(i)
+		u := math.mod(fi * 0.37 + t * (0.3 + 0.1 * math.mod(fi, 3)), 1) * 1.8 - 0.9
+		y := base - dh * (1 - u * u) + 0.05 - 0.15 * math.abs(math.sin(t * 7 + fi))
+		p := world_to_px(s, {cx + u * hw, y})
+		fill_rect(r, p - dot * 0.5, {dot, dot}, {1, 1, 1, 0.85})
+	}
+	// The jet: drops racing up the middle, thinning out as they rise...
+	N :: 36
+	for i in 0 ..< N {
+		fi := f32(i)
+		life := 0.55 + 0.25 * spark_rand(i * 3)
+		ph := math.mod(t / life + fi * 0.618, 1) // 0 at the surface, 1 back down
+		side: f32 = (i % 2 == 0) ? 1 : -1
+		x0 := cx + (spark_rand(i * 7) - 0.5) * a.w * 0.35
+		up := h * (0.85 + 0.2 * spark_rand(i * 11)) // how high it goes
+		// Up fast and straight, then at the top out over the side and down.
+		yy := base - up * (1 - (1 - ph) * (1 - ph) * (1 - ph)) // eases into the top
+		xx := x0
+		al: f32 = 0.8
+		if ph > 0.6 {
+			q := (ph - 0.6) / 0.4
+			xx = x0 + side * (a.w * 0.35 + 1.5 * spark_rand(i * 13)) * q
+			yy = base - up + up * 0.55 * q * q // spills back down outside the column
+			al = 0.8 * (1 - q)
+		}
+		p := world_to_px(s, {xx, yy})
+		sz := dot * (ph < 0.6 ? 1 : 0.8)
+		fill_rect(r, p - sz * 0.5, {sz, sz * (ph < 0.5 ? 2 : 1)}, {0.9, 0.98, 1, al})
+	}
+	// ...and a frothy crest where the jet tops out.
+	for i in 0 ..< 5 {
+		fi := f32(i)
+		c := Vec2{cx + (fi - 2) * a.w * 0.12, a.y + 0.6 + 0.25 * math.sin(t * 11 + fi * 1.7)}
+		rr := (0.5 + 0.15 * math.sin(t * 13 + fi)) * k
+		soft_ellipse(r, world_to_px(s, c), {rr, 0}, {0, rr * 0.8}, {1, 1, 1, 0.75}, {0.8, 0.95, 1, 0})
+	}
+}
+
 // The jellyfish bell: sinking flattens it a little (a target for the
 // squash spring, along the vertical).
 water_bell :: proc(s: ^State) -> f32 {
@@ -395,7 +466,7 @@ fountain_forces :: proc(s: ^State, dt: f32) {
 draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 	k := px_per_u(s)
 	t := f32(s.world_time)
-	line := max(k * 0.05, 1.5)
+	line := max(k * 0.05, thin_line(s))
 	for f in s.room.flows[:s.room.flow_n] {
 		a := f.area
 		switch f.kind {
@@ -421,6 +492,7 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 				p0 := world_to_px(s, q)
 				thick_line(r, p0, p0 - d * 0.9 * k, line, col)
 			}
+			if f.kind == .Fountain do draw_fountain_jet(r, s, f)
 		case .Whirlpool:
 			draw_whirlpool(r, s, f)
 		case .Vortex:
