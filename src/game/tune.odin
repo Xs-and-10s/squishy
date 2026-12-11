@@ -143,7 +143,11 @@ Tune_Button :: enum u8 {
 	Plus,
 	Copy,
 	Reset,
+	AB,     // A/B mode on / off
 	Close,
+	Flip,   // A/B: switch to the other one
+	Keep_A, // A/B: this one's better
+	Keep_B,
 }
 
 Tune :: struct {
@@ -157,6 +161,7 @@ Tune :: struct {
 	predict:  [2]string, // what the values give (tune_predict)
 	feel_now: [Feel]f32, // ...and every feel, measured
 	clipboard: string,   // COPY's text, for the app to put on the clipboard (take_clipboard)
+	ab:       AB_Test,   // A/B mode (ab.odin)
 }
 
 // COPY's text, once.
@@ -197,14 +202,19 @@ tune_hit :: proc(s: ^State, p: Vec2) -> (Tune_Button, int) {
 	case row == 0:
 		if x < TUNE_BTN_PT do return .Prev, -1
 		if x > r.w - TUNE_BTN_PT do return .Next, -1
+	case s.tune.ab.on && row >= 2 && row < 2 + TUNE_ROWS:
+		// A/B: rows 4-5 flip, rows 7-8 keep A | keep B.
+		if row == 4 || row == 5 do return .Flip, -1
+		if row == 7 || row == 8 do return x < r.w * 0.5 ? .Keep_A : .Keep_B, -1
 	case row >= 2 && row < 2 + TUNE_ROWS:
 		i := tune_views()[s.tune.view].first + row - 2
 		if x > r.w - TUNE_BTN_PT do return .Plus, i
 		if x > r.w - 2 * TUNE_BTN_PT do return .Minus, i
 	case row == 2 + TUNE_ROWS:
-		third := r.w / 3
-		if x < third do return .Copy, -1
-		if x < 2 * third do return .Reset, -1
+		quarter := r.w / 4
+		if x < quarter do return .Copy, -1
+		if x < 2 * quarter do return .Reset, -1
+		if x < 3 * quarter do return .AB, -1
 		return .Close, -1
 	}
 	return .None, -1
@@ -232,10 +242,19 @@ tune_press :: proc(s: ^State, btn: Tune_Button, row: int) {
 	page := tune_pages()[views[tu.view].page]
 	switch btn {
 	case .None:
+	case .AB:
+		if tu.ab.on do ab_stop(s)
+		else do ab_start(s)
+	case .Flip:
+		ab_flip(s)
+	case .Keep_A, .Keep_B:
+		ab_keep(s, btn == .Keep_B)
 	case .Prev, .Next:
+		if tu.ab.on do return
 		n := len(views)
 		tu.view = (tu.view + (btn == .Next ? 1 : n - 1)) % n
 	case .Minus, .Plus:
+		if tu.ab.on do return
 		if row < 0 || row >= len(page.params) do return
 		p := page.params[row]
 		if p.is_feel {
@@ -258,6 +277,7 @@ tune_press :: proc(s: ^State, btn: Tune_Button, row: int) {
 		log.infof("tuning changes:\n%s", out)
 		note_input(s, "tune: copied %d change(s)", strings.count(out, "\n"))
 	case .Reset:
+		if tu.ab.on do return
 		def := DEFAULT_TUNING
 		if page.name == "FEEL" {
 			// Every constant a feel is solved through.
@@ -267,6 +287,7 @@ tune_press :: proc(s: ^State, btn: Tune_Button, row: int) {
 		tu.dirty_t = 0.01
 		note_input(s, "tune: %s reset", page.name)
 	case .Close:
+		if tu.ab.on do ab_stop(s)
 		tu.open = false
 		tu.finger, tu.held = 0, .None
 	}
@@ -400,20 +421,41 @@ draw_tune :: proc(r: ^sdl.Renderer, s: ^State) {
 	view := views[tu.view]
 	page := tune_pages()[view.page]
 	// Title row: ‹ PAGE (n/N) ›
-	fill_rect(r, o, {btn, row}, {1, 1, 1, 0.1})
-	fill_rect(r, o + {w - btn, 0}, {btn, row}, {1, 1, 1, 0.1})
-	text(r, s, o.x + (btn - cw) * 0.5, o.y + mid, "<", {1, 1, 1, 0.9})
-	text(r, s, o.x + w - btn + (btn - cw) * 0.5, o.y + mid, ">", {1, 1, 1, 0.9})
-	title := view.parts > 1 ? fmt.ctprintf("%s %d/%d", page.name, view.part, view.parts) : fmt.ctprintf("%s", page.name)
+	if !tu.ab.on {
+		fill_rect(r, o, {btn, row}, {1, 1, 1, 0.1})
+		fill_rect(r, o + {w - btn, 0}, {btn, row}, {1, 1, 1, 0.1})
+		text(r, s, o.x + (btn - cw) * 0.5, o.y + mid, "<", {1, 1, 1, 0.9})
+		text(r, s, o.x + w - btn + (btn - cw) * 0.5, o.y + mid, ">", {1, 1, 1, 0.9})
+	}
+	title := tu.ab.on ? fmt.ctprintf("A/B  pick %d", tu.ab.picks + 1) : view.parts > 1 ? fmt.ctprintf("%s %d/%d", page.name, view.part, view.parts) : fmt.ctprintf("%s", page.name)
 	text(r, s, o.x + (w - f32(len(title)) * cw) * 0.5, o.y + mid, title, {0.6, 0.85, 1, 1})
 	// What the values give (smaller).
 	small := max(text_scale(s) * 0.6, 1)
-	for line, i in tu.predict {
+	for line, i in tu.predict do if !tu.ab.on { // (A/B is blind: no numbers)
 		sdl.SetRenderScale(r, small, small)
 		set_color(r, {1, 0.95, 0.7, 0.85})
 		sdl.RenderDebugText(r, (o.x + 8 * pt) / small, (o.y + row + 6 * pt + f32(i) * 13 * pt) / small, strings.clone_to_cstring(line, context.temp_allocator))
 		sdl.SetRenderScale(r, 1, 1)
 	}
+	if tu.ab.on {
+		draw_ab(r, s, o, w, row, cw)
+	} else {
+		draw_tune_rows(r, s, o, w, row, btn, cw, mid, view, page)
+	}
+	// Footer: COPY RESET A/B CLOSE.
+	y := o.y + f32(TUNE_ROWS + 2) * row
+	labels := [4]cstring{"COPY", "RESET", tu.ab.on ? "END" : "A/B", "CLOSE"}
+	quarter := w / 4
+	for l, i in labels {
+		x := o.x + f32(i) * quarter
+		fill_rect(r, {x + 3 * pt, y + 3 * pt}, {quarter - 6 * pt, row - 6 * pt}, {1, 1, 1, i == 2 && tu.ab.on ? 0.3 : 0.12})
+		text(r, s, x + (quarter - f32(len(l)) * cw) * 0.5, y + mid, l, {1, 1, 1, 0.9})
+	}
+}
+
+draw_tune_rows :: proc(r: ^sdl.Renderer, s: ^State, o: Vec2, w, row, btn, cw, mid: f32, view: Tune_View, page: Tune_Page) {
+	tu := &s.tune
+	pt := s.px_per_pt
 	// The rows.
 	def := DEFAULT_TUNING
 	for i in 0 ..< TUNE_ROWS {
@@ -439,14 +481,5 @@ draw_tune :: proc(r: ^sdl.Renderer, s: ^State) {
 			fill_rect(r, {bx + 3 * pt, y + 3 * pt}, {btn - 6 * pt, row - 6 * pt}, {1, 1, 1, held ? 0.3 : 0.12})
 			text(r, s, bx + (btn - cw) * 0.5, y + mid, b == 0 ? "-" : "+", {1, 1, 1, 0.9})
 		}
-	}
-	// Footer: COPY RESET CLOSE.
-	y := o.y + f32(TUNE_ROWS + 2) * row
-	labels := [3]cstring{"COPY", "RESET", "CLOSE"}
-	third := w / 3
-	for l, i in labels {
-		x := o.x + f32(i) * third
-		fill_rect(r, {x + 3 * pt, y + 3 * pt}, {third - 6 * pt, row - 6 * pt}, {1, 1, 1, 0.12})
-		text(r, s, x + (third - f32(len(l)) * cw) * 0.5, y + mid, l, {1, 1, 1, 0.9})
 	}
 }

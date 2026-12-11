@@ -17,6 +17,7 @@ many seconds:
 	T          tap
 	X          splat (the last hit)
 	U<n>       open the tuning panel on view n
+	V          the tuning panel in A/B mode
 	P<x>;<y>   put the ball at x, y (u), at rest
 
 e.g. "0:R,0.6:K90,1.1:D15" rolls right, jumps, then goes disc at 15° down-right.
@@ -134,6 +135,10 @@ apply :: proc(s: ^game.State, act: string) {
 		s.tune.open = true
 		n, _ := strconv.parse_int(arg)
 		s.tune.view = n
+	case 'V':
+		// The tuning panel in A/B mode.
+		s.tune.open = true
+		game.ab_start(s)
 	case 'X':
 		// The last hit: a splat.
 		for !s.life.dying {

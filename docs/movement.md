@@ -75,6 +75,20 @@ the left side.
   as you change values.
 - **COPY** puts every changed value on the clipboard (and in the log) as
   `tuning.json5` lines with the old value, ready to paste into a message.
+- **A/B** (the footer) tunes the feels by asking which of two feels
+  better. It never asks for a number. Each round nudges one feel, and the
+  feels take turns. One of A and B is how it is now, and the other is the
+  nudge. Which is which is hidden, and the numbers are hidden too. The big
+  button flips between them and shows which one is live, so you play, flip,
+  play again, and then tap KEEP A or KEEP B.
+  - Keeping the nudge makes it the new best, and that feel's next nudge
+    goes the same way, 1.25 times as far.
+  - Keeping the old one turns that feel's next nudge round, at 0.6 times
+    the size.
+
+  This is a simple evolution strategy steered by your picks: each feel
+  closes in on what you like. END keeps the best and stops, and COPY lists
+  the changes (`src/game/ab.odin`).
 - **RESET** puts the current page back to its defaults, and **CLOSE** shuts
   the panel.
 

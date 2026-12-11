@@ -18,9 +18,13 @@ tune_at :: proc(s: ^game.State, btn: game.Tune_Button, row := -1) -> game.Vec2 {
 		first := game.tune_views()[s.tune.view].first
 		y := r.y + (f32(row - first) + 2.5) * R
 		return {btn == .Plus ? r.x + r.w - Bw * 0.5 : r.x + r.w - Bw * 1.5, y}
-	case .Copy:  return {r.x + r.w / 6, r.y + r.h - R * 0.5}
-	case .Reset: return {r.x + r.w / 2, r.y + r.h - R * 0.5}
-	case .Close: return {r.x + r.w * 5 / 6, r.y + r.h - R * 0.5}
+	case .Copy:  return {r.x + r.w / 8, r.y + r.h - R * 0.5}
+	case .Reset: return {r.x + r.w * 3 / 8, r.y + r.h - R * 0.5}
+	case .AB:    return {r.x + r.w * 5 / 8, r.y + r.h - R * 0.5}
+	case .Close: return {r.x + r.w * 7 / 8, r.y + r.h - R * 0.5}
+	case .Flip:  return {r.x + r.w / 2, r.y + R * 5}
+	case .Keep_A: return {r.x + r.w / 4, r.y + R * 8}
+	case .Keep_B: return {r.x + r.w * 3 / 4, r.y + R * 8}
 	case .None:
 	}
 	return {}
@@ -156,4 +160,47 @@ phone_feel_page :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(s.tune.feel_now[.Jump_Height] - (h + 0.25)) < 0.06, "a step higher (%v -> %v)", h, s.tune.feel_now[.Jump_Height])
 	out := game.tune_changes(s)
 	testing.expectf(t, strings.contains(out, "kick.full_jump_speed"), "COPY has the constant (%v)", out)
+}
+
+// A/B on the phone: the flip button swaps the live tuning between the two
+// (one is the nudge, hidden); keeping the nudge makes it the new best and
+// pushes further that way; keeping the old one turns the next nudge round,
+// smaller. END keeps the best.
+@(test)
+phone_ab_tuning :: proc(t: ^testing.T) {
+	s := phone({50, 29.5})
+	defer free(s)
+	defer tune_cleanup(s)
+	s.tune.open = true
+	tap_at(s, 1, tune_at(s, .AB))
+	ab := &s.tune.ab
+	testing.expect(t, ab.on && ab.feel == .Jump_Height, "on, jump height first")
+	h0 := game.feel_measure(game.DEFAULT_TUNING, .Jump_Height)
+	a := game.feel_measure(s.tuning, .Jump_Height)
+	tap_at(s, 2, tune_at(s, .Flip))
+	testing.expect(t, ab.showing_b, "B live")
+	b := game.feel_measure(s.tuning, .Jump_Height)
+	testing.expectf(t, abs(a - b) > 0.5 && (abs(a - h0) < 0.02 || abs(b - h0) < 0.02), "one is now, one nudged (%v %v)", a, b)
+	// Keep the nudged one.
+	new_is_b := ab.b_is_new
+	tap_at(s, 3, tune_at(s, new_is_b ? .Keep_B : .Keep_A))
+	kept := game.feel_measure(ab.best, .Jump_Height)
+	testing.expectf(t, kept > h0 + 0.5, "the higher jump kept (%v)", kept)
+	testing.expect(t, ab.feel == .Jump_Time && ab.picks == 1, "next round, next feel")
+	// Keep the old one this round: jump time's next nudge turns round, smaller.
+	d := ab.delta[.Jump_Time]
+	tap_at(s, 4, tune_at(s, ab.b_is_new ? .Keep_A : .Keep_B))
+	testing.expectf(t, ab.delta[.Jump_Time] * d < 0 && abs(ab.delta[.Jump_Time]) < abs(d), "turned round, smaller (%v -> %v)", d, ab.delta[.Jump_Time])
+	// Blind: across rounds the nudge is sometimes A, sometimes B.
+	seen: [2]bool
+	for _ in 0 ..< 12 {
+		seen[ab.b_is_new ? 1 : 0] = true
+		game.ab_keep(s, !ab.b_is_new)
+	}
+	testing.expect(t, seen[0] && seen[1], "the nudge is hidden")
+	// END: the best stays live, and COPY lists it.
+	best := ab.best
+	tap_at(s, 5, tune_at(s, .AB))
+	testing.expect(t, !ab.on && s.tuning == best, "the best stays")
+	testing.expectf(t, strings.contains(game.tune_changes(s), "kick.full_jump_speed"), "COPY has it")
 }
