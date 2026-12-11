@@ -46,15 +46,16 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		draw_metaball(r, s, c, rad)
 		draw_checkpoints_front(r, s)
 		draw_hang_burst(r, s)
+		draw_goal_burst(r, s)
 	}
 	draw_splat(r, s)
 	draw_water(r, s)
 	draw_flows(r, s)
 	draw_shock(r, s)
-	draw_wall_hints(r, s)
 	draw_fade(r, s)
 	if pixelated do pixel_end(s, r)
 	s.camera = cam
+	draw_wall_hints(r, s) // crisp, over the pixelated scene: its words must read
 	draw_health(r, s)
 	draw_level_banner(r, s)
 	if s.tuning.debug_overlay do draw_overlay(r, s)

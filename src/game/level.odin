@@ -84,6 +84,8 @@ Level :: struct {
 	time:    f32,  // s of the run (stops at the goal)
 	prev_x:  f32,  // the ball's x last tick (crossing the ring)
 	pass_speed: f32, // u/s through the ring
+	done_at: f64, // frame_time the ring was gone through (the star burst)
+	miss_at: f64, // frame_time of the last bounce off the ring's face
 	fixed:   bool, // placed by hand (tests: one chunk between a start and a goal), not from the seed
 }
 
@@ -238,6 +240,14 @@ CHUNKS := [?]Chunk {
 		cb_semi(c, {11, -5, 4, 0.35})
 		cb_ground(c, 16, 22, -5)
 	}},
+	// A cliff too tall to jump, with a pillar beside it: wall-jump up the
+	// shaft between them (or climb one wall with down-swipes). Zone 1's
+	// wall glow and arrows show how.
+	{name = "wall climb", kind = .Plain, zone = .Meadow, diff = 3, w = 22, rise = -9, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 16.5, 0)
+		cb_solid(c, {12, -12, 1.5, 9.5})
+		cb_ground(c, 16.5, 22, -9)
+	}},
 	// Cracked stone across a pit: it shakes and falls as you cross.
 	{name = "crumble bridge", kind = .Plain, zone = .Meadow, diff = 3, w = 24, gap = 2, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 5, 0)
@@ -351,6 +361,9 @@ build_level :: proc(s: ^State) {
 		cb := Chunk_Builder{s = s, o = {p.x, p.y}, w = c.w, rise = c.rise, flip = p.flip, bottom = bottom}
 		c.build(&cb)
 	}
+	// Zone 1 teaches wall jumps: the wall glow and climb/leap arrows.
+	// (Once there are more zones, only in the Meadow's stretch.)
+	r.wall_aids = true
 	r.warp, r.water_spawn, r.lab, r.lab2, r.lab3 = r.start, r.start, r.start, r.start, r.start
 	merge_ground(r)
 	refresh_live(r)
@@ -423,6 +436,7 @@ leave_level :: proc(s: ^State) {
 
 GOAL_H :: 2.6 // u: the ring floats this high over its foot
 GOAL_RING :: 1.0 // u: the ring's radius
+GOAL_BOUNCE :: 6 // u/s at least, back off the ring's face
 GOAL_EDGE_ON :: 0.45 // the ring counts as edge-on (you can go through) while its drawn width is under this
 
 // How wide the turning ring looks (0 = edge-on, 1 = a full circle), on the
@@ -447,9 +461,23 @@ level_tick :: proc(s: ^State, dt: f32) {
 	inside := abs(s.ball.pos.y - ring.y) < GOAL_RING - ball_radius(s) * 0.3
 	if crossed && inside && goal_ring_width(s) < GOAL_EDGE_ON {
 		lv.done = true
+		lv.done_at = s.frame_time
 		lv.pass_speed = linalg.length(s.ball.vel)
 		buzz(s, .Checkpoint)
 		note_input(s, "level: GOAL in %.1f s, through at %.1f u/s", lv.time, lv.pass_speed)
+	} else if crossed && inside {
+		// Into the ring's face: it bounces you back (and you try again).
+		b := &s.ball
+		back := lv.prev_x < ring.x ? f32(-1) : 1
+		b.pos.x = ring.x + back * 0.05
+		b.vel = {back * max(abs(b.vel.x) * 0.5, GOAL_BOUNCE), min(b.vel.y, -GOAL_BOUNCE * 0.6)}
+		b.grounded = false
+		b.burst_t, b.dash_t = 0, 0
+		lv.miss_at = s.frame_time
+		look_impact(&s.look, {-back, 0}, 12, s.tuning.look)
+		buzz(s, .Enemy_Bounce)
+		note_input(s, "level: bounced off the ring")
+		x = b.pos.x
 	}
 }
 
@@ -471,6 +499,7 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 	soft_ellipse(r, ring, {1.4 * k, 0}, {0, 1.4 * k}, {col.r, col.g, col.b, 0.25}, {col.r, col.g, col.b, 0})
 	wx := goal_ring_width(s)
 	if !lv.done && wx < GOAL_EDGE_ON do col = {0.75, 1, 1, 1} // open: brighter
+	if f32(s.frame_time - lv.miss_at) < 0.2 do col = {1, 1, 1, 1} // just bounced off: a flash
 	N :: 32
 	prev: Vec2
 	for i in 0 ..= N {
@@ -479,6 +508,16 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 		if i > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
 		prev = p
 	}
+}
+
+// Through the ring: a burst of the Hang Tap's star from Squishy.
+draw_goal_burst :: proc(r: ^sdl.Renderer, s: ^State) {
+	lv := &s.level
+	if !lv.on || !lv.done do return
+	age := f32(s.frame_time - lv.done_at)
+	T :: 0.6
+	if age > T do return
+	starburst(r, s, world_to_px(s, s.ball.pos), s.tuning.ball.radius * px_per_u(s), 1.5 * (1 - age / T))
 }
 
 // The run's line in the overlay, and the banner at the goal (crisp, over
