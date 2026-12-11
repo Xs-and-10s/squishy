@@ -19,11 +19,11 @@ Rect :: struct {
 MAX_SOLIDS :: 64
 MAX_WINDS :: 4
 MAX_CHECKPOINTS :: 12
-MAX_SPIKES :: 8
+MAX_SPIKES :: 12
 MAX_SEMIS :: 8
 MAX_WATERS :: 6
 MAX_FLOWS :: 10
-MAX_BLOCKS :: 64
+MAX_BLOCKS :: 128
 MAX_BUMPERS :: 6
 MAX_LIVE :: MAX_SOLIDS + MAX_BLOCKS
 
@@ -66,6 +66,9 @@ Room :: struct {
 	seesaws:    [MAX_SEESAWS]Seesaw, // (movers.odin)
 	seesaw_n:   int,
 	lab2:       Vec2, // the LAB button's second drop point: the moving platforms
+	lab3:       Vec2, // ...and third: level logic
+	channel:    [Channel]bool, // level logic: which channels are on (logic.odin)...
+	channel_t:  [Channel]f32,  // ...and s left on a button's
 	// Everything solid right now: the solids, then the blocks that are
 	// there (live_block: which block, -1 for a plain solid). Rebuilt when a
 	// block breaks, falls or grows back (refresh_live).
@@ -78,7 +81,7 @@ build_room :: proc(s: ^State) {
 	r := &s.room
 	r^ = {}
 	r.lo = {-64, 0}
-	r.size = {236, 32} // the platform lab reaches east past x 64, to x 172
+	r.size = {304, 32} // the platform labs reach east past x 64, to x 240
 	r.start = {20, 29.5}
 	r.warp = {16, 5} // in the sidewind's band, at its upwind end
 	r.wall_aids = true // the sandbox teaches wall jumps
@@ -86,7 +89,7 @@ build_room :: proc(s: ^State) {
 	// Shell. The floor's top is at y = 30. The main room is x 0..64; the
 	// water room is x -64..0, through an opening at the top of the shaft.
 	add_solid(r, {-64, 30, 129, 2}) // floor (the lab's ice is the next bit of it)
-	add_solid(r, {-64, 0, 236, 2})  // ceiling (underside at y = 2)
+	add_solid(r, {-64, 0, 304, 2})  // ceiling (underside at y = 2)
 	add_solid(r, {0, 8, 2, 24})     // the main room's left wall, open above y 8
 	add_solid(r, {62, 0, 2, 22})    // right wall, open at the floor: the way into the lab
 	add_solid(r, {-64, 0, 2, 32})   // the water room's far wall
@@ -294,7 +297,7 @@ build_lab :: proc(r: ^Room) {
 	// it cracks, and the third hit breaks it.
 	add_block(r, .Ice, {65, 30, 10, 2})
 	add_block(r, .Ice, {69, 25.5, 3, 1}, hits = 3)
-	add_solid(r, {75, 30, 97, 2}) // on under the moving-platform lab
+	add_solid(r, {75, 30, 165, 2}) // on under the other two labs
 	// A wall of breakable blocks across the way (kick E, dash or ram it;
 	// or jump over), and a shelf of them overhead: kick N from below, or
 	// thump down through it from on top.
@@ -324,13 +327,14 @@ build_lab :: proc(r: ^Room) {
 	add_bumper(r, {91, 20}, 0.8)
 	add_bumper(r, {96.5, 18.5}, 0.8)
 	build_lab2(r)
+	build_lab3(r)
 }
 
 // The moving-platform lab, through the gap under the first lab's far wall:
 // belts, a seesaw, a pool with a raft, then movers up to the top.
 build_lab2 :: proc(r: ^Room) {
 	r.lab2 = {111, 29.5}
-	add_solid(r, {170, 0, 2, 32}) // the far wall
+	add_solid(r, {170, 0, 2, 22}) // the wall to the logic lab, open at the floor
 	// Belts: the floor runs back at you (push through it), then a raised
 	// belt runs your way (ride it, or roll with it: faster).
 	add_belt(r, {112, 30, 7, 0.8}, -4)
@@ -358,4 +362,41 @@ build_lab2 :: proc(r: ^Room) {
 	add_mover(r, {152, 7, 3, 0.5}, {mode = .Ride, a = {152, 7}, b = {142, 7}})
 	add_solid(r, {135, 7, 5, 1})
 	add_checkpoint(r, {137.5, 7})
+}
+
+// The level-logic lab, through the gap under the moving-platform lab's far
+// wall: a one-way wall, a switch box and its red/blue blocks, ghost blocks,
+// a timed button, a thump plate and its door, and a boss gate.
+build_lab3 :: proc(r: ^Room) {
+	r.lab3 = {174, 29.5}
+	add_solid(r, {238, 0, 2, 32}) // the far wall
+	// A one-way wall: through it east, not back (the arrows).
+	add_one_way(r, {177, 2, 1, 28}, 1)
+	// A switch box over the floor: bonk it from below (or kick it) and
+	// red/blue flip. ON: a red bridge over the spikes, and the blue wall
+	// past them is gone.
+	add_switch(r, {181, 26, 1, 1}, .Red)
+	add_spikes(r, {184, 29.55, 10, 0.45}, {0, -1})
+	add_toggles(r, {184, 27, 10, 1}, .Red, true)
+	add_toggles(r, {195, 22, 1, 8}, .Red, false)
+	add_checkpoint(r, {196.8, 30})
+	// Ghost blocks over spikes, in a wave: wait for one to come, hop on,
+	// keep going before it goes. ON, a red shuttle runs over them too.
+	add_spikes(r, {198, 29.55, 14, 0.45}, {0, -1})
+	for i in 0 ..< 4 do add_ghost(r, {199 + f32(i) * 3.5, 27, 2, 1}, 3, 0.55, -f32(i) * 0.25)
+	add_mover(r, {199, 23, 2.5, 0.5}, {mode = .Shuttle, a = {199, 23}, b = {209.5, 23}, period = 7, chan = .Red})
+	// A button: for 6 s green steps lead up to a ledge. There a thump
+	// plate opens the purple door below for good.
+	add_plate(r, .Button, {213.5, 29.85, 2, 0.15}, .Green)
+	add_toggles(r, {216.5, 27, 2, 1}, .Green, true)
+	add_toggles(r, {219, 24, 2, 1}, .Green, true)
+	add_toggles(r, {221.5, 21, 2, 1}, .Green, true)
+	add_solid(r, {224, 18, 5, 1})
+	add_plate(r, .Plate, {225.5, 17.85, 2, 0.15}, .Purple)
+	add_solid(r, {230, 2, 1, 20}) // over the door
+	add_toggles(r, {230, 22, 1, 8}, .Purple, false)
+	// The boss gate: walk into it, it opens; once you're through it shuts.
+	add_solid(r, {234, 2, 1, 20})
+	add_gate(r, {234, 22, 1, 8})
+	add_checkpoint(r, {236.5, 30})
 }

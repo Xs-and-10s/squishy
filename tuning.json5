@@ -352,6 +352,14 @@
     seesaw_max: 22,       // ...degrees it tips at most...
     seesaw_thump: 4,      // ...and rad/s a thump at its end slams it with
   },
+  // Level logic (logic.odin): switches, buttons, thump plates, ghost blocks, gates.
+  logic: {
+    switch_cd: 0.3,       // s after a switch box flips before another hit flips it again
+    button_time: 6,       // s a button keeps its channel on...
+    button_warn: 1.5,     // ...its blocks flickering for the last this many s
+    ghost_warn: 0.4,      // s a ghost block flickers before it goes
+    gate_open: 0.5,       // s a boss gate takes to open (and to shut)
+  },
   health: {
     hits: 2,              // hits you can take; the last sends you to the checkpoint
     mercy: 1.2,           // s after a hit when nothing hurts you (you flicker, pass through enemies)

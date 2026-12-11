@@ -370,6 +370,39 @@ The route: belts, seesaw to the shelf, the shuttle or the raft over the
 pool, a checkpoint, the elevator, a ledge, the Ferris wheel, then the ride
 platform west to the top ledge (a checkpoint).
 
+## Platform types, batch 3 (the logic lab)
+
+East of the moving-platform lab, through the gap under its far wall (or
+**LAB** a third time). Tuning: `logic`. Switches drive level-local
+channels (red, green, purple); toggle blocks and movers listen to one.
+
+- **One-way wall** (glassy, chevrons): you pass through it the way the
+  arrows go; from the other side it's a wall (wall jumps work on it).
+- **Switch box** (the "!" block, red when ON, blue when OFF): bonk it from
+  below with a jump, or hit it like a breakable (kick, dash, thump into
+  it). Red blocks are there while it's ON, blue ones while it's OFF (the
+  others show as dashed outlines). Here ON makes a red bridge over the
+  spikes and takes away the blue wall past them. It stays as you left it,
+  also after a respawn. A red shuttle over the ghost blocks runs only
+  while it's ON (a switch-toggled moving platform: it stops where it is
+  when OFF).
+- **Ghost blocks** (pale, over spikes): there for part of a steady cycle,
+  gone for the rest, in a wave across the row. They flicker for
+  `ghost_warn` (0.4 s) before they go.
+- **Button** (green floor plate): step onto it and green steps are there
+  for `button_time` (6 s; a bar over it shows the time left). They flicker
+  for the last `button_warn` (1.5 s), then go. Standing on it doesn't keep
+  it on: step off and on again to restart it.
+- **Thump plate** (heavy steel, a down arrow): only a thump presses it
+  (rolling or landing on it doesn't). Here it opens the purple door below
+  for good.
+- A toggle block that comes back where you are waits until you're out of
+  it.
+- **Boss gate** (Mega Man X shutter): roll into it from the front and it
+  slides up (`gate_open` 0.5 s); once you're through it shuts behind you
+  and locks (the red dot). Buttons, thump plates and gates reset when you
+  respawn.
+
 ## Resting on a ledge (`assist`)
 
 Stopped on a ledge's corner with nothing pressed: with the center at most

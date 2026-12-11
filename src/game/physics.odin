@@ -549,7 +549,7 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 				rect = s.room.live[k]
 				block = s.room.live_block[k]
 				// A cloud is top-only, like a semisolid.
-				if top_only(s, block) && (drop || pos.y >= rect.y || vel.y < 0) do continue
+				if passes(s, block, pos^, vel^, drop) do continue // top only, one way (logic.odin)
 			} else {
 				rect = s.room.semis[k - n_solid]
 				if drop || pos.y >= rect.y || vel.y < 0 do continue
