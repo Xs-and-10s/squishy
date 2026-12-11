@@ -20,63 +20,60 @@ Song :: struct {
 	lead:       Wave,
 	lead_decay: f32, // s a lead note takes to fade
 	lead_lp:    f32, // Hz (0: none)
+	pan:        bool, // the lead rings like a steel pan (bright overtones that fade first)
 	bass:       Wave,
 	bass_decay: f32,
 	hat:        bool,
+	calypso:    bool, // bongos, conga and a shaker (CALYPSO) instead of the hat
 	melody:     [32]i8, // semitones from the root, a sixteenth each (R: rest)
 	bass_line:  [32]i8,
 }
 
+// Mark's picks (2026-12-11): the Meadow (and the title) plays "Dew", the
+// Lake plays "Goo groove" as calypso. The rest wait in RESERVE_SONGS.
 TUNES := [Zone]Song {
 	.Any = Song{},
-	// A bright pentatonic skip.
-	.Meadow = Song{bpm = 132, root = 523.25, lead = .Triangle, lead_decay = 0.22, bass = .Triangle, bass_decay = 0.3, hat = true,
-		melody = {0, R, 4, R, 7, R, 9, 7, 12, R, 9, R, 7, R, 4, R, 2, R, 4, R, 7, R, 4, 2, 0, R, R, R, -3, R, -5, R},
-		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, -19, R, -27, R, R, R, -20, R, R, R, -22, R, R, R, -17, R, R, R}},
+	// "Dew": lydian, unhurried, a soft triangle with long tails over C - D
+	// (the raised fourth: wonder, not sweetness).
+	.Meadow = Song{bpm = 96, root = 523.25, lead = .Triangle, lead_decay = 0.5, bass = .Sine, bass_decay = 0.8,
+		melody = {0, R, 4, R, 6, R, 7, R, 11, R, R, 9, 7, R, R, R, 4, R, 6, R, 7, R, 9, R, 7, R, R, R, 2, R, 4, R},
+		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -22, R, R, R, -15, R, R, R, -22, R, R, R, -15, R, R, R}},
 	// Dorian, a little heroic, a pulse lead.
 	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
 		melody = {0, R, 3, 5, 7, R, 5, 3, 0, R, R, -2, 0, R, 3, R, 5, R, 7, R, 10, R, 7, 5, 3, R, 5, R, 0, R, R, R},
 		bass_line = {-12, R, -12, R, -9, R, -9, R, -7, R, -7, R, -5, R, -7, R, -12, R, -12, R, -14, R, -14, R, -10, R, -10, R, -7, R, -5, R}},
-	// Slow and wet: a soft sine lead with long tails, no hat.
-	.Lake = Song{bpm = 84, root = 440, lead = .Sine, lead_decay = 0.6, bass = .Sine, bass_decay = 0.9,
-		melody = {0, R, R, 3, R, R, 7, R, 5, R, R, 3, R, R, R, R, 0, R, R, -2, R, R, 3, R, 2, R, R, R, -5, R, R, R},
-		bass_line = {-24, R, R, R, R, R, R, R, -28, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, -24, R, R, R, -19, R, R, R}},
+	// "Goo groove" as calypso: minor pentatonic, syncopated, a steel-pan
+	// lead over a bouncing octave bass, bongos, conga and a shaker.
+	.Lake = Song{bpm = 108, root = 523.25, lead = .Sine, lead_decay = 0.3, pan = true, bass = .Triangle, bass_decay = 0.16, calypso = true,
+		melody = {0, R, R, 3, R, 5, R, R, 7, R, 5, 3, R, 0, R, R, 10, R, R, 7, R, 5, R, 3, 5, R, R, R, R, R, -2, R},
+		bass_line = {-24, R, -12, R, R, -24, R, -21, -19, R, -7, R, R, -19, R, -17, -24, R, -12, R, R, -24, R, -21, -22, R, -10, R, -19, R, -17, R}},
 	// Phrygian, driving eighths, a dark saw.
 	.Storm = Song{bpm = 144, root = 329.63, lead = .Saw, lead_decay = 0.15, lead_lp = 1500, bass = .Square, bass_decay = 0.12, hat = true,
 		melody = {0, 0, R, 1, R, 0, R, R, 3, R, 1, R, 0, R, -2, R, 0, 0, R, 1, R, 3, R, 5, 7, R, 5, R, 3, R, 1, R},
 		bass_line = {-24, R, -24, R, -24, R, -23, R, -24, R, -24, R, -21, R, -23, R, -24, R, -24, R, -24, R, -23, R, -20, R, -21, R, -23, R, -23, R}},
 }
 
-// Candidates for the Meadow's (and the title's) tune (Mark: the first one
-// got cloying; it's the first music you hear, so it should be iconic).
-// sound.song1 picks one; the SNG debug button cycles them.
-// 0: the first, a bright pentatonic skip (TUNES.Meadow).
-// 1: "Sunrise run": mixolydian, a hook that rises and answers itself over
-//    I - bVII - IV - I, a filtered pulse lead (adventurous, a little heroic).
-// 2: "Dew": lydian, unhurried, a soft triangle with long tails over C - D
-//    (the raised fourth: wonder, not sweetness).
-// 3: "Goo groove": minor pentatonic, syncopated, a short plucky saw over a
-//    bouncing octave bass (cheeky, Squishy's own swagger).
-MEADOW_SONGS := [4]Song {
-	{}, // (TUNES.Meadow)
+// Tunes kept for later stages (not played yet; Mark, 2026-12-11).
+RESERVE_SONGS := [?]Song {
+	// "Skip": the first Meadow tune, a bright pentatonic skip.
+	{bpm = 132, root = 523.25, lead = .Triangle, lead_decay = 0.22, bass = .Triangle, bass_decay = 0.3, hat = true,
+		melody = {0, R, 4, R, 7, R, 9, 7, 12, R, 9, R, 7, R, 4, R, 2, R, 4, R, 7, R, 4, 2, 0, R, R, R, -3, R, -5, R},
+		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, -19, R, -27, R, R, R, -20, R, R, R, -22, R, R, R, -17, R, R, R}},
+	// "Sunrise run": mixolydian, a hook that rises and answers itself over
+	// I - bVII - IV - I, a filtered pulse lead.
 	{bpm = 120, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2000, bass = .Triangle, bass_decay = 0.2, hat = true,
 		melody = {0, R, 0, 2, 4, R, 7, R, 5, 4, 2, R, 0, R, R, R, 7, R, 7, 9, 10, R, 9, 7, 5, R, 4, R, 2, R, R, R},
 		bass_line = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -31, R, -19, R, -31, R, -19, R, -24, R, -12, R, -29, R, -17, R}},
-	{bpm = 96, root = 523.25, lead = .Triangle, lead_decay = 0.5, bass = .Sine, bass_decay = 0.8,
-		melody = {0, R, 4, R, 6, R, 7, R, 11, R, R, 9, 7, R, R, R, 4, R, 6, R, 7, R, 9, R, 7, R, R, R, 2, R, 4, R},
-		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -22, R, R, R, -15, R, R, R, -22, R, R, R, -15, R, R, R}},
-	{bpm = 104, root = 523.25, lead = .Saw, lead_decay = 0.1, lead_lp = 1500, bass = .Square, bass_decay = 0.1, hat = true,
-		melody = {0, R, R, 3, R, 5, R, R, 7, R, 5, 3, R, 0, R, R, 10, R, R, 7, R, 5, R, 3, 5, R, R, R, R, R, -2, R},
-		bass_line = {-24, R, -12, R, R, -24, R, -21, -19, R, -7, R, R, -19, R, -17, -24, R, -12, R, R, -24, R, -21, -22, R, -10, R, -19, R, -17, R}},
+	// "Deep": the first Lake tune, slow and wet, a soft sine lead with long tails.
+	{bpm = 84, root = 440, lead = .Sine, lead_decay = 0.6, bass = .Sine, bass_decay = 0.9,
+		melody = {0, R, R, 3, R, R, 7, R, 5, R, R, 3, R, R, R, R, 0, R, R, -2, R, R, 3, R, 2, R, R, R, -5, R, R, R},
+		bass_line = {-24, R, R, R, R, R, R, R, -28, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, -24, R, R, R, -19, R, R, R}},
 }
 
-// The tune for zone z (the Meadow's is sound.song1's pick).
-song_for :: proc(sy: ^Synth, z: Zone) -> ^Song {
-	if z == .Meadow {
-		i := clamp(int(sy.tuning.song1 + 0.5), 0, len(MEADOW_SONGS) - 1)
-		if i > 0 do return &MEADOW_SONGS[i]
-	}
-	return &TUNES[z]
+// The calypso kit, a sixteenth each: 1 high bongo, 2 low bongo, 3 conga.
+CALYPSO := [32]u8 {
+	3, 0, 0, 1, 0, 0, 2, 0, 3, 0, 1, 0, 2, 0, 1, 1,
+	3, 0, 0, 1, 0, 0, 2, 0, 3, 0, 1, 0, 2, 2, 1, 0,
 }
 
 Music :: struct {
@@ -86,6 +83,7 @@ Music :: struct {
 	lead_f, lead_ph, lead_env, lead_y: f32,
 	bass_f, bass_ph, bass_env: f32,
 	hat_env, hat_y: f32,
+	drum_f, drum_ph, drum_env, shake_env, shake_y: f32,
 }
 
 osc :: proc(w: Wave, ph: f32, sy: ^Synth) -> f32 {
@@ -110,7 +108,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m^ = {playing = want, step = -1}
 	}
 	if m.playing == .Any do return 0
-	tune := song_for(sy, m.playing)
+	tune := &TUNES[m.playing]
 	step_len := 60 / tune.bpm / 4
 	m.clock += dt
 	if s := int(m.clock / step_len) % 32; s != m.step {
@@ -122,12 +120,25 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			m.bass_f, m.bass_env = semi(tune.root, n), 1
 		}
 		if tune.hat && s % 2 == 0 do m.hat_env = s % 4 == 2 ? 1 : 0.5
+		if tune.calypso {
+			switch CALYPSO[s] {
+			case 1: m.drum_f, m.drum_env = 520, 1
+			case 2: m.drum_f, m.drum_env = 340, 1
+			case 3: m.drum_f, m.drum_env = 190, 1
+			}
+			m.shake_env = s % 4 == 2 ? 1 : 0.45
+		}
 	}
 	out: f32
 	if m.lead_env > 0.001 {
 		m.lead_ph += m.lead_f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
 		x := osc(tune.lead, m.lead_ph, sy)
+		if tune.pan {
+			// Steel pan: the 2nd and 3rd partials ring bright, then fade first.
+			e := m.lead_env
+			x += 0.5 * math.sin(math.TAU * m.lead_ph * 2) * e * e + 0.3 * math.sin(math.TAU * m.lead_ph * 3) * e * e * e
+		}
 		if tune.lead_lp > 0 {
 			m.lead_y += lp_k(tune.lead_lp) * (x - m.lead_y)
 			x = m.lead_y
@@ -146,6 +157,19 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.hat_y += lp_k(7000) * (x - m.hat_y)
 		out += (x - m.hat_y) * m.hat_env * 0.06
 		m.hat_env *= 1 - 60 * dt
+	}
+	if m.drum_env > 0.001 {
+		// A hand drum: a sine that drops a little in pitch as it fades.
+		m.drum_ph += m.drum_f * (0.85 + 0.15 * m.drum_env) * dt
+		m.drum_ph -= math.floor(m.drum_ph)
+		out += math.sin(math.TAU * m.drum_ph) * m.drum_env * 0.2
+		m.drum_env *= 1 - 28 * dt
+	}
+	if m.shake_env > 0.001 {
+		x := noise(sy)
+		m.shake_y += lp_k(5000) * (x - m.shake_y)
+		out += (x - m.shake_y) * m.shake_env * 0.045
+		m.shake_env *= 1 - 45 * dt
 	}
 	return out
 }

@@ -72,7 +72,6 @@
                           // 0.75 picked by Mark. The CRU debug button cycles 0, 0.25 .. 1
     music: 0.5,           // the zone tunes (music.odin) this loud (0 = off); they fade out over
                           // each checkpoint between zones, and the next zone's fades in
-    song1: 0,             // the Meadow's (and title's) tune: 0 the first, 1 Sunrise run, 2 Dew, 3 Goo groove (SNG button)
   },
 
   // Touch gestures (docs/controls.md).
