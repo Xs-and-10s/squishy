@@ -251,6 +251,7 @@ Debug_Button :: enum {
 	Crush,   // cycle the synth's bit-crusher (sound.crush; 0 = clean)
 	Ring,    // cycle the shock's release ring (water.shock_ring: spreading, edge, none)
 	Tint,    // flip the wind/fountain zones' tinted backdrop (look.zone_tint)
+	Level,   // build the vertical slice's level from a new seed (level.odin)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -263,6 +264,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	w := s.screen.x / s.px_per_pt
 	gap: f32 = 8
 	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
+	if b == .Level do return {s.safe[0] + 72 + DEBUG_BUTTON_PT + gap, 4, DEBUG_BUTTON_PT, 32} // right of LAB
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
@@ -305,6 +307,8 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
 	case .Tune, .Pixel, .Crush, .Ring, .Tint:
+	case .Level:
+		start_level(s, level_new_seed(s))
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}
@@ -314,18 +318,21 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		s.stats = stats
 		note_input(s, "debug: restart")
 	case .Warp:
+		leave_level(s)
 		s.life.dying, s.life.fade_in = false, 0
 		reset_ball(s)
 		s.ball.pos = s.room.warp
 		camera_reset(s, s.room.warp)
 		note_input(s, "debug: warp to sidewind")
 	case .Water:
+		leave_level(s)
 		s.life.dying, s.life.fade_in = false, 0
 		reset_ball(s)
 		s.ball.pos = s.room.water_spawn
 		camera_reset(s, s.room.water_spawn)
 		note_input(s, "debug: warp to the water")
 	case .Lab:
+		leave_level(s)
 		// In the first lab, on to the second (the moving platforms);
 		// anywhere else, the first.
 		x := s.ball.pos.x

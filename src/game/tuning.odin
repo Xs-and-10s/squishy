@@ -325,6 +325,7 @@ Kick_Tuning :: struct {
 	thump_speed:    f32, // ...S = ground thump: straight down this fast, sideways speed killed
 	thump_radius:   f32, // u: landing a thump hurts enemies this near (0 = only the one you land on)
 	attack_pop:     f32, // thumping or down-dashing onto an enemy pops you up this fast (about a full jump)
+	stomp_pop:      f32, // landing on a plain enemy from a jump or a fall: it's hurt and you pop up this fast (a hop)
 	dash_pop_side:  f32, // ...a down-dash's pop also goes this fast sideways
 	plow_refreshes_hang: bool, // a sideways air dash through an enemy gives back the hang
 	double_jump_attacks: bool, // a double jump rising into an enemy hurts it (and gives back hang + double jump)
@@ -358,6 +359,8 @@ Kick_Tuning :: struct {
 	enemy_knock:    f32, // speed the enemy flies along the swipe
 	enemy_recoil:   f32, // speed back toward you
 	enemy_pop:      f32, // in the air, at least this much upward speed after a hit
+	ram_recoil:     f32, // ramming an enemy at speed bounces you back this fast...
+	ram_pop:        f32, // ...and up at least this fast
 }
 
 Disc_Tuning :: struct {
@@ -452,7 +455,7 @@ DEFAULT_TUNING :: Tuning {
 	debug_overlay    = true,
 	haptics          = true,
 	sounds           = true,
-	sound            = {volume = 0.8, roll = 1, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.75},
+	sound            = {volume = 0.8, roll = 0.5, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.75},
 	haptic           = {strength = 1, roll = 0.18, roll_speed = 4, roll_tick = 1.4, heartbeat = 0.4, heartbeat_every = 0.45, tick = 0.3},
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
@@ -473,12 +476,12 @@ DEFAULT_TUNING :: Tuning {
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2, super_jump = 29.5,
 		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_wait = 0.08, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 20.75, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
-		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
+		attack_pop = 20, stomp_pop = 14, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
 		samewall_up = 10.6, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
 		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false, ground_band_waits = true,
 		double_jump_speed = 18.8, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
-		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
+		enemy_knock = 14, enemy_recoil = 0, enemy_pop = 0, ram_recoil = 5, ram_pop = 9,
 	},
 	disc = {
 		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, wall_slide = 1, hits_enemies = true, wind_refreshes_hang = true, hang_any_wiggle = true, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_damp = 6, exit_push = 40,

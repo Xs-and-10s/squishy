@@ -59,7 +59,7 @@
   // The sounds (sound.odin, synth.odin): all synthesized, no audio files.
   sound: {
     volume: 0.8,          // everything times this (into a soft limiter)
-    roll: 1,              // the rolling bed (and the ice hiss) times this
+    roll: 0.5,            // the rolling bed (and the ice hiss) times this (halved for Mark; its sound is up for redesign)
     air: 1,               // air rushing past times this
     drone: 0.09,          // the Hang Tap's slow-motion drone, this loud
     rain: 1,              // rain (the hiss and the drops) times this...
@@ -224,6 +224,7 @@
     thump_radius: 1.5,    // u: landing hurts enemies this near
     thump_hits_spiked: false, // spiked ones too (else you bounce off them unhurt)
     attack_pop: 20,       // thumping or down-dashing onto an enemy pops you up this fast (about a full jump)
+    stomp_pop: 14,        // landing on a plain enemy from a jump or fall: it's hurt and you pop up this fast (~2.4 u)
     dash_pop_side: 7,     // ...a down-dash's pop goes this fast sideways too
     plow_refreshes_hang: true, // a sideways air dash plows through an enemy and gives back the hang
     double_jump_attacks: true, // a double jump rising into an enemy hurts it, gives back hang + double jump
@@ -232,8 +233,10 @@
                           // in the air does nothing
 
     enemy_knock: 14,
-    enemy_recoil: 5,
-    enemy_pop: 9,         // airborne hits bounce you up at least this fast
+    enemy_recoil: 0,      // kicks have no knockback (Mark): 0. Above 0, a kicked enemy pushes you back this fast
+    enemy_pop: 0,         // ...and in the air pops you up at least this fast (0: no pop)
+    ram_recoil: 5,        // ramming an enemy at speed bounces you back this fast...
+    ram_pop: 9,           // ...and up at least this fast
   },
 
   // Moves that will become unlocks later; all on here to try them together.

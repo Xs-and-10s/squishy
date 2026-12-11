@@ -145,6 +145,10 @@ apply :: proc(s: ^game.State, act: string) {
 			s.life.mercy_t = 0
 			game.hurt(s)
 		}
+	case 'G':
+		// The generated level (G<seed>).
+		n, _ := strconv.parse_int(arg)
+		game.start_level(s, u32(n))
 	case 'P':
 		xy := strings.split(arg, ";")
 		x, _ := strconv.parse_f32(xy[0])

@@ -12,7 +12,7 @@ package game
 import "core:math"
 import "core:math/linalg"
 
-MAX_ENEMIES :: 6
+MAX_ENEMIES :: 32
 
 Enemy :: struct {
 	alive:      bool,
@@ -196,11 +196,40 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		buzz(s, .Enemy_Hit)
 		return
 	}
+	if !e.spiked && b.vel.y > 0 && n.y < -0.5 && !b.grounded {
+		// Landing on top of it (a jump, a hop, a fall): a stomp. It's hurt
+		// and you pop off its top, a hop's worth (kick.stomp_pop); the air
+		// moves come back.
+		hit_enemy(s, idx, {0, 1})
+		b.burst_t = 0
+		b.vel = {b.vel.x, -kt.stomp_pop}
+		start_jump(s)
+		if kt.enemy_refresh do refresh_air_moves(s)
+		log_event(s, Kick_Kind.Enemy, e.pos, {0, 1})
+		look_impact(&s.look, {0, 1}, 14, s.tuning.look)
+		buzz(s, .Enemy_Bounce)
+		return
+	}
+	if !e.spiked && b.used_double && b.vel.y < 0 && n.y > 0.4 && bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit {
+		// A double jump rising into it fast enough to ram counts as a kick
+		// (an implicit one, drawn as a kick upward): it's hurt and knocked
+		// away, and you keep climbing, no knockback. (A slower plain double
+		// jump still doesn't attack: double_jump_attacks_need_hang.)
+		hit_enemy(s, idx, {0, -1})
+		look_kick(&s.look, {0, -1}, 1, s.tuning.look)
+		log_event(s, Kick_Kind.Enemy, e.pos, {0, -1})
+		buzz(s, .Enemy_Hit)
+		return
+	}
 	if !e.spiked && bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit {
-		// Rammed: it takes the hit, you barely slow down.
-		hit_enemy(s, idx, linalg.normalize0(b.vel))
-		b.vel *= 0.8
-		log_event(s, Kick_Kind.Enemy, e.pos, linalg.normalize0(b.vel))
+		// Rammed at speed: it takes the hit and you pop back off it (only
+		// a sideways air dash goes through).
+		hit_enemy(s, idx, linalg.normalize0(-n))
+		b.burst_t = 0
+		b.vel = {n.x * kt.ram_recoil + b.vel.x * 0.3, min(b.vel.y, -kt.ram_pop)}
+		b.grounded = false
+		log_event(s, Kick_Kind.Enemy, e.pos, linalg.normalize0(-n))
+		look_impact(&s.look, n, 12, s.tuning.look)
 		buzz(s, .Enemy_Hit)
 		return
 	}

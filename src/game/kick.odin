@@ -218,8 +218,18 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	if enemy >= 0 {
 		hit_enemy(s, enemy, dir)
 		if wall_kind == .None {
-			b.vel = -dir * kt.enemy_recoil + Vec2{b.vel.x * 0.5, 0}
-			if !b.grounded do b.vel.y = min(b.vel.y, -kt.enemy_pop)
+			// Kicks have no knockback (Mark): the enemy flies, Squishy
+			// doesn't. On the ground a kick plants you: it stops your roll
+			// toward the enemy, so running into a kick doesn't feel wrong.
+			// (kick.enemy_recoil / enemy_pop > 0 bring the old recoil back.)
+			if b.grounded {
+				if b.vel.x * dir.x > 0 do b.vel.x = 0
+			}
+			b.vel += -dir * kt.enemy_recoil
+			if !b.grounded && kt.enemy_pop > 0 do b.vel.y = min(b.vel.y, -kt.enemy_pop)
+			// The one exception: a downward air kick (S, SE, SW) pops you off
+			// it like a stomp (kick.stomp_pop), so a row can be hop-kicked.
+			if !b.grounded && dir.y > 0.5 do b.vel.y = min(b.vel.y, -kt.stomp_pop)
 		}
 		if !b.grounded && kt.enemy_refresh do refresh_air_moves(s)
 		finish_kick(s, .Enemy, s.enemies[enemy].pos, -dir, dir)

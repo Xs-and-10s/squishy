@@ -712,3 +712,49 @@ The overlay's **PIX** button (under WRP) cycles the block size: 4, 6, 0
 The synth's bit-crusher goes with it: `sound.crush` 0.75 (Mark's pick). The
 overlay's **CRU** button (under H2O) cycles it 1, 0 (clean), 0.25, 0.5,
 0.75, with a sound so you hear the change.
+
+## The generated level (LVL)
+
+The vertical slice's level is built by a seeded generator from hand-made
+chunks (`src/game/level.odin`). The overlay's **LVL** button (right of LAB)
+builds a level from a new seed and drops Squishy at its start; press it
+again for another. **RST** rebuilds the same seed; **LAB**, **H2O** and
+**WRP** go back to the sandbox. The seed shows in the overlay's input log
+and on the goal banner.
+
+- A chunk is a small room written in Odin, in its own coordinates (x from
+  0 to its width, y = 0 the floor you come in on). It lists its width, its
+  rise (where the floor leaves), its difficulty (1 to 5), whether it can be
+  flipped left to right, and the biggest step and gap it asks for. Every
+  chunk starts and ends with at least 3 u of ground, so any two join.
+- A level is: the start, four zone chunks, a checkpoint, four more, and
+  the goal. Difficulty climbs across each half, a hard chunk is always
+  followed by an easier one, the same chunk never comes twice running, and
+  the floor stays within 14 u of the start's.
+- Ground reaches down to the level's bottom; falling past it (a pit)
+  splats you back to the last checkpoint.
+- Landing on a Smoothie from a jump or a fall defeats it and pops you off
+  its top (`kick.stomp_pop`, a hop). Ramming one at speed hurts it and
+  bounces you back; only a sideways air dash goes through. A double jump
+  that rams one counts as a kick: it's knocked away and you keep climbing.
+- Kicks have no knockback for Squishy (`kick.enemy_recoil`, `enemy_pop` 0):
+  the enemy flies, he doesn't. A ground kick while rolling at the enemy
+  stops the roll; an air kick leaves his flight as it was (the air moves
+  still come back). The exception: a downward air kick (S, SE, SW) pops
+  you off the enemy like a stomp (`kick.stomp_pop`), so a row can be
+  hop-kicked.
+- The goal (the "Lollipop") is a stem with a ring over it that turns. Go
+  through the ring while it's edge-on (it looks like a line, give or take:
+  `GOAL_EDGE_ON`) to finish; past it while it looks like a full circle and
+  nothing happens, so turn round and try again. It brightens while it's
+  open. A Hang Tap slows its turning too. The banner shows your time, how
+  fast you went through, and the seed.
+- Checkpoints are stone doorways seen half side-on: two posts and a
+  lintel. Go through between the posts (in front of the back one, behind
+  the near one). You can stand on the lintel, and landing on it doesn't
+  count. Unreached, the doorway glows green; reached, the stones do.
+- Checks (tests/kick/level_test.odin): 300 seeds are built and checked for
+  seams, the floor span, spawns in the open, the goal, and array sizes;
+  every chunk's steps and gaps are checked against the measured jump and
+  run; and a bot that just holds right and jumps at what's ahead beats
+  every difficulty 1 and 2 chunk, both ways round.
