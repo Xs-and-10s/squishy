@@ -53,7 +53,18 @@ TUN (debug overlay, under RST) opens a panel over the top of the screen.
 Squishy stays in view and playable below it; held sideways, the panel takes
 the left side.
 
-- **Pages:** RUN, JUMP, GRAVITY, AIR, WALLS, HANG TAP, DASH + DISC. `<` and
+- **FEEL (the first page):** about 15 things you can feel, each measured
+  live: jump height and time, fall weight, hop, double, super, critical,
+  hang and climb heights, roll and run speed and time, stop distance and air
+  turn time. Press − or + and the constants behind it are solved (by
+  bisection on real physics runs) so the game hits the new value. Every
+  other feel stays put: a floatier jump time lowers gravity and then
+  re-solves every launch speed, so all the heights stay where they were.
+  The solved constants show yellow on their own pages, and COPY lists them.
+  These are taps only (a solve takes a moment), and RESET on FEEL restores
+  every solved constant (see `src/game/feel.odin` for which feel moves
+  which).
+- **Pages:** FEEL, RUN, JUMP, GRAVITY, AIR, WALLS, HANG TAP, DASH + DISC. `<` and
   `>` flip through them, and long pages come in parts.
 - **Rows:** each row has − and +. A tap moves one step, and holding repeats
   12 times a second after 0.4 s. The change takes effect at once, and a

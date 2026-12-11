@@ -28,6 +28,8 @@ Tune_Param :: struct {
 	offset: uintptr, // into Tuning
 	step:   f32,
 	min:    f32,
+	is_feel: bool, // a feel target (feel.odin), not a raw value...
+	feel:   Feel,  // ...this one
 }
 
 Tune_Page :: struct {
@@ -37,23 +39,24 @@ Tune_Page :: struct {
 
 @(private = "file")
 B :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
-	return {"ball." + f, offset_of(Tuning, ball) + offset_of_by_string(Ball_Tuning, f), step, mn}
+	return {name = "ball." + f, offset = offset_of(Tuning, ball) + offset_of_by_string(Ball_Tuning, f), step = step, min = mn}
 }
 @(private = "file")
 K :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
-	return {"kick." + f, offset_of(Tuning, kick) + offset_of_by_string(Kick_Tuning, f), step, mn}
+	return {name = "kick." + f, offset = offset_of(Tuning, kick) + offset_of_by_string(Kick_Tuning, f), step = step, min = mn}
 }
 @(private = "file")
 A :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
-	return {"assist." + f, offset_of(Tuning, assist) + offset_of_by_string(Assist_Tuning, f), step, mn}
+	return {name = "assist." + f, offset = offset_of(Tuning, assist) + offset_of_by_string(Assist_Tuning, f), step = step, min = mn}
 }
 @(private = "file")
 D :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
-	return {"disc." + f, offset_of(Tuning, disc) + offset_of_by_string(Disc_Tuning, f), step, mn}
+	return {name = "disc." + f, offset = offset_of(Tuning, disc) + offset_of_by_string(Disc_Tuning, f), step = step, min = mn}
 }
 
 tune_pages :: proc() -> []Tune_Page {
-	@(static) pages: [7]Tune_Page
+	@(static) pages: [8]Tune_Page
+	@(static) feel: [len(Feel)]Tune_Param
 	@(static) built: bool
 	if built do return pages[:]
 	built = true
@@ -97,7 +100,9 @@ tune_pages :: proc() -> []Tune_Page {
 		K("enemy_pop", 0.5), D("lift", 0.05), D("normal_drag", 0.5), D("plane_drag", 0.05),
 		D("max_speed", 1), D("air_control", 0.5),
 	}
+	for f in Feel do feel[f] = {name = FEEL_NAMES[f], step = FEEL_STEPS[f], is_feel = true, feel = f}
 	pages = {
+		{"FEEL", feel[:]},
 		{"RUN", run[:]}, {"JUMP", jump[:]}, {"GRAVITY", fall[:]}, {"AIR", air[:]},
 		{"WALLS", walls[:]}, {"HANG TAP", hang[:]}, {"DASH + DISC", other[:]},
 	}
@@ -150,6 +155,7 @@ Tune :: struct {
 	held_t:   f32, // ...for this long (repeats after a moment)
 	dirty_t:  f32, // > 0: values changed; predict again when it runs out
 	predict:  [2]string, // what the values give (tune_predict)
+	feel_now: [Feel]f32, // ...and every feel, measured
 	clipboard: string,   // COPY's text, for the app to put on the clipboard (take_clipboard)
 }
 
@@ -232,6 +238,16 @@ tune_press :: proc(s: ^State, btn: Tune_Button, row: int) {
 	case .Minus, .Plus:
 		if row < 0 || row >= len(page.params) do return
 		p := page.params[row]
+		if p.is_feel {
+			// Solve the constants behind it (feel.odin). Taps only: a solve
+			// takes a moment, so holding doesn't repeat.
+			if tu.held_t > 0 do return
+			cur := tu.feel_now[p.feel]
+			feel_set(&s.tuning, p.feel, max(round_to(cur + (btn == .Plus ? p.step : -p.step), p.step), p.step))
+			tune_predict(s)
+			note_input(s, "tune: %s %g", p.name, tu.feel_now[p.feel])
+			return
+		}
 		v := tune_value(&s.tuning, p)
 		v^ = max(round_to(v^ + (btn == .Plus ? p.step : -p.step), p.step), p.min)
 		tu.dirty_t = 0.15
@@ -243,7 +259,11 @@ tune_press :: proc(s: ^State, btn: Tune_Button, row: int) {
 		note_input(s, "tune: copied %d change(s)", strings.count(out, "\n"))
 	case .Reset:
 		def := DEFAULT_TUNING
-		for p in page.params do tune_value(&s.tuning, p)^ = tune_value(&def, p)^
+		if page.name == "FEEL" {
+			// Every constant a feel is solved through.
+			for pg in tune_pages() do for p in pg.params do if !p.is_feel && feel_solved(p.name) do tune_value(&s.tuning, p)^ = tune_value(&def, p)^
+		}
+		for p in page.params do if !p.is_feel do tune_value(&s.tuning, p)^ = tune_value(&def, p)^
 		tu.dirty_t = 0.01
 		note_input(s, "tune: %s reset", page.name)
 	case .Close:
@@ -264,6 +284,7 @@ tune_changes :: proc(s: ^State) -> string {
 	def := DEFAULT_TUNING
 	sb := strings.builder_make(context.temp_allocator)
 	for page in tune_pages() do for p in page.params {
+		if p.is_feel do continue
 		v, d := tune_value(&s.tuning, p)^, tune_value(&def, p)^
 		if abs(v - d) < 1e-5 do continue
 		fmt.sbprintfln(&sb, "%s: %g, // was %g", p.name, v, d)
@@ -341,6 +362,7 @@ tune_predict :: proc(s: ^State) {
 			if f.ball.vel.x >= bt.run_max - 0.05 {t_run = tt; break}
 		}
 	}
+	for f in Feel do s.tune.feel_now[f] = feel_measure(s.tuning, f)
 	delete(s.tune.predict[0])
 	delete(s.tune.predict[1])
 	s.tune.predict[0] = fmt.aprintf("flick %.1f full %.1f crit %.1f super %.1f dbl %.1f hang %.1f u", flick, full, crit, super, dbl, hang_n)
@@ -400,11 +422,17 @@ draw_tune :: proc(r: ^sdl.Renderer, s: ^State) {
 		p := page.params[pi]
 		y := o.y + f32(i + 2) * row
 		if i % 2 == 0 do fill_rect(r, {o.x, y}, {w, row}, {1, 1, 1, 0.03})
-		v, d := tune_value(&s.tuning, p)^, tune_value(&def, p)^
-		changed := abs(v - d) > 1e-5
+		v, d: f32
+		if p.is_feel {
+			v, d = tu.feel_now[p.feel], feel_default(p.feel)
+		} else {
+			v, d = tune_value(&s.tuning, p)^, tune_value(&def, p)^
+		}
+		changed := abs(v - d) > (p.is_feel ? p.step * 0.5 : 1e-5)
 		short := p.name[strings.index_byte(p.name, '.') + 1:]
 		col: [4]f32 = changed ? {1, 0.85, 0.3, 1} : {1, 1, 1, 0.85}
-		text(r, s, o.x + 8 * pt, y + mid, fmt.ctprintf("%-18s %g", short, v), col)
+		if p.is_feel do text(r, s, o.x + 8 * pt, y + mid, fmt.ctprintf("%-16s %.2f %s", short, v, FEEL_UNITS[p.feel]), col)
+		else do text(r, s, o.x + 8 * pt, y + mid, fmt.ctprintf("%-18s %g", short, v), col)
 		for b in 0 ..< 2 {
 			bx := o.x + w - f32(2 - b) * btn
 			held := tu.held == (b == 0 ? .Minus : .Plus) && tu.held_row == pi
