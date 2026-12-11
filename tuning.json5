@@ -376,9 +376,16 @@
     mercy: 1.2,           // s after a hit when nothing hurts you (you flicker, pass through enemies)
     wound_scale: 0.75,    // wounded, the goo is drawn this big (the hitbox stays the same)
     checkpoint_reach: 0.9, // u from a checkpoint post that touches it
-    splat_time: 0.9,      // s the splat plays...
-    splat_scale: 0.3,     // ...in slow motion (the world's clock times this)
-    fade_time: 0.4,       // s the screen fades out, then in again at the checkpoint
+    splat_time: 1.2,      // s the goo bursts, sticks and runs before it flies back (splat.odin)...
+    splat_scale: 0.3,     // ...the world's clock times this at first (slow motion)...
+    splat_slow: 0.35,     // ...for this many s, then it eases back to full speed
+    drip_speed: 0.6,      // u/s goo on a wall runs down it
+    fly_speed: 30,        // u/s the drops fly back to the checkpoint at (on average)...
+    fly_min: 0.5,         // ...taking at least this many s...
+    fly_max: 1.1,         // ...and at most this many
+    fly_stagger: 0.35,    // how much of the flight the drops' starts are spread over (a swarm)
+    fly_far: 30,          // u: a checkpoint farther than this: the screen fades instead of flying
+    fade_time: 0.4,       // s the screen fades out, then in again (a far checkpoint)
     respawn_mercy: 0.6,   // s of mercy after reforming
     spike_knock: 12,      // u/s you're thrown off spikes
     checkpoint_heals_once: true, // each checkpoint heals once (its orb dims): no walking back to heal

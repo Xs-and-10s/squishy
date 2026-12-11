@@ -12,15 +12,14 @@ Health and the fail loop.
 A hit (a bad bump off an enemy) wounds Squishy: the goo is
 drawn smaller and dimmer, and for health.mercy s nothing hurts him (he
 flickers and passes through enemies). The last hit (health.hits) splats
-him: goo droplets in slow motion, a fade, and he reforms at the last
-checkpoint he touched, healed, with Hang Tap ready. No lives, no game over.
+him (splat.odin): the goo bursts and sticks to everything, then flies back
+and reforms him at the last checkpoint he touched, healed, with Hang Tap
+ready. No lives, no game over.
 Spikes (floor, ceiling, wall) kill in one hit, Mega Man X style
 (health.spikes_kill; off = an ordinary hit), except during mercy.
 Touching a checkpoint post makes it the respawn point and heals (once per
 checkpoint: health.checkpoint_heals_once).
 */
-
-SPLAT_DROPS :: 12
 
 Life :: struct {
 	wounds:     int,
@@ -32,10 +31,12 @@ Life :: struct {
 	fade_in:    f32, // s left of the fade back in after reforming
 	shrink:     f32, // drawn size = 1 - shrink (a spring: grows back with a wobble)
 	shrink_v:   f32,
-	drops:      [SPLAT_DROPS]struct {
-		pos, vel: Vec2,
-		r:        f32,
-	},
+	drops:      [SPLAT_DROPS]Drop, // the splat (splat.odin)...
+	flying:     bool, // ...on their way back to the checkpoint...
+	fly_t:      f32,  // ...for this many s...
+	fly_len:    f32,  // ...out of this many...
+	fly_from:   Vec2, // ...the camera leaving from here...
+	far:        bool, // ...or (too far to fly) the screen fades instead
 }
 
 can_hurt :: proc(s: ^State) -> bool {
@@ -61,23 +62,6 @@ hurt :: proc(s: ^State) {
 	note_input(s, "hurt: wounded")
 }
 
-// The last hit: goo everywhere, then back to the checkpoint.
-splat :: proc(s: ^State) {
-	b := &s.ball
-	l := &s.life
-	l.dying, l.dead_t = true, 0
-	for &d, i in l.drops {
-		a := f32(i) / SPLAT_DROPS * math.TAU + 0.3 * math.sin(f32(i) * 7.1)
-		speed := 6 + 3 * (0.5 + 0.5 * math.sin(f32(i) * 3.7))
-		d.pos = b.pos
-		d.vel = Vec2{math.cos(a), math.sin(a) - 0.6} * speed + b.vel * 0.3
-		d.r = s.tuning.ball.radius * (0.25 + 0.15 * (0.5 + 0.5 * math.cos(f32(i) * 5.3)))
-	}
-	b.vel, b.burst_t, b.hang_t = {}, 0, 0
-	buzz(s, .Splat)
-	note_input(s, "hurt: SPLAT")
-}
-
 respawn_point :: proc(s: ^State) -> Vec2 {
 	r := s.tuning.ball.radius
 	i := s.life.checkpoint - 1
@@ -92,7 +76,7 @@ respawn :: proc(s: ^State) {
 	s.ball = {pos = p, shock_fx = -1}
 	camera_reset(s, p)
 	healed := s.life.healed_at
-	s.life = {checkpoint = cp, healed_at = healed, mercy_t = ht.respawn_mercy, fade_in = ht.fade_time}
+	s.life = {checkpoint = cp, healed_at = healed, mercy_t = ht.respawn_mercy}
 	// Every finger starts over (the touches during the splat were ignored).
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	restore_crumbled(s)
@@ -109,13 +93,7 @@ health_tick :: proc(s: ^State, dt: f32) {
 	l.mercy_t = max(l.mercy_t - dt, 0)
 	l.fade_in = max(l.fade_in - dt, 0)
 	if l.dying {
-		l.dead_t += dt
-		wdt := dt * world_scale(s)
-		for &d in l.drops {
-			d.vel.y += s.tuning.ball.gravity * 0.6 * wdt
-			d.pos += d.vel * wdt
-		}
-		if l.dead_t >= ht.splat_time + ht.fade_time do respawn(s)
+		splat_tick(s, dt)
 		return
 	}
 
@@ -236,23 +214,18 @@ ball_look :: proc(s: ^State) -> (center: Vec2, radius, alpha: f32) {
 	return s.ball.pos + {0, rad * (1 - k)}, rad * k, alpha
 }
 
-draw_splat :: proc(r: ^sdl.Renderer, s: ^State) {
-	if !s.life.dying do return
-	ppu := px_per_u(s)
-	lt := &s.tuning.look
-	a := 1 - clamp(s.life.dead_t / max(s.tuning.health.splat_time, 0.01), 0, 1) * 0.5
-	for d in s.life.drops {
-		p := world_to_px(s, d.pos)
-		soft_ellipse(r, p, {d.r * ppu, 0}, {0, d.r * ppu}, {lt.color_core.r, lt.color_core.g, lt.color_core.b, 0.8 * a}, {lt.color_rim.r, lt.color_rim.g, lt.color_rim.b, 0.6 * a})
-	}
-}
-
 // The fade to and from the checkpoint, over everything but the overlay.
 draw_fade :: proc(r: ^sdl.Renderer, s: ^State) {
 	ht := &s.tuning.health
 	k: f32
-	if s.life.dying do k = clamp((s.life.dead_t - ht.splat_time) / max(ht.fade_time, 0.01), 0, 1)
-	else if s.life.fade_in > 0 do k = s.life.fade_in / max(ht.fade_time, 0.01)
+	l := &s.life
+	fade := max(ht.fade_time, 0.01)
+	if l.dying && l.flying && l.far {
+		// Too far to fly: out, a cut to the checkpoint, and back in.
+		k = l.fly_t < fade ? l.fly_t / fade : 1 - clamp((l.fly_t - fade) / fade, 0, 1)
+	} else if l.fade_in > 0 {
+		k = l.fade_in / fade
+	}
 	if k > 0 do fill_rect(r, {0, 0}, s.screen, {0.02, 0.03, 0.06, k})
 }
 

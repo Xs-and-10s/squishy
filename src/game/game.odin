@@ -242,7 +242,7 @@ update :: proc(s: ^State, dt: f64) {
 // How fast the world's clock runs: kick.hang_scale during a hang tap (heavy
 // slow motion for everything, The Matrix style), else 1.
 world_scale :: proc(s: ^State) -> f32 {
-	if s.life.dying && s.life.dead_t < s.tuning.health.splat_time do return s.tuning.health.splat_scale
+	if s.life.dying && !s.life.flying do return splat_scale(s)
 	return s.ball.hang_t > 0 ? s.tuning.kick.hang_scale : 1
 }
 
