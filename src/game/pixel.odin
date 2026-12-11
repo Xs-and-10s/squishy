@@ -71,6 +71,12 @@ pixel_end :: proc(s: ^State, r: ^sdl.Renderer) {
 	sdl.SetRenderScale(r, 1, 1)
 	sdl.SetRenderTarget(r, nil)
 	dst := sdl.FRect{0, 0, f32(p.w) * p.block, f32(p.h) * p.block}
+	// A hit's knockback stretches the whole picture around Squishy for a
+	// moment (juice.odin; both scales >= 1, so no edge shows).
+	if k := impact_squash(s); k != {1, 1} {
+		o := world_to_px(s, s.ball.pos)
+		dst = {o.x - o.x * k.x, o.y - o.y * k.y, dst.w * k.x, dst.h * k.y}
+	}
 	sdl.RenderTexture(r, p.tex, nil, &dst)
 	p.scale = 1
 }

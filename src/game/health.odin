@@ -54,6 +54,8 @@ hurt :: proc(s: ^State) {
 	s.life.mercy_t = ht.mercy
 	s.ball.hit_flash = 0.3
 	s.stats.ouches += 1
+	impact(s, .Hurt, s.ball.pos, s.ball.vel)
+	impact_knockback(s, s.ball.vel) // (the caller's knockback is already set)
 	if s.life.wounds >= max(ht.hits, 1) {
 		splat(s)
 		return

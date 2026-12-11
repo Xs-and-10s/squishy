@@ -27,7 +27,9 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	// The pixelated look (pixel.odin): the scene goes to a low-res target,
 	// with the camera on its block grid.
 	pixelated := pixel_begin(s, r)
-	cam := pixel_snap_camera(s)
+	cam := s.camera
+	s.camera += impact_shake(s) // (a hit's shake: juice.odin)
+	_ = pixel_snap_camera(s)
 	zl := look_now(s)
 	gradient_rect(r, {0, 0}, s.screen, zl.sky_top, zl.sky_bottom)
 	draw_grid(r, s)
@@ -44,6 +46,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_shrine_back(r, s)
 	draw_disc_pickup(r, s)
 	draw_enemies(r, s)
+	draw_impact_rings(r, s)
 	if !s.life.dying {
 		draw_hang_glow(r, s)
 		c, rad, _ := ball_look(s)
@@ -63,6 +66,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_flows(r, s)
 	draw_zone_weather(r, s)
 	draw_shock(r, s)
+	draw_impact_flash(r, s)
 	draw_fade(r, s)
 	if pixelated do pixel_end(s, r)
 	s.camera = cam
@@ -468,14 +472,16 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt
 		size := Vec2{q.w, q.h} * s.px_per_pt
 		fill_rect(r, p, size, {1, 1, 1, 0.12})
 		cw := f32(sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE) * ts
-		text(r, s, p.x + (size.x - 3 * cw) * 0.5, p.y + (size.y - cw) * 0.5, labels[b], {1, 1, 1, 0.7})
+		label := labels[b]
+		if b == .Juice && !s.tuning.juice.on do label = "jui" // (off: which one is live, for the A/B)
+		text(r, s, p.x + (size.x - 3 * cw) * 0.5, p.y + (size.y - cw) * 0.5, label, {1, 1, 1, 0.7})
 	}
 	stats := fmt.ctprintf("KO %d  blocks %d  ouch %d  hp %d/%d", s.stats.defeated, s.stats.broken, s.stats.ouches, max(s.tuning.health.hits - s.life.wounds, 0), s.tuning.health.hits)
 	text(r, s, x, s.screen.y - line * 1.6 - s.safe[3] * pt * 0.6, stats, {1, 1, 1, 0.5}) // (clear of the home bar)

@@ -65,6 +65,7 @@ Buzz :: enum u8 {
 	Stroke,       // a swim stroke
 	Break_Ice,    // floating ice shatters
 	Rain_Start,   // a dark cloud starts raining
+	Pierce,       // a Hang Tap dash plows through an enemy (juice.odin)
 }
 
 // One tap or buzz, at strength.
@@ -193,6 +194,10 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 	case .Rain_Start:
 		// Far thunder.
 		haptic(s, 0.3, 0.05, 0.05, 0.4)
+	case .Pierce:
+		// Tearing through: a deep rumble under the hit, dying away.
+		haptic(s, 0.9, 0.25, 0.02, 0.16)
+		haptic(s, 0.5, 0.1, 0.18, 0.12)
 	}
 }
 

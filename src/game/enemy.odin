@@ -93,6 +93,7 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 				e.respawn = et.respawn
 				s.stats.defeated += 1
 				buzz(s, .Enemy_Hit)
+				impact(s, .Hazard, e.pos)
 				break
 			}
 		}
@@ -120,6 +121,7 @@ hit_enemy :: proc(s: ^State, i: int, dir: Vec2) {
 		e.respawn = et.respawn
 		s.stats.defeated += 1
 	}
+	impact(s, e.hp <= 0 ? .Kill : .Hit, e.pos, dir)
 }
 
 // The ball touching an enemy's body (not a kick).
@@ -206,6 +208,8 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		if kt.plow_refreshes_hang do b.used_hang = false
 		log_event(s, Kick_Kind.Enemy, e.pos, b.dash_dir)
 		buzz(s, .Enemy_Hit)
+		// A Hang Tap dash (its burst) plowing through: a rumble.
+		if b.burst_t > 0 && !b.bumped && s.tuning.juice.on do buzz(s, .Pierce)
 		return
 	}
 	if !e.spiked && b.vel.y > 0 && n.y < -0.5 && !b.grounded {
@@ -240,6 +244,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		b.burst_t = 0
 		b.vel = {n.x * kt.ram_recoil + b.vel.x * 0.3, min(b.vel.y, -kt.ram_pop)}
 		b.grounded = false
+		impact_knockback(s, b.vel)
 		log_event(s, Kick_Kind.Enemy, e.pos, linalg.normalize0(-n))
 		look_impact(&s.look, n, 12, s.tuning.look)
 		buzz(s, .Enemy_Hit)
@@ -254,6 +259,7 @@ thump_land :: proc(s: ^State) {
 	kt := &s.tuning.kick
 	look_impact(&s.look, {0, -1}, 20, s.tuning.look)
 	buzz(s, .Thump_Land)
+	impact(s, .Thump, s.ball.pos)
 	if kt.thump_radius <= 0 do return
 	for &e, i in s.enemies {
 		if !e.alive || e.fish || e.spiked && !kt.thump_hits_spiked do continue
