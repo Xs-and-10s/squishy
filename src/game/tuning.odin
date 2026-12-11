@@ -448,7 +448,7 @@ DEFAULT_TUNING :: Tuning {
 		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false, semi_drop = 0.25, semi_drop_speed = 3, semi_drop_side = 3,
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, pt_per_inch_ref = 153.33, jump_grow_time = 0.25,
-		coyote = 0.1, coast = 0.3, dash_charge = 0.2, super_jump = 19,
+		coyote = 0.1, coast = 0.3, dash_charge = 0.2, super_jump = 25,
 		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_wait = 0.08, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 14, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
 		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,

@@ -204,6 +204,7 @@ State :: struct {
 	bed:         Sound_Bed, // ...and what the continuous ones should be doing
 	audio_latency: f32,  // s from a sound to the ears (the app fills it in; debug overlay)
 	audio_bluetooth: bool,
+	tune:        Tune, // the live tuning panel (tune.odin)
 	stats:       struct {
 		kicks:     [Kick_Kind]int,
 		defeated:  int,
@@ -242,6 +243,7 @@ update :: proc(s: ^State, dt: f64) {
 		}
 	}
 	look_update(s, f32(dt) * world_scale(s))
+	tune_tick(s, f32(dt))
 }
 
 // How fast the world's clock runs: kick.hang_scale during a hang tap (heavy

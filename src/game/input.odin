@@ -27,6 +27,7 @@ touch :: proc(s: ^State, e: Touch_Event) {
 	// Debug buttons in the overlay's top-right corner (warp, restart). The
 	// touch is never fed to the recognizer, so its moves and lift are
 	// ignored too.
+	if s.tuning.debug_overlay && tune_touch(s, e) do return // the tuning panel's
 	if e.phase == .Down && s.tuning.debug_overlay {
 		for b in Debug_Button do if in_rect(debug_button_rect(s, b), e.pos) {
 			debug_press(s, b)
@@ -244,6 +245,7 @@ Debug_Button :: enum {
 	Warp,    // drop into the sidewind's upwind end, at rest, Hang Tap ready
 	Water,   // drop onto the east bank, by the water
 	Lab,     // drop into the platform lab (left of the island); from there the next lab, and the next
+	Tune,    // open the live tuning panel (tune.odin)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -256,13 +258,19 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	w := s.screen.x / s.px_per_pt
 	gap: f32 = 8
 	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
+	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
 debug_press :: proc(s: ^State, b: Debug_Button) {
+	if b == .Tune {
+		s.tune.open = !s.tune.open
+		return
+	}
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
+	case .Tune:
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}

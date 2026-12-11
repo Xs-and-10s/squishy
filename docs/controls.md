@@ -640,3 +640,11 @@ under it (the iOS "ambient" audio category). `sound.volume` scales
 everything, and `sounds: false` turns it all off. To hear the whole
 vocabulary without the game, run `odin run tools/sfx -- sounds.wav [crush]`,
 which writes every event and then each bed to a WAV file.
+
+## Live tuning (TUN)
+
+The debug overlay's TUN button opens a live tuning panel for the movement
+numbers. Each value has − and + buttons, and the jump heights and run times
+those values produce are shown as you change them. COPY puts your changes
+on the clipboard. The panel and the measured numbers are described in
+docs/movement.md.

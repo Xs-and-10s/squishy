@@ -192,7 +192,7 @@
     enemy_refresh: true,  // kicking an enemy in the air gives back double jump, air dash and hang
     dash_time: 0.2,       // s with no gravity
     dash_charge: 0.2,     // s holding a finger on Squishy's column before a flick E/W dashes
-    super_jump: 19,       // u/s: charged, then N/NE/NW: the super jump (~5 u; a full jump is ~3)
+    super_jump: 25,       // u/s: charged, then N/NE/NW: the super jump (~7.7 u, the highest; a full jump is ~5)
 
     // Hang tap: in the air, touch Squishy's column. Heavy slow motion for
     // hang_time s (once per airtime), then swipe: N high jump, NE/NW oblique
