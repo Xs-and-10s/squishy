@@ -27,6 +27,7 @@ when IS_IOS {
 		sq_disable_editing_gestures :: proc(window: rawptr) ---
 		sq_device_model             :: proc(buf: [^]u8, n: i32) ---
 		sq_native_scale             :: proc() -> f32 ---
+		sq_audio_latency            :: proc(bluetooth: ^b8) -> f32 ---
 	}
 }
 
@@ -62,4 +63,15 @@ haptics_pump :: proc(g: ^game.State) {
 	when IS_IOS {
 		sq_haptic_events(raw_data(hs), i32(len(hs)))
 	}
+}
+
+// How late sound reaches the ears (s), and whether that's over Bluetooth
+// (the debug overlay shows it). Desktop: unknown (0).
+audio_latency :: proc() -> (secs: f32, bluetooth: bool) {
+	when IS_IOS {
+		bt: b8
+		secs = sq_audio_latency(&bt)
+		return secs, bool(bt)
+	}
+	return 0, false
 }

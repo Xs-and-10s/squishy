@@ -41,10 +41,11 @@ Voice :: struct {
 	gain:      f32,
 	delay:     f32, // s before it starts
 	lp:        f32, // Hz: low-pass cutoff (0 = none)
+	hp:        f32, // Hz: high-pass cutoff (0 = none): bright, thin, glassy
 	wobble:    f32, // vibrato depth (fraction of the pitch)...
 	wobble_hz: f32, // ...this fast
 	// Running.
-	t, phase, lp_y: f32,
+	t, phase, lp_y, hp_y: f32,
 	on:        bool,
 }
 
@@ -56,6 +57,7 @@ Sound_Bed :: struct {
 	water:    f32, // 1 underwater
 	hang:     f32, // 1 during the Hang Tap's slow motion
 	rumble:   f32, // 1 while a gate moves
+	rain:     f32, // 0..1: rain (1 in it, less the farther away)
 }
 
 Synth :: struct {
@@ -66,7 +68,8 @@ Synth :: struct {
 	rng:      u32,
 	// Beds' own state.
 	roll_y, roll_y2, air_y, water_y, rumble_y: f32,
-	drone_ph, drone_ph2, rumble_ph: f32,
+	drone_ph, drone_ph2, drone_ph3, drone_y, rumble_ph: f32,
+	rain_y, rain_y2, drop_env, drop_f, drop_ph: f32,
 	// Master.
 	master_y: f32,
 	hold:     f32, // the crusher's held sample...
@@ -142,6 +145,10 @@ voice_sample :: proc(sy: ^Synth, v: ^Voice, dt: f32) -> f32 {
 		v.lp_y += lp_k(v.lp) * (o - v.lp_y)
 		o = v.lp_y
 	}
+	if v.hp > 0 {
+		v.hp_y += lp_k(v.hp) * (o - v.hp_y)
+		o -= v.hp_y
+	}
 	env: f32
 	if v.t < v.attack {
 		env = v.t / v.attack
@@ -168,6 +175,7 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		n.water += (b.water - n.water) * ease
 		n.hang += (b.hang - n.hang) * ease
 		n.rumble += (b.rumble - n.rumble) * ease
+		n.rain += (b.rain - n.rain) * ease
 
 		mix: f32
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)
@@ -193,13 +201,20 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			sy.water_y += lp_k(160) * (noise(sy) - sy.water_y)
 			mix += sy.water_y * n.water * 0.5
 		}
-		// The Hang Tap: a low drone (a fifth) under the slow motion.
+		// The Hang Tap: a deep drone under the slow motion. Two saws a hair
+		// apart (a slow beat) at 41 Hz, low-passed: their overtones carry the
+		// depth on a phone speaker, which can't play 41 Hz itself. A fifth
+		// above, softly.
 		if n.hang > 0.001 {
-			sy.drone_ph += 55 * dt
-			sy.drone_ph2 += 82.5 * dt
+			sy.drone_ph += 41.2 * dt
+			sy.drone_ph2 += 41.7 * dt
+			sy.drone_ph3 += 61.8 * dt
 			sy.drone_ph -= math.floor(sy.drone_ph)
 			sy.drone_ph2 -= math.floor(sy.drone_ph2)
-			mix += (math.sin(math.TAU * sy.drone_ph) + 0.5 * math.sin(math.TAU * sy.drone_ph2)) * t.drone * n.hang
+			sy.drone_ph3 -= math.floor(sy.drone_ph3)
+			raw := (2 * sy.drone_ph - 1) + (2 * sy.drone_ph2 - 1) + 0.4 * math.sin(math.TAU * sy.drone_ph3)
+			sy.drone_y += lp_k(260) * (raw - sy.drone_y)
+			mix += sy.drone_y * t.drone * n.hang
 		}
 		// A gate on the move: a low grinding rumble.
 		if n.rumble > 0.001 {
@@ -207,6 +222,25 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			sy.rumble_ph -= math.floor(sy.rumble_ph)
 			sy.rumble_y += lp_k(140) * (noise(sy) - sy.rumble_y)
 			mix += (sy.rumble_y * 1.2 + (2 * sy.rumble_ph - 1) * 0.08) * n.rumble * 0.4
+		}
+
+		// Rain: a soft hiss, and drops pattering (each a tiny falling blip).
+		if n.rain > 0.001 {
+			x := noise(sy)
+			sy.rain_y += lp_k(5000) * (x - sy.rain_y)
+			sy.rain_y2 += lp_k(700) * (sy.rain_y - sy.rain_y2)
+			mix += (sy.rain_y - sy.rain_y2) * t.rain * n.rain * 0.3
+			if noise(sy) > 1 - 2 * t.rain_drops * n.rain * dt {
+				sy.drop_env = 0.5 + 0.5 * abs(noise(sy))
+				sy.drop_f = 1800 + 1700 * abs(noise(sy))
+			}
+			if sy.drop_env > 0.001 {
+				sy.drop_f *= 1 - 6 * dt // each drop falls in pitch
+				sy.drop_ph += sy.drop_f * dt
+				sy.drop_ph -= math.floor(sy.drop_ph)
+				mix += math.sin(math.TAU * sy.drop_ph) * sy.drop_env * t.rain * n.rain * 0.06
+				sy.drop_env *= 1 - 180 * dt
+			}
 		}
 
 		// The master: muffled, crushed, limited.

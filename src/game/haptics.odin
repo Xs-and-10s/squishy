@@ -63,6 +63,8 @@ Buzz :: enum u8 {
 	Heartbeat,
 	Roll_Tick,
 	Stroke,       // a swim stroke
+	Break_Ice,    // floating ice shatters
+	Rain_Start,   // a dark cloud starts raining
 }
 
 // One tap or buzz, at strength.
@@ -180,6 +182,15 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 		haptic(s, ht.roll * k, 0.55)
 	case .Stroke:
 		haptic(s, 0.25, 0.5)
+	case .Break_Ice:
+		// A shatter: crisp, fast, lighter than stone.
+		haptic(s, 0.8, 1)
+		haptic(s, 0.5, 1, 0.02)
+		haptic(s, 0.35, 1, 0.045)
+		haptic(s, 0.2, 1, 0.08)
+	case .Rain_Start:
+		// Far thunder.
+		haptic(s, 0.3, 0.05, 0.05, 0.4)
 	}
 }
 

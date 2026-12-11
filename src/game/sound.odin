@@ -54,10 +54,18 @@ sound_tick :: proc(s: ^State) {
 	}
 	if !b.grounded && !b.in_water {
 		rel := linalg.length(b.vel - wind_at(s, b.pos))
-		bed.air = clamp((rel - 6) / 22, 0, 1)
+		bed.air = clamp((rel - 14) / 18, 0, 1) // (not on a plain jump: only real speed)
 		if b.form == .Disc do bed.air = min(bed.air * 1.4 + 0.1, 1)
 	}
 	if b.in_water do bed.water = 1
+	// Rain: loudest in it, fading out with distance (from where you are).
+	for k in s.room.blocks[:s.room.block_n] {
+		if k.kind != .Storm || k.t <= 0 do continue
+		a := rain_area(s, k)
+		d := linalg.length(closest_point(a, b.pos) - b.pos)
+		near := max(s.tuning.sound.rain_near, 0.1)
+		bed.rain = max(bed.rain, clamp(1 - d / near, 0, 1) * min(k.t / 0.5, 1)) // (dies away at the end)
+	}
 	if b.hang_t > 0 do bed.hang = 1
 	for k in s.room.blocks[:s.room.block_n] {
 		if k.kind == .Gate && (k.gate == .Opening && k.at < 1 || k.gate == .Closing) do bed.rumble = 1
@@ -74,8 +82,10 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Sine, f0 = 150, f1 = 55, dur = 0.07 + 0.1 * k, gain = 0.25 + 0.45 * k})
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.04 + 0.05 * k, gain = 0.35 * k, lp = 700})
 	case .Jump:
-		// A bloop, up.
-		v(sy, {wave = .Sine, f0 = 240, f1 = 560, dur = 0.13, gain = 0.35, wobble = 0.04, wobble_hz = 30})
+		// A soft push off the ground, then a bouncy bloop up (a wobble that
+		// settles, like a rubber ball leaving the floor).
+		v(sy, {wave = .Sine, f0 = 170, f1 = 110, dur = 0.05, gain = 0.3})
+		v(sy, {wave = .Sine, f0 = 210, f1 = 470, dur = 0.12, gain = 0.32, attack = 0.008, delay = 0.012, wobble = 0.07, wobble_hz = 22, curve = 2.5})
 	case .Double_Jump:
 		v(sy, {wave = .Sine, f0 = 320, f1 = 640, dur = 0.09, gain = 0.3})
 		v(sy, {wave = .Sine, f0 = 440, f1 = 900, dur = 0.12, gain = 0.3, delay = 0.05, wobble = 0.04, wobble_hz = 30})
@@ -99,13 +109,20 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 	case .Skid:
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.13, gain = 0.2, lp = 3200, attack = 0.02, curve = 1})
 	case .Hang:
-		// The world drops into slow motion: a falling swell.
+		// The world drops into slow motion: a falling swell, and a deep boom
+		// that the drone (a bed) then holds.
 		v(sy, {wave = .Sine, f0 = 620, f1 = 140, dur = 0.38, gain = 0.3, attack = 0.02})
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.3, gain = 0.18, lp = 700, attack = 0.05})
+		v(sy, {wave = .Saw, f0 = 82, f1 = 41, dur = 0.6, gain = 0.35, lp = 320, attack = 0.03, curve = 1.5})
+		v(sy, {wave = .Sine, f0 = 70, f1 = 40, dur = 0.5, gain = 0.4, attack = 0.02})
 	case .Hang_Move:
-		// The launch: a zip.
-		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.14, gain = 0.4, lp = 6000})
-		v(sy, {wave = .Sine, f0 = 160, f1 = 950, dur = 0.16, gain = 0.35})
+		// The launch: a pop (a punchy burst of air and a low kick), then the
+		// zip away.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.06, gain = 0.6, lp = 3500, attack = 0.001, curve = 3})
+		v(sy, {wave = .Sine, f0 = 180, f1 = 48, dur = 0.14, gain = 0.6, attack = 0.001})
+		v(sy, {wave = .Square, f0 = 120, f1 = 50, dur = 0.08, gain = 0.2, lp = 900, attack = 0.001})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.16, gain = 0.3, lp = 6000, delay = 0.03})
+		v(sy, {wave = .Sine, f0 = 200, f1 = 950, dur = 0.16, gain = 0.28, delay = 0.03})
 	case .Dash:
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.16, gain = 0.35, lp = 5000, attack = 0.01})
 		v(sy, {wave = .Saw, f0 = 130, f1 = 60, dur = 0.11, gain = 0.15, lp = 900})
@@ -157,13 +174,32 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Sine, f0 = 720, f1 = 480, dur = 0.12, gain = 0.4})
 		v(sy, {wave = .Triangle, f0 = 1440, f1 = 1440, dur = 0.18, gain = 0.12, curve = 3})
 	case .Crack:
-		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.03, gain = 0.35, lp = 7000})
-		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.02, gain = 0.25, lp = 7000, delay = 0.03})
+		// Ice cracking: a bright tick and a short crystal ring.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.025, gain = 0.4, hp = 3000})
+		v(sy, {wave = .Sine, f0 = 2637, f1 = 2630, dur = 0.25, gain = 0.07, curve = 3})
+		v(sy, {wave = .Sine, f0 = 4180, f1 = 4170, dur = 0.18, gain = 0.05, curve = 3, delay = 0.01})
 	case .Break:
-		// A crunch, and the bits.
-		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.13, gain = 0.5, lp = 3200})
-		v(sy, {wave = .Square, f0 = 140, f1 = 60, dur = 0.1, gain = 0.2, lp = 1000})
-		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.05, gain = 0.3, lp = 5000, delay = 0.06})
+		// Stone: a heavy crunch, grit after it, and a low rumble.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.16, gain = 0.55, lp = 2600, attack = 0.001})
+		v(sy, {wave = .Sine, f0 = 95, f1 = 38, dur = 0.3, gain = 0.55, attack = 0.002})
+		v(sy, {wave = .Square, f0 = 110, f1 = 45, dur = 0.18, gain = 0.22, lp = 700})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.45, gain = 0.3, lp = 300, attack = 0.02, curve = 1.5})
+		for i in 0 ..< 4 {
+			fi := f32(i)
+			v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.035, gain = 0.3 - 0.05 * fi, lp = 2000 + 600 * fi, delay = 0.05 + 0.04 * fi + 0.01 * f32(i % 2)})
+		}
+	case .Break_Ice:
+		// Crystal shattering: a bright crack, then a shower of ringing
+		// shards. Pure, high, inharmonic partials that ring a moment (crystal);
+		// little of glass's harsh noise.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.05, gain = 0.45, hp = 2500, attack = 0.001})
+		v(sy, {wave = .Sine, f0 = 140, f1 = 70, dur = 0.08, gain = 0.25})
+		partials := [?]f32{2093, 2794, 3520, 4186, 5274, 3136, 2349, 4699, 3951, 2637}
+		for f, i in partials {
+			fi := f32(i)
+			v(sy, {wave = .Sine, f0 = f, f1 = f * 0.995, dur = 0.25 + 0.05 * f32(i % 3), gain = 0.09 - 0.004 * fi, curve = 3, delay = 0.01 + 0.028 * fi + 0.008 * f32(i % 2)})
+		}
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.3, gain = 0.08, hp = 6000, delay = 0.03, curve = 2})
 	case .Crumble_Wake:
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.25, gain = 0.2, lp = 500, attack = 0.05, curve = 1})
 	case .Switch:
@@ -171,10 +207,24 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Square, f0 = 880, f1 = 880, dur = 0.05, gain = 0.14, lp = 3000})
 		v(sy, {wave = .Square, f0 = 1320, f1 = 1320, dur = 0.07, gain = 0.14, lp = 3000, delay = 0.05})
 	case .Button:
-		v(sy, {wave = .Triangle, f0 = 660, f1 = 600, dur = 0.06, gain = 0.25})
+		// A chunky press (a click and a clunk as it goes down), then the
+		// timer starting: two notes, up.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.015, gain = 0.35, hp = 2000})
+		v(sy, {wave = .Square, f0 = 160, f1 = 90, dur = 0.07, gain = 0.25, lp = 900})
+		v(sy, {wave = .Sine, f0 = 140, f1 = 80, dur = 0.09, gain = 0.4})
+		v(sy, {wave = .Triangle, f0 = 392, f1 = 392, dur = 0.09, gain = 0.2, delay = 0.08})
+		v(sy, {wave = .Triangle, f0 = 587, f1 = 590, dur = 0.18, gain = 0.2, delay = 0.15})
 	case .Plate:
-		v(sy, {wave = .Sine, f0 = 120, f1 = 60, dur = 0.2, gain = 0.5})
-		v(sy, {wave = .Triangle, f0 = 440, f1 = 440, dur = 0.12, gain = 0.2, delay = 0.08})
+		// A heavy iron plate slammed down: a deep boom, the plate ringing
+		// (inharmonic, metallic), and the latch catching.
+		v(sy, {wave = .Sine, f0 = 85, f1 = 34, dur = 0.4, gain = 0.65, attack = 0.002})
+		v(sy, {wave = .Saw, f0 = 90, f1 = 40, dur = 0.3, gain = 0.3, lp = 380, attack = 0.002})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.08, gain = 0.4, lp = 1200, attack = 0.001})
+		v(sy, {wave = .Triangle, f0 = 233, f1 = 231, dur = 0.7, gain = 0.12, curve = 2.5})
+		v(sy, {wave = .Sine, f0 = 371, f1 = 369, dur = 0.55, gain = 0.08, curve = 2.5})
+		v(sy, {wave = .Sine, f0 = 587, f1 = 585, dur = 0.4, gain = 0.05, curve = 3})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.02, gain = 0.3, hp = 1500, delay = 0.16})
+		v(sy, {wave = .Square, f0 = 300, f1 = 200, dur = 0.04, gain = 0.12, lp = 1500, delay = 0.16})
 	case .Gate_Opens:
 		v(sy, {wave = .Triangle, f0 = 330, f1 = 495, dur = 0.15, gain = 0.18})
 	case .Gate_Locks:
@@ -185,6 +235,10 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 	case .Heartbeat:
 		v(sy, {wave = .Sine, f0 = 62, f1 = 45, dur = 0.1, gain = 0.4})
 		v(sy, {wave = .Sine, f0 = 58, f1 = 42, dur = 0.1, gain = 0.28, delay = 0.13})
+	case .Rain_Start:
+		// Far thunder: a low roll that swells and fades.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 1.4, gain = 0.45, lp = 180, attack = 0.25, curve = 2})
+		v(sy, {wave = .Saw, f0 = 48, f1 = 36, dur = 1.1, gain = 0.15, lp = 220, attack = 0.2, delay = 0.1})
 	case .Roll_Tick:
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.015, gain = 0.05 + 0.05 * k, lp = 1600})
 	}

@@ -13,6 +13,7 @@
 // controller out. SDL already defers the screen-edge gestures
 // (SDL_HINT_IOS_HIDE_HOME_INDICATOR, set in app.odin).
 
+#import <AVFoundation/AVFoundation.h>
 #import <CoreHaptics/CoreHaptics.h>
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -146,4 +147,22 @@ void sq_device_model(char *buf, int n) {
 
 float sq_native_scale(void) {
     return (float)UIScreen.mainScreen.nativeScale;
+}
+
+// Audio: how late sound reaches the ears (s): the route's output latency plus
+// the IO buffer. Bluetooth headphones add a lot (their codec and radio
+// buffer), and no app can take that away; this is for the debug overlay.
+float sq_audio_latency(bool *bluetooth) {
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    BOOL bt = NO;
+    for (AVAudioSessionPortDescription *port in session.currentRoute.outputs) {
+        NSString *type = port.portType;
+        if ([type isEqualToString:AVAudioSessionPortBluetoothA2DP] ||
+            [type isEqualToString:AVAudioSessionPortBluetoothLE] ||
+            [type isEqualToString:AVAudioSessionPortBluetoothHFP]) {
+            bt = YES;
+        }
+    }
+    if (bluetooth) *bluetooth = bt;
+    return (float)(session.outputLatency + session.IOBufferDuration);
 }

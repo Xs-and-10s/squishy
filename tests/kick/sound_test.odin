@@ -7,7 +7,7 @@ import "core:testing"
 import game "../../src/game"
 
 // An event's sound on its own: n s of samples.
-render_event :: proc(kind: game.Buzz, scale: f32 = 1, secs: f32 = 0.8, t := game.DEFAULT_TUNING.sound) -> []f32 {
+render_event :: proc(kind: game.Buzz, scale: f32 = 1, secs: f32 = 1.8, t := game.DEFAULT_TUNING.sound) -> []f32 {
 	sy := new(game.Synth)
 	defer free(sy)
 	game.synth_init(sy, t)
@@ -45,7 +45,7 @@ every_event_has_a_sound :: proc(t: ^testing.T) {
 		testing.expectf(t, p > 0.02, "%v: silent (%v)", k, p)
 		testing.expectf(t, p <= 1 && !math.is_nan(p), "%v: clips (%v)", k, p)
 		tail := out[len(out) - 2400:]
-		testing.expectf(t, peak(tail) < 1e-3, "%v: still sounding at 0.75 s", k)
+		testing.expectf(t, peak(tail) < 1e-3, "%v: still sounding at 1.75 s", k)
 	}
 }
 
@@ -129,7 +129,7 @@ phone_beds_follow_the_game :: proc(t: ^testing.T) {
 
 	air := phone_air()
 	defer free(air)
-	air.ball.vel = {0, 18}
+	air.ball.vel = {14, 18}
 	thumb_frame(air)
 	testing.expectf(t, air.bed.air > 0.3, "air rushing past (%v)", air.bed.air)
 	band := thumb_down(air, 2, ball_pt(air))
@@ -173,4 +173,62 @@ synth_muffle_and_crush :: proc(t: ^testing.T) {
 	testing.expectf(t, len(levels) < 40, "crushed to few levels (%v)", len(levels))
 	// Beds ease in: no click on the first sample.
 	testing.expect(t, abs(open[0]) < 0.01, "eases in")
+}
+
+// Mark's round 1: ice shatters like crystal (high, ringing), not like stone;
+// stone breaks heavier and deeper than before.
+@(test)
+ice_breaks_like_crystal :: proc(t: ^testing.T) {
+	ice, stone := render_event(.Break_Ice), render_event(.Break)
+	defer delete(ice)
+	defer delete(stone)
+	testing.expectf(t, roughness(ice) > roughness(stone) * 1.5, "ice is brighter (%v vs %v)", roughness(ice), roughness(stone))
+	// It rings: still sounding at 0.3 s, where stone's crunch is mostly a rumble.
+	ring := ice[int(0.3 * game.SYNTH_RATE):int(0.35 * game.SYNTH_RATE)]
+	testing.expectf(t, peak(ring) > 0.01, "rings (%v)", peak(ring))
+	// Breaking floating ice queues the crystal sound.
+	s := setup({20, 29.5})
+	defer free(s)
+	i := block_near(s, .Ice, {70.5, 26})
+	game.take_sfx(s)
+	for _ in 0 ..< 3 do game.hit_block(s, i)
+	testing.expect(t, has_sfx(s, .Break_Ice) && !has_sfx(s, .Break), "ice: crystal")
+}
+
+// Landing on a dark cloud starts the rain with far thunder; the rain is
+// heard in it, fainter nearby, not at all far away.
+@(test)
+rain_has_its_own_sound :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.take_sfx(s)
+	s.ball.pos, s.ball.vel = {93, 5.4}, {}
+	found := false
+	for _ in 0 ..< 120 {
+		game.tick(s, DT)
+		if has_sfx(s, .Rain_Start) {found = true; break}
+	}
+	testing.expect(t, found, "thunder as it starts")
+	run(s, 0.5)
+	on := s.bed.rain
+	testing.expectf(t, on > 0.8, "on the cloud: right by the rain (%v)", on)
+	s.ball.pos, s.ball.vel = {93, 14}, {}
+	s.ball.grounded = false
+	game.tick(s, DT)
+	testing.expectf(t, s.bed.rain > 0.9, "in it (%v)", s.bed.rain)
+	s.ball.pos = {101, 14} // 6 u beside it
+	game.tick(s, DT)
+	testing.expectf(t, s.bed.rain > 0.1 && s.bed.rain < 0.6, "fainter beside it (%v)", s.bed.rain)
+	s.ball.pos = {130, 14}
+	game.tick(s, DT)
+	testing.expect_value(t, s.bed.rain, f32(0))
+	// The synth makes it: a hiss with drops.
+	sy := new(game.Synth)
+	defer free(sy)
+	game.synth_init(sy, game.DEFAULT_TUNING.sound)
+	sy.bed = {rain = 1}
+	out := make([]f32, game.SYNTH_RATE)
+	defer delete(out)
+	game.synth_render(sy, out)
+	testing.expectf(t, peak(out[4800:]) > 0.05, "audible (%v)", peak(out[4800:]))
 }

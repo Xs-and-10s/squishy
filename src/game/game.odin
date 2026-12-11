@@ -202,6 +202,8 @@ State :: struct {
 	sfx:         [MAX_SFX]Sfx, // this frame's sounds (sound.odin)...
 	sfx_n:       int,
 	bed:         Sound_Bed, // ...and what the continuous ones should be doing
+	audio_latency: f32,  // s from a sound to the ears (the app fills it in; debug overlay)
+	audio_bluetooth: bool,
 	stats:       struct {
 		kicks:     [Kick_Kind]int,
 		defeated:  int,

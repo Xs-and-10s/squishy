@@ -13,16 +13,23 @@ import sdl "vendor:sdl3"
 
 import "game"
 
-AUDIO_AHEAD :: 0.04 // s queued ahead of the device
+AUDIO_AHEAD :: 0.012 // s queued ahead of the device (beyond this frame)
+
+// The device's own buffer, in sample frames. SDL's default (1024 at 48 kHz,
+// 3 buffers) adds ~64 ms; 256 frames (SDL keeps >= 15 ms queued: 6 buffers)
+// adds ~32 ms.
+AUDIO_FRAMES :: "256"
 
 Audio :: struct {
 	stream: ^sdl.AudioStream,
+	check:  f32, // s to the next latency check
 	synth:  game.Synth,
 	buf:    [4096]f32,
 }
 
 audio_init :: proc(a: ^Audio, t: game.Sound_Tuning) {
 	game.synth_init(&a.synth, t)
+	sdl.SetHint(sdl.HINT_AUDIO_DEVICE_SAMPLE_FRAMES, AUDIO_FRAMES)
 	spec := sdl.AudioSpec{format = .F32, channels = 1, freq = game.SYNTH_RATE}
 	a.stream = sdl.OpenAudioDeviceStream(sdl.AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nil, nil)
 	if a.stream == nil {
@@ -45,6 +52,11 @@ audio_pause :: proc(a: ^Audio, paused: bool) {
 audio_pump :: proc(a: ^Audio, g: ^game.State, dt: f32) {
 	events := game.take_sfx(g)
 	if a.stream == nil do return
+	a.check -= dt
+	if a.check <= 0 {
+		a.check = 1 // (headphones come and go)
+		g.audio_latency, g.audio_bluetooth = audio_latency()
+	}
 	sy := &a.synth
 	sy.tuning = g.tuning.sound
 	sy.bed = g.bed

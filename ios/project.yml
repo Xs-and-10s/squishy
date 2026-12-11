@@ -33,6 +33,7 @@ targets:
       - framework: ../vendor/SDL3.xcframework
         embed: true
         codeSign: true
+      - sdk: AVFoundation.framework
       - sdk: CoreHaptics.framework
       - sdk: UIKit.framework
 

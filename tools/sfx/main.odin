@@ -18,7 +18,7 @@ main :: proc() {
 	if len(os.args) > 2 do t.crush, _ = strconv.parse_f32(os.args[2])
 	sy := new(game.Synth)
 	game.synth_init(sy, t)
-	gap := game.SYNTH_RATE * 7 / 10
+	gap := game.SYNTH_RATE * 9 / 10
 	samples: [dynamic]i16
 	buf := make([]f32, gap)
 	for k in game.Buzz {
@@ -27,9 +27,9 @@ main :: proc() {
 		for x in buf do append(&samples, i16(clamp(x, -1, 1) * 32767))
 		fmt.printfln("%5.1f s  %v", f32(len(samples) - gap) / game.SYNTH_RATE, k)
 	}
-	// The beds, a second each: roll, ice, air, water, hang, rumble.
-	beds := []game.Sound_Bed{{roll = 0.8}, {roll_ice = 0.8}, {air = 0.8}, {water = 1}, {hang = 1}, {rumble = 1}}
-	names := []string{"roll", "ice", "air", "water", "hang drone", "gate rumble"}
+	// The beds, a second each: roll, ice, air, water, hang, rumble, rain.
+	beds := []game.Sound_Bed{{roll = 0.8}, {roll_ice = 0.8}, {air = 0.8}, {water = 1}, {hang = 1}, {rumble = 1}, {rain = 1}}
+	names := []string{"roll", "ice", "air", "water", "hang drone", "gate rumble", "rain"}
 	one := make([]f32, game.SYNTH_RATE)
 	for b, i in beds {
 		fmt.printfln("%5.1f s  bed: %s", f32(len(samples)) / game.SYNTH_RATE, names[i])
