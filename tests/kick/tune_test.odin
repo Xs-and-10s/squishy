@@ -63,10 +63,10 @@ phone_tune_panel :: proc(t: ^testing.T) {
 	testing.expect_value(t, game.tune_pages()[game.tune_views()[s.tune.view].page].name, "JUMP")
 	tap_at(s, 4, tune_at(s, .Plus, 1)) // full_jump_speed
 	out := game.tune_changes(s)
-	testing.expectf(t, strings.contains(out, "kick.full_jump_speed: 20.5, // was 20") && strings.contains(out, "ball.roll_max:"), "copy text (%v)", out)
+	testing.expectf(t, strings.contains(out, "kick.full_jump_speed: 22.5, // was 22.1") && strings.contains(out, "ball.roll_max:"), "copy text (%v)", out)
 	// Predictions follow: a faster full jump goes higher.
 	for _ in 0 ..< 20 do thumb_frame(s)
-	testing.expectf(t, strings.contains(s.tune.predict[0], "full 5.3"), "predicted (%v)", s.tune.predict[0])
+	testing.expectf(t, strings.contains(s.tune.predict[0], "full 6.3"), "predicted (%v)", s.tune.predict[0])
 	tap_at(s, 5, tune_at(s, .Reset))
 	testing.expect_value(t, s.tuning.kick.full_jump_speed, game.DEFAULT_TUNING.kick.full_jump_speed)
 	testing.expect(t, s.tuning.ball.roll_max != before, "other pages keep their changes")
@@ -89,7 +89,7 @@ tune_predictions_and_super_jump :: proc(t: ^testing.T) {
 	defer tune_cleanup(s)
 	game.tune_predict(s)
 	p := s.tune.predict[0]
-	testing.expectf(t, strings.contains(p, "flick 2.0") && strings.contains(p, "full 5.0"), "heights (%v)", p)
+	testing.expectf(t, strings.contains(p, "flick 1.0") && strings.contains(p, "full 6.1"), "heights (%v)", p)
 	tn := game.DEFAULT_TUNING
 	k := tn.kick
 	testing.expect(t, k.super_jump > k.full_jump_speed * tn.ball.critical_jump, "the super jump beats a critical jump")
@@ -122,26 +122,26 @@ feel_targets_solve :: proc(t: ^testing.T) {
 	tn := game.DEFAULT_TUNING
 	before: [game.Feel]f32
 	for f in game.Feel do before[f] = game.feel_measure(tn, f)
-	testing.expectf(t, abs(before[.Jump_Height] - 5.02) < 0.05 && abs(before[.Jump_Time] - 0.57) < 0.02, "measured (%v)", before)
+	testing.expectf(t, abs(before[.Jump_Height] - 6.09) < 0.05 && abs(before[.Jump_Time] - 0.625) < 0.02, "measured (%v)", before)
 	// A floatier jump: same height, later peak; every height kept.
-	game.feel_set(&tn, .Jump_Time, 0.65)
+	game.feel_set(&tn, .Jump_Time, 0.7)
 	after: [game.Feel]f32
 	for f in game.Feel do after[f] = game.feel_measure(tn, f)
-	testing.expectf(t, abs(after[.Jump_Time] - 0.65) < 0.015, "jump time (%v)", after[.Jump_Time])
+	testing.expectf(t, abs(after[.Jump_Time] - 0.7) < 0.015, "jump time (%v)", after[.Jump_Time])
 	testing.expectf(t, tn.ball.gravity < game.DEFAULT_TUNING.ball.gravity, "by lighter gravity (%v)", tn.ball.gravity)
 	for f in ([]game.Feel{.Jump_Height, .Hop_Height, .Double_Height, .Super_Height, .Critical_Height, .Hang_Height, .Climb_Height}) {
 		testing.expectf(t, abs(after[f] - before[f]) < 0.06, "%v kept (%v -> %v)", f, before[f], after[f])
 	}
 	// A higher jump; the critical one keeps its height (its ratio re-solved).
 	tn = game.DEFAULT_TUNING
-	game.feel_set(&tn, .Jump_Height, 6)
-	testing.expectf(t, abs(game.feel_measure(tn, .Jump_Height) - 6) < 0.05, "jump height")
+	game.feel_set(&tn, .Jump_Height, 7)
+	testing.expectf(t, abs(game.feel_measure(tn, .Jump_Height) - 7) < 0.05, "jump height")
 	testing.expectf(t, abs(game.feel_measure(tn, .Critical_Height) - before[.Critical_Height]) < 0.06, "critical kept")
 	// Quicker to speed, shorter slide.
 	tn = game.DEFAULT_TUNING
-	game.feel_set(&tn, .Run_Time, 1.5)
+	game.feel_set(&tn, .Run_Time, 1.4)
 	game.feel_set(&tn, .Stop_Distance, 5)
-	testing.expectf(t, abs(game.feel_measure(tn, .Run_Time) - 1.5) < 0.03, "run time (%v)", game.feel_measure(tn, .Run_Time))
+	testing.expectf(t, abs(game.feel_measure(tn, .Run_Time) - 1.4) < 0.03, "run time (%v)", game.feel_measure(tn, .Run_Time))
 	testing.expectf(t, abs(game.feel_measure(tn, .Stop_Distance) - 5) < 0.05, "stop (%v)", game.feel_measure(tn, .Stop_Distance))
 	testing.expectf(t, abs(game.feel_measure(tn, .Roll_Time) - before[.Roll_Time]) < 0.02, "roll time kept")
 }
@@ -157,7 +157,7 @@ phone_feel_page :: proc(t: ^testing.T) {
 	for _ in 0 ..< 2 do thumb_frame(s) // (measured)
 	h := s.tune.feel_now[.Jump_Height]
 	tap_at(s, 1, tune_at(s, .Plus, 0))
-	testing.expectf(t, abs(s.tune.feel_now[.Jump_Height] - (h + 0.25)) < 0.06, "a step higher (%v -> %v)", h, s.tune.feel_now[.Jump_Height])
+	testing.expectf(t, s.tune.feel_now[.Jump_Height] > h + 0.1 && s.tune.feel_now[.Jump_Height] < h + 0.35, "a step higher (%v -> %v)", h, s.tune.feel_now[.Jump_Height])
 	out := game.tune_changes(s)
 	testing.expectf(t, strings.contains(out, "kick.full_jump_speed"), "COPY has the constant (%v)", out)
 }

@@ -9,39 +9,52 @@ same numbers live as you change values (see the end of this file).
 
 | Move | Launch (u/s) | Rise | Apex at | Airtime |
 |---|---|---|---|---|
-| Flick jump (short swipe) | `ground_speed` 12.5 | 2.0 | 0.39 s | 0.76 s |
-| Full jump (0.75 in swipe) | `full_jump_speed` 20 | 5.0 | 0.57 s | 1.12 s |
-| Critical full jump (rolling 12.5+) | 20 × `critical_jump` 1.2 | 7.1 | 0.67 s | 1.33 s |
-| Super jump (charged, N) | `super_jump` 25 | 7.7 | 0.70 s | 1.39 s |
-| Plain double jump | `double_jump_speed` 11 | 1.6 | 0.35 s | |
-| Hang Tap N (from rest) | burst 32 for 0.12 s, then 14 | 6.5 | | |
-| Hang Tap NE (from rest) | burst 32, then 11 | 3.7 up, 8.3 across | | |
-| Hang Tap E dash (from rest) | burst 32, then 12 | 12.9 across to the floor 2 u below | | |
-| Same-wall jump (climb) | `samewall_up` 12 | 1.9 | | |
-| Opposite-wall jump | `oppo_up` 14 / `oppo_out` 10 | 2.5 up, 7.8 across | | |
+| Flick jump (short swipe) | `ground_speed` 8.6 | 1.0 | 0.29 s | 0.57 s |
+| Full jump (0.75 in swipe) | `full_jump_speed` 22.1 | 6.1 | 0.62 s | 1.20 s |
+| Critical full jump (rolling 12.5+) | 22.1 × `critical_jump` 1.29 | 10.0 | 0.78 s | 1.57 s |
+| Super jump (charged, N) | `super_jump` 29.5 | 10.6 | 0.81 s | 1.63 s |
+| Plain double jump | `double_jump_speed` 18.8 | 4.5 | 0.55 s | |
+| Hang Tap N (from rest) | burst 32 for 0.12 s, then `hang_high_carry` 20.75 | 9.4 | | |
+| Hang Tap NE (from rest) | burst 32, then 11 | 3.7 up, 8.3 across (before the A/B round) | | |
+| Hang Tap E dash (from rest) | burst 32, then 12 | 12.9 across to the floor 2 u below (before the A/B round) | | |
+| Same-wall jump (climb) | `samewall_up` 10.6 | 1.5 | | |
+| Opposite-wall jump | `oppo_up` 14 / `oppo_out` 10 | 2.5 up, 7.8 across (before the A/B round) | | |
 | Attack pop (thump / down-dash on an enemy) | `attack_pop` 20 | 5.0 | | |
 | Enemy pop (after any hit, in the air) | `enemy_pop` 9 | 1.1 | | |
 
-A full jump holding the run covers 10.0 u at `roll_max` (9 u/s) and 14.4 u
-at `run_max` (14 u/s); a critical one at run_max covers 16.9 u.
+A full jump holding the run covers 10.8 u at `roll_max` (9 u/s) and 15.4 u
+at `run_max` (14 u/s); a critical one at run_max covers 19.5 u.
 
 ## Running
 
-- 0 to `roll_max` 9 u/s: 0.33 s (1.5 u).
-- Then to `run_max` 14 u/s: 1.97 s in all (20.5 u). Critical speed
-  (12.5) comes at about 1.4 s.
-- Letting go at 14 u/s: stops in 0.79 s, 7.5 u (`coast` 0.3 s, then
-  `ground_friction` 28).
+- 0 to `roll_max` 9 u/s: 0.25 s (1.2 u), `roll_accel` 37.
+- Then to `run_max` 14 u/s: 1.78 s in all (18.9 u), `run_accel` 3.25.
+  Critical speed (12.5) comes at about 1.3 s.
+- Letting go at 14 u/s: stops in 0.73 s, 7.1 u (`coast` 0.3 s, then
+  `ground_friction` 32).
 - Reversing at 9 u/s: stops in 0.09 s, 0.3 u (`brake` 80 × `skid` 1.5).
-- Air turnaround from 9 to −9 u/s: 0.34 s (`air_brake` 70, then
-  `air_accel` 42).
+- Air turn (the FEEL page's turn time): 0.43 s. `air_brake` is 1 now, so
+  the turn is `air_accel` 42 alone.
 
 ## Gravity
 
-`gravity` 38 rising, × `fall_gravity` 1.5 falling, `max_fall` 18. Inside
+`gravity` 38 rising, × `fall_gravity` 2.07 falling, `max_fall` 18. Inside
 `apex_band` 3 u/s of the apex, gravity × `apex_gravity` 0.5 (the apex hang).
 
 ## Changed in this pass
+
+- **Mark's A/B picks (2026-12-11),** after 18+ blind rounds, are the new
+  defaults: `roll_accel` 28 → 37, `run_accel` 3 → 3.25,
+  `ground_friction` 28 → 32, `ground_speed` 12.5 → 8.6,
+  `full_jump_speed` 20 → 22.1, `critical_jump` 1.2 → 1.29,
+  `super_jump` 25 → 29.5, `double_jump_speed` 11 → 18.8,
+  `fall_gravity` 1.5 → 2.07, `air_brake` 70 → 1, `samewall_up` 12 → 10.6,
+  `hang_high_carry` 14 → 20.75. The tables above are re-measured with them.
+- **The thumb fence caps rolling too.** With the quicker `roll_accel`,
+  rolling out-pushed the fence's easing, so pulling the thumb in no longer
+  slowed you. Rolling now never builds past the fence's cap.
+- **Lab 2's ride platform** stops 1 u from the top ledge (was 2 u): with
+  the heavier fall, rolling straight off it dropped short of the ledge.
 
 - **`super_jump` 19 → 25.** It was 4.6 u, lower than a plain full jump
   (5.0) once full jumps grew. Now it is the highest ground jump (7.7 u),

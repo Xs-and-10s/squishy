@@ -319,7 +319,11 @@ ball_forces :: proc(s: ^State, dt: f32) {
 	} else if b.grounded {
 		// Let go of a direction: a short coast before friction, so lifting the
 		// move thumb to swipe doesn't lose critical speed.
-		roll(s, dt, bt.roll_accel * ground_grip(s, true), bt.roll_max, b.coast_t > 0 ? 0 : bt.ground_friction * ground_grip(s))
+		// The thumb's fence also caps what rolling builds to, so a quick roll
+		// can't out-push the fence easing you down.
+		top := bt.roll_max
+		if cap := fence_speed(s); cap > 0 && b.move != 0 do top = min(top, cap)
+		roll(s, dt, bt.roll_accel * ground_grip(s, true), top, b.coast_t > 0 ? 0 : bt.ground_friction * ground_grip(s))
 		// Keep holding at top speed and it keeps building, slowly, to run_max.
 		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < bt.run_max {
 			b.vel.x += b.move * bt.run_accel * dt

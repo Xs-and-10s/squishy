@@ -101,13 +101,13 @@
     radius: 0.45,
     gravity: 38,
     max_fall: 18,         // never fall faster than this (slow enough to steer)
-    roll_accel: 28,       // holding left/right on the ground
+    roll_accel: 37,       // holding left/right on the ground
     roll_max: 9,          // top speed from rolling at first...
-    run_accel: 3,         // ...keep holding and it keeps building, slowly...
+    run_accel: 3.25,         // ...keep holding and it keeps building, slowly...
     run_max: 14,          // ...up to this
     critical_speed: 12.5, // rolling this fast: jumps are higher and the goo glows (0 = off)
-    critical_jump: 1.2,   // jump speed times this at critical speed
-    fall_gravity: 1.5,    // gravity times this while falling (SMW: heavier down than up)
+    critical_jump: 1.29,   // jump speed times this at critical speed
+    fall_gravity: 2.07,    // gravity times this while falling (SMW: heavier down than up)
     wall_slide: 2,        // in the air, holding into a wall: stick and slide down this slowly
     thumb_fence: true,    // the thumb pushing you is a wall Squishy's column can't grow past, so its
                           // distance caps your speed: near the column a roll, farther out a run;
@@ -120,9 +120,9 @@
     brake_reach_pt: 120,  // pt beyond the column for full braking
     skid: 1.5,            // turning round faster than skid_speed: braking times this (Mario 64-style
     skid_speed: 4,        // skid: momentum dies fast when you ask to go the other way, with a squash)
-    ground_friction: 28,  // slowing down with nothing held (after `coast` at speed)
+    ground_friction: 32,  // slowing down with nothing held (after `coast` at speed)
     air_accel: 42,        // holding left/right in the air
-    air_brake: 70,        // ...against your sideways motion: a quick turnaround
+    air_brake: 1,        // ...against your sideways motion: a quick turnaround
     air_max: 9,
     air_drag: 0.15,
     bounce: 0.35,         // 0 = no bounce on hard landings, 1 = superball
@@ -151,8 +151,8 @@
     // hop (ground_speed, ~2 u), full_jump_in inches or more is a full jump
     // (full_jump_speed, ~5.3 u). The jump launches as soon as the swipe is
     // recognized and keeps growing while the finger keeps going.
-    ground_speed: 12.5,
-    full_jump_speed: 20,
+    ground_speed: 8.6,
+    full_jump_speed: 22.1,
     full_jump_in: 0.75,
     pt_per_inch: 160,     // points per inch the jump lengths were tuned with, on...
     pt_per_inch_ref: 153.33, // ...a phone with this many real ones (Mark's: 460 ppi at 3x). Each device
@@ -166,7 +166,7 @@
 
     // On a wall: S = same-wall jump (climb it), SE/SW into it = opposite-wall
     // jump (leap across), E/W into it = bounce off keeping vertical speed.
-    samewall_up: 12,
+    samewall_up: 10.6,
     samewall_in: 2,
     oppo_up: 14,
     oppo_out: 10,
@@ -185,14 +185,14 @@
 
     ceiling_speed: 18,    // N under a ceiling, in the air: propelled down
 
-    double_jump_speed: 11, // N/NE/NW in the air (abilities.double_jump)
+    double_jump_speed: 18.8, // N/NE/NW in the air (abilities.double_jump)
     double_jump_side: 8,  // NE/NW: sideways speed (at least)
     dash_speed: 15,       // E/W/SE/SW in the air (abilities.air_dash), or E/W after a charge on the ground
     dash_hits: true,      // an air dash hurts plain enemies it runs into
     enemy_refresh: true,  // kicking an enemy in the air gives back double jump, air dash and hang
     dash_time: 0.2,       // s with no gravity
     dash_charge: 0.2,     // s holding a finger on Squishy's column before a flick E/W dashes
-    super_jump: 25,       // u/s: charged, then N/NE/NW: the super jump (~7.7 u, the highest; a full jump is ~5)
+    super_jump: 29.5,       // u/s: charged, then N/NE/NW: the super jump (~7.7 u, the highest; a full jump is ~5)
 
     // Hang tap: in the air, touch Squishy's column. Heavy slow motion for
     // hang_time s (once per airtime), then swipe: N high jump, NE/NW oblique
@@ -214,7 +214,7 @@
     // at its burst speed (no gravity, no steering), then eases to its carry speed.
     hang_burst_time: 0.12,
     hang_high: 32,        // N: burst (u/s)...
-    hang_high_carry: 14,  // ...then this (about the old high jump's height in all)
+    hang_high_carry: 20.75,  // ...then this (about the old high jump's height in all)
     hang_oblique: 32,     // NE/NW along the diagonal
     hang_oblique_carry: 11,
     hang_dash: 32,        // E/W, and SE/SW during a hang

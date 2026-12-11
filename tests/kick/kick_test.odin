@@ -39,7 +39,7 @@ swipe_down_on_ground_jumps :: proc(t: ^testing.T) {
 	testing.expect(t, s.ball.grounded, "starts on the floor")
 	game.swipe(s, dir_deg(90))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground)
-	testing.expect(t, s.ball.vel.y < -10, "going up")
+	testing.expect(t, s.ball.vel.y < -s.tuning.kick.ground_speed * 0.9, "going up")
 }
 
 @(test)
@@ -58,7 +58,7 @@ swipe_up_on_ground_jumps_anyway :: proc(t: ^testing.T) {
 	defer free(s)
 	game.swipe(s, dir_deg(270))
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Jump_Fallback)
-	testing.expect(t, s.ball.vel.y < -10, "going up")
+	testing.expect(t, s.ball.vel.y < -s.tuning.kick.ground_speed * 0.9, "going up")
 }
 
 @(test)
@@ -412,7 +412,7 @@ coyote_jump_off_an_edge :: proc(t: ^testing.T) {
 		return last_kick(s)
 	}
 	testing.expect_value(t, try_after(0.05), game.Kick_Kind.Jump_Fallback)
-	testing.expect(t, try_after(0.18) != .Jump_Fallback, "too late: no ground jump")
+	testing.expect(t, try_after(0.13) != .Jump_Fallback, "too late: no ground jump") // (later, the floor is in reach: a buffered landing jump)
 }
 
 // Landing fast with the finger on the far side brakes, harder the farther
@@ -489,7 +489,7 @@ ledge_pop_onto_a_step :: proc(t: ^testing.T) {
 	for e in s.log do if k, ok := e.kind.(game.Kick_Kind); ok && k == .Ledge_Pop do popped = true
 	testing.expect(t, popped, "popped")
 	testing.expect(t, s.ball.grounded && s.ball.pos.y < 24, "standing on top")
-	testing.expect(t, s.ball.vel.x > 3, "kept its speed")
+	testing.expect(t, s.ball.vel.x > 2.5, "kept its speed") // (6 u/s, less 0.1 s of ground friction)
 }
 
 // Mark: the pop's snap was a visible jump. The physics still snaps (as
@@ -886,6 +886,7 @@ double_jump_attacks :: proc(t: ^testing.T) {
 		s.ball.coyote_t = 0
 		game.tick(s, DT)
 		if hang do game.start_hang(s)
+		else do s.tuning.kick.double_jump_speed = 11 // (slower than speed_hit: a ram would hurt it)
 		s.ball.used_double = false
 		game.swipe(s, dir_deg(270))
 		kind = last_kick(s)
@@ -1202,7 +1203,7 @@ phone_hang_moves :: proc(t: ^testing.T) {
 @(test)
 phone_jump_hang_high_jump :: proc(t: ^testing.T) {
 	for l in ([]f32{50, 90, 200}) {
-		s := phone({34, 29.5})
+		s := phone({46, 29.5}) // (clear of the semisolids: the first jump mustn't land)
 		j := thumb_down(s, 1, ball_pt(s) + {60, 140})
 		thumb_move(&j, {0, -120}, 6)
 		thumb_up(&j)
@@ -1387,7 +1388,7 @@ hang_moves_launch_explosively :: proc(t: ^testing.T) {
 				game.tick(s, DT)
 				top = min(top, s.ball.pos.y)
 			}
-			testing.expectf(t, p0.y - top > 5.5 && p0.y - top < 8.5, "N rose %v u", p0.y - top)
+			testing.expectf(t, p0.y - top > 5.5 && p0.y - top < 11, "N rose %v u", p0.y - top)
 		}
 		free(s)
 	}
@@ -1653,7 +1654,8 @@ snappier_turnarounds :: proc(t: ^testing.T) {
 			break
 		}
 	}
-	testing.expectf(t, turned < 0.3, "air turnaround 9 -> -5 u/s took %v s", turned)
+	// Mark's A/B picks (2026-12-11) turned air_brake down to air_accel's pull.
+	testing.expectf(t, turned < 0.35, "air turnaround 9 -> -5 u/s took %v s", turned)
 }
 
 s_run_max :: proc() -> f32 {
@@ -2799,6 +2801,7 @@ breakable_only_on_purpose :: proc(t: ^testing.T) {
 
 	w := setup({77.45, 29.5})
 	defer free(w)
+	w.tuning.kick.ground_speed, w.tuning.kick.double_jump_speed = 12.5, 11 // (the heights this wall was laid out for)
 	game.swipe(w, dir_deg(-90))
 	run(w, 0.2)
 	game.swipe(w, dir_deg(-90)) // double jump

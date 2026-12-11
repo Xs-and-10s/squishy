@@ -123,9 +123,9 @@ ride_platform_waits_for_you :: proc(t: ^testing.T) {
 	stand_on(s, i)
 	run(s, 0.15)
 	testing.expect(t, s.room.blocks[i].rect.x == 152, "a beat before it sets off")
-	run(s, 3.5)
+	run(s, 3.8)
 	k := s.room.blocks[i].rect
-	testing.expectf(t, k.x == 142 && s.ball.ride == i + 1, "carried over to the far end (%v, ball %v)", k.x, s.ball.pos)
+	testing.expectf(t, k.x == 141 && s.ball.ride == i + 1, "carried over to the far end (%v, ball %v)", k.x, s.ball.pos)
 	// Off onto the top ledge.
 	s.key_move = -1
 	for i := 0; i < 240 && s.ball.pos.x > 139.5; i += 1 do game.tick(s, DT)
@@ -134,7 +134,7 @@ ride_platform_waits_for_you :: proc(t: ^testing.T) {
 	s.key_move = 0
 	run(s, 0.6)
 	testing.expectf(t, s.ball.grounded && s.ball.ride == 0 && s.ball.pos.x < 140, "on the ledge (%v)", s.ball.pos)
-	testing.expect(t, s.room.blocks[i].rect.x == 142, "waits a moment...")
+	testing.expect(t, s.room.blocks[i].rect.x == 141, "waits a moment...")
 	run(s, 4)
 	testing.expectf(t, s.room.blocks[i].rect.x == 152, "...then goes home (%v)", s.room.blocks[i].rect.x)
 }
@@ -233,7 +233,7 @@ seesaw_tips_under_you :: proc(t: ^testing.T) {
 	testing.expectf(t, w.angle > 0.2, "tipped right (%v, ball %v)", w.angle, s.ball.pos)
 	game.swipe(s, dir_deg(-90), {len = 60})
 	testing.expect(t, last_kick(s) == .Jump_Fallback || last_kick(s) == .Ground, "jumps off it")
-	s.ball.pos = {128, 29.5}
+	s.ball.pos, s.ball.vel = {128, 29.5}, {} // off it, on the floor
 	run(s, 4)
 	testing.expectf(t, abs(w.angle) < 0.03, "rights itself (%v)", w.angle)
 	// A thump on the left end slams it.
