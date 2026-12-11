@@ -18,7 +18,7 @@ Under the events run the beds, continuous sounds that follow the game
 (Sound_Bed): rolling, air rushing past, being underwater, the Hang Tap's slow
 motion drone, a moving gate's rumble. The whole mix then goes through a
 master low-pass (muffled underwater and in slow motion), an optional
-bit-crusher (sound.crush, for the pixel look later) and a soft limiter.
+bit-crusher (sound.crush, for the pixel look) and a soft limiter.
 */
 
 SYNTH_RATE :: 48000

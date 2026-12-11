@@ -449,7 +449,7 @@ DEFAULT_TUNING :: Tuning {
 	debug_overlay    = true,
 	haptics          = true,
 	sounds           = true,
-	sound            = {volume = 0.8, roll = 1, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0},
+	sound            = {volume = 0.8, roll = 1, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.5},
 	haptic           = {strength = 1, roll = 0.18, roll_speed = 4, roll_tick = 1.4, heartbeat = 0.4, heartbeat_every = 0.45, tick = 0.3},
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {

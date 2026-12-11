@@ -695,3 +695,7 @@ pixel font, one font pixel per block.
 
 The overlay's **PIX** button (under WRP) cycles the block size: 6, 0
 (smooth, for comparison), 2, 3, 4.
+
+The synth's bit-crusher goes with it: `sound.crush` 0.5 (8-bit levels at
+16 kHz). The overlay's **CRU** button (under H2O) cycles it 0.75, 1, 0
+(clean), 0.25, 0.5, with a sound so you hear the change.

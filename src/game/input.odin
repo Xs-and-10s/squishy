@@ -16,6 +16,7 @@ a swipe started.
 */
 package game
 
+import "core:math"
 import "core:math/linalg"
 
 import "../gestures"
@@ -247,6 +248,7 @@ Debug_Button :: enum {
 	Lab,     // drop into the platform lab (left of the island); from there the next lab, and the next
 	Tune,    // open the live tuning panel (tune.odin)
 	Pixel,   // cycle the pixelated look's block size (pixel.odin; 0 = smooth)
+	Crush,   // cycle the synth's bit-crusher (sound.crush; 0 = clean)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -261,6 +263,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
+	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
@@ -274,10 +277,18 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		note_input(s, "debug: pixel %v pt", s.tuning.look.pixel)
 		return
 	}
+	if b == .Crush {
+		// 0 (clean), 0.25, 0.5, 0.75, 1 (the crunchiest), and round.
+		c := &s.tuning.sound.crush
+		c^ = c^ >= 0.99 ? 0 : math.round(c^ * 4 + 1) / 4
+		note_input(s, "debug: crush %v", c^)
+		buzz(s, .Spring) // a sound to hear it on
+		return
+	}
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune, .Pixel:
+	case .Tune, .Pixel, .Crush:
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}
