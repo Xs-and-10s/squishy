@@ -62,13 +62,13 @@ phone_ring_button :: proc(t: ^testing.T) {
 	}
 }
 
-// [crusher] The bit-crusher is on at 0.75 (Mark's pick); the CRU debug
-// button cycles it 1, 0 (clean), 0.25, 0.5, 0.75.
+// [crusher] The bit-crusher is on at 0.5 (Mark's pick); the CRU debug
+// button cycles it 0.75, 1, 0 (clean), 0.25, 0.5.
 @(test)
 phone_crush_button :: proc(t: ^testing.T) {
 	s := phone({50, 29.5})
 	defer free(s)
-	testing.expect_value(t, s.tuning.sound.crush, 0.75)
+	testing.expect_value(t, s.tuning.sound.crush, 0.5)
 	q := game.debug_button_rect(s, .Crush)
 	seen := [dynamic]f32{}
 	defer delete(seen)
@@ -76,5 +76,5 @@ phone_crush_button :: proc(t: ^testing.T) {
 		tap_at(s, 9, {q.x + q.w / 2, q.y + q.h / 2})
 		append(&seen, s.tuning.sound.crush)
 	}
-	testing.expectf(t, seen[0] == 1 && seen[1] == 0 && seen[2] == 0.25 && seen[3] == 0.5 && seen[4] == 0.75, "cycles (%v)", seen)
+	testing.expectf(t, seen[0] == 0.75 && seen[1] == 1 && seen[2] == 0 && seen[3] == 0.25 && seen[4] == 0.5, "cycles (%v)", seen)
 }

@@ -164,6 +164,9 @@ Logic_Tuning :: struct {
 	button_warn: f32, // ...its blocks flickering for the last this many s
 	ghost_warn:  f32, // s a ghost block flickers before it goes
 	gate_open:   f32, // s a boss gate takes to open (and to shut)
+	time_limit:  f32, // s a level run gets (the clock counts down; 0 = no limit, counts up); time up = back to the start
+	hurry_at:    f32, // s left when it hurries: the clock turns red...
+	hurry_tempo: f32, // ...and the music plays this much faster
 }
 
 // Juice pass 2: impact (juice.odin). 0 turns an effect off.
@@ -219,6 +222,7 @@ Water_Tuning :: struct {
 	stroke_speed: f32, // u/s: a stroke N/NE/NW/SE/SW adds this along it...
 	stroke_dart:  f32, // ...E/W this...
 	stroke_dive:  f32, // ...S this
+	dive_time:    f32, // s a downward stroke may sink faster than sink_max
 	stroke_keep:  f32, // the speed you had keeps this much at a stroke
 	stroke_cd:    f32, // s between strokes...
 	stroke_queue_max: int, // ...and how many a chained swipe can queue
@@ -325,6 +329,8 @@ Ball_Tuning :: struct {
 	bounce:          f32, // restitution on hard impacts (0 = none, 1 = perfect)
 	bounce_min:      f32, // impacts slower than this don't bounce
 	speed_hit:       f32, // ramming an enemy at least this fast hurts it (0 = off)
+	wall_splat:      f32, // s Squishy sticks to a wall he flies into (no bounce; 0 = off)...
+	wall_splat_speed: f32, // ...hitting it at least this fast
 	bump:            f32, // knock-back from touching an enemy without hurting it
 	updraft_push:    f32, // fraction of the updraft the round ball feels (the disc feels all of it)
 }
@@ -407,6 +413,8 @@ Kick_Tuning :: struct {
 	enemy_pop:      f32, // in the air, at least this much upward speed after a hit
 	ram_recoil:     f32, // ramming an enemy at speed bounces you back this fast...
 	ram_pop:        f32, // ...and up at least this fast
+	slide_pop_speed: f32, // a duck slide at least this fast under a plain enemy pops it up...
+	slide_pop:      f32, // ...at this speed (u/s up); a hit on it before it lands does 1 extra HP (a head-butt from below counts)
 }
 
 Disc_Tuning :: struct {
@@ -505,7 +513,7 @@ DEFAULT_TUNING :: Tuning {
 	debug_overlay    = false,
 	haptics          = true,
 	sounds           = true,
-	sound            = {volume = 0.8, roll = 0.5, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.75, music = 0.5},
+	sound            = {volume = 0.8, roll = 0.5, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.5, music = 0.5},
 	haptic           = {strength = 1, roll = 0.18, roll_speed = 4, roll_tick = 1.4, heartbeat = 0.4, heartbeat_every = 0.45, tick = 0.3},
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
@@ -516,7 +524,7 @@ DEFAULT_TUNING :: Tuning {
 		thumb_fence = true, fence_margin_pt = 4, fence_min_speed = 3, fence_ease = 40, brake = 80, brake_near = 0.6, brake_reach_pt = 120, skid = 1.5, skid_speed = 4, ground_friction = 32,
 		air_accel = 42, air_brake = 1, air_max = 9, air_drag = 0.15,
 		bounce = 0.35, bounce_min = 9,
-		speed_hit = 12.5, bump = 7, updraft_push = 0.25,
+		speed_hit = 12.5, wall_splat = 0.15, wall_splat_speed = 9, bump = 7, updraft_push = 0.25,
 	},
 	kick = {
 		reach = 0.6, enemy_reach = 1.3, cone = 50,
@@ -531,7 +539,7 @@ DEFAULT_TUNING :: Tuning {
 		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false, ground_band_waits = true,
 		double_jump_speed = 18.8, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
-		enemy_knock = 14, enemy_recoil = 0, enemy_pop = 0, ram_recoil = 5, ram_pop = 9,
+		enemy_knock = 14, enemy_recoil = 0, enemy_pop = 0, ram_recoil = 5, ram_pop = 9, slide_pop_speed = 3, slide_pop = 14,
 	},
 	disc = {
 		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, wall_slide = 1, hits_enemies = true, wind_refreshes_hang = true, hang_any_wiggle = true, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_damp = 6, exit_push = 40,
@@ -556,7 +564,7 @@ DEFAULT_TUNING :: Tuning {
 	},
 	water = {
 		gravity = 0.22, sink_max = 3, drag = 2.2, swim_speed = 5, swim_accel = 18,
-		stroke_speed = 7, stroke_dart = 8, stroke_dive = 7, stroke_keep = 0.3, stroke_cd = 0.15, stroke_queue_max = 8,
+		stroke_speed = 7, stroke_dart = 8, stroke_dive = 11, dive_time = 0.35, stroke_keep = 0.3, stroke_cd = 0.15, stroke_queue_max = 8,
 		shock_radius = 2.5, shock_cd = 0.8, shock_show = 0.1, shock_ramp = 0.15, shock_stun = 1.5, shock_push = 6, shock_ring = 1, shock_ring_time = 0.1,
 		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
 		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
@@ -571,7 +579,7 @@ DEFAULT_TUNING :: Tuning {
 		seesaw_slide = 0.5, seesaw_grip = 0.25, seesaw_thump_stick = 1.2, seesaw_enemy = 0.4, seesaw_slip = 18, seesaw_fling_omega = 2.5, seesaw_fling = 20, seesaw_fling_max = 30, seesaw_mass_power = 0.15, seesaw_slam = 0.16, weight_home_time = 3, seesaw_fling_out = 1.15,
 		raft_thump = 6, raft_land = 0.05, raft_spring = 80, raft_damp = 5, raft_dip_max = 0.6,
 	},
-	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5},
+	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5, time_limit = 600, hurry_at = 60, hurry_tempo = 1.25},
 	juice = {
 		on = true, stop = 0.05, stop_kill = 0.08, stop_hurt = 0.1, slow = 0.12, slow_scale = 0.35,
 		shake_hit = 0.12, shake_kill = 0.2, shake_hurt = 0.3, shake_thump = 0.25, shake_hazard = 0.1, shake_time = 0.25, shake_hz = 18,

@@ -43,9 +43,9 @@ main :: proc() {
 		for x in buf do append(&samples, i16(clamp(x, -1, 1) * 32767))
 		fmt.printfln("%5.1f s  %v", f32(len(samples) - gap) / game.SYNTH_RATE, k)
 	}
-	// The beds, a second each: roll, ice, air, water, hang, rumble, rain.
-	beds := []game.Sound_Bed{{roll = 0.8}, {roll_ice = 0.8}, {air = 0.8}, {water = 1}, {hang = 1}, {rumble = 1}, {rain = 1}}
-	names := []string{"roll", "ice", "air", "water", "hang drone", "gate rumble", "rain"}
+	// The beds, a second each: roll (slow, fast), ice, air, water, hang, rumble, rain, shock charge.
+	beds := []game.Sound_Bed{{roll = 0.3}, {roll = 0.8}, {roll_ice = 0.8}, {air = 0.8}, {water = 1}, {hang = 1}, {rumble = 1}, {rain = 1}, {shock = 1}}
+	names := []string{"roll slow", "roll fast", "ice", "air", "water", "hang drone", "gate rumble", "rain", "shock charge"}
 	one := make([]f32, game.SYNTH_RATE)
 	for b, i in beds {
 		fmt.printfln("%5.1f s  bed: %s", f32(len(samples)) / game.SYNTH_RATE, names[i])

@@ -62,6 +62,7 @@ Run :: struct {
 	stage:     bool,      // the room is the title's stage (demo.odin)
 	demo:      Demo,
 	seed_at:   f64,       // frame_time NEW SEED was pressed
+	time_up_at: f64,      // frame_time the clock last ran out (the TIME UP banner)
 }
 
 END_DELAY :: 1.2 // s from the goal to the end screen (the burst plays)
@@ -140,6 +141,25 @@ frame_tick :: proc(s: ^State) {
 		note_best(s, lv.seed, lv.time)
 		open_menu(s, .End)
 	}
+	if s.run.mode == .Play && lv.on && lv.time_up {
+		// Time up (Mark): back to the start of the level, a fresh run.
+		begin_run(s, lv.seed)
+		s.run.time_up_at = s.frame_time
+		buzz(s, .Hurt)
+	}
+}
+
+// The level clock as shown: the time left (logic.time_limit), or the time
+// so far with no limit.
+shown_clock :: proc(s: ^State) -> f32 {
+	lim := s.tuning.logic.time_limit
+	return lim > 0 ? max(lim - s.level.time, 0) : s.level.time
+}
+
+// The last logic.hurry_at s of the limit: the clock is red, the music faster.
+hurrying :: proc(s: ^State) -> bool {
+	lg := &s.tuning.logic
+	return s.level.on && !s.level.done && s.run.mode == .Play && lg.time_limit > 0 && lg.time_limit - s.level.time <= lg.hurry_at
 }
 
 best_time :: proc(s: ^State, seed: u32) -> f32 {
@@ -372,8 +392,17 @@ draw_hud :: proc(r: ^sdl.Renderer, s: ^State) {
 	t := timer_rect(s)
 	cx := (t.x + t.w * 0.5) * pt
 	ts := text_scale(s) * 8
-	text_mid(r, s, cx, t.y * pt + 6 * pt, run_clock(s.level.time), 1.5, {1, 1, 1, 0.9})
+	col := [4]f32{1, 1, 1, 0.9}
+	if hurrying(s) {
+		// Red, with a beat on each second.
+		f := shown_clock(s)
+		col = {1, 0.25, 0.2, 0.75 + 0.25 * (f - math.floor(f))}
+	}
+	text_mid(r, s, cx, t.y * pt + 6 * pt, run_clock(shown_clock(s)), 1.5, col)
 	text_mid(r, s, cx, t.y * pt + 6 * pt + ts * 1.9, zone_name(current_zone(s)), 0.8, {1, 1, 1, 0.55})
+	if s.frame_time - s.run.time_up_at < 2.5 && s.run.time_up_at > 0 {
+		text_mid(r, s, s.screen.x * 0.5, s.screen.y * 0.35, "TIME UP", 2.5, {1, 0.3, 0.25, 1})
+	}
 }
 
 dim :: proc(r: ^sdl.Renderer, s: ^State, a: f32) {
@@ -428,7 +457,7 @@ draw_paused :: proc(r: ^sdl.Renderer, s: ^State) {
 	y := landscape(s) ? h * 0.2 : h * 0.26
 	text_mid(r, s, s.screen.x * 0.5, y, "PAUSED", 3, {1, 1, 1, 0.95})
 	if s.level.on {
-		text_mid(r, s, s.screen.x * 0.5, y + ts * 4, fmt.ctprintf("%s  SEED %v", run_clock(s.level.time), s.level.seed), 1, {1, 1, 1, 0.6})
+		text_mid(r, s, s.screen.x * 0.5, y + ts * 4, fmt.ctprintf("%s  SEED %v", run_clock(shown_clock(s)), s.level.seed), 1, {1, 1, 1, 0.6})
 	}
 	draw_menu_buttons(r, s)
 }

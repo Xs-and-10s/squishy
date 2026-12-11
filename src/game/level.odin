@@ -86,6 +86,7 @@ Level :: struct {
 	goal:    Vec2, // the goal ring's foot
 	done:    bool, // reached the goal
 	time:    f32,  // s of the run (stops at the goal)
+	time_up: bool, // ran out of logic.time_limit (frame_tick starts the run over)
 	prev_x:  f32,  // the ball's x last tick (crossing the ring)
 	pass_speed: f32, // u/s through the ring
 	done_at: f64, // frame_time the first ring was gone through
@@ -657,7 +658,7 @@ build_level :: proc(s: ^State) {
 	lv := &s.level
 	r^ = {}
 	if !lv.fixed do lv.placed, lv.n = level_plan(lv.seed)
-	lv.done, lv.time, lv.pass_speed = false, 0, 0
+	lv.done, lv.time, lv.pass_speed, lv.time_up = false, 0, 0, false
 	lv.passed, lv.rings, lv.pass_at, lv.miss_at = {}, 0, 0, 0
 	lv.disc_at = {}
 	// The level's box: from above the highest floor to below the lowest.
@@ -798,6 +799,10 @@ level_tick :: proc(s: ^State, dt: f32) {
 	lv := &s.level
 	if !lv.on do return
 	if !lv.done do lv.time += dt
+	if lim := s.tuning.logic.time_limit; lim > 0 && !lv.done && lv.time >= lim && !lv.time_up {
+		lv.time_up = true
+		note_input(s, "level: time up")
+	}
 	x := s.ball.pos.x
 	defer lv.prev_x = x
 	if s.life.dying do return

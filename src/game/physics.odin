@@ -111,6 +111,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		if c.impact > 1 do look_impact(&s.look, c.normal, c.impact, s.tuning.look)
 		if c.impact > 6 do buzz(s, .Land, c.impact / 30)
 	}
+	wall_splat(s, contacts[:n], before, dt)
 	update_ride(s, contacts[:n])
 	ledge_rest(s, x0)
 	if b.grounded || b.wall_side != 0 do refresh_air_moves(s)
@@ -643,4 +644,37 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 		n = collide_seesaws(s, pos, vel, r, out, n, drop)
 	}
 	return n
+}
+
+// Sticky wall splat (Mark): flying into a wall fast, Squishy sticks to it
+// for ball.wall_splat s instead of bouncing off, flattened against it, so a
+// wall kick out of it (wall to wall) is easy to time. A kick ends it.
+// Only flying mostly sideways into a flat face: a jump rising past a
+// ledge's lip isn't stopped.
+wall_splat :: proc(s: ^State, contacts: []Contact, before: Vec2, dt: f32) {
+	b := &s.ball
+	bt := &s.tuning.ball
+	if bt.wall_splat <= 0 || b.grounded || b.in_water || b.form != .Ball {
+		b.wall_splat_t = 0
+		return
+	}
+	for c in contacts {
+		// A flat wall face, flown into mostly sideways (rising past a ledge's
+		// lip keeps its climb).
+		if abs(c.normal.x) <= 0.9 || c.impact < bt.wall_splat_speed || b.wall_splat_t > 0 do continue
+		if abs(before.y) > abs(before.x) do continue
+		b.wall_splat_t = bt.wall_splat
+		b.dash_t, b.burst_t, b.kick_cd = 0, 0, 0 // (a kick from here on unsticks)
+		look_impact(&s.look, c.normal, c.impact * 1.5, s.tuning.look)
+		note_input(s, "wall splat at %.1f u/s", c.impact)
+	}
+	if b.wall_splat_t <= 0 do return
+	if b.kick_cd > 0 || b.wall_side == 0 && b.wall_splat_t < bt.wall_splat {
+		b.wall_splat_t = 0 // kicked off (or slid off the wall's end)
+		return
+	}
+	b.wall_splat_t = max(b.wall_splat_t - dt, 0)
+	// Stuck: no bounce, no fall, pressed on.
+	side := b.wall_side != 0 ? f32(b.wall_side) : 0
+	b.vel = {side * 0.5, 0}
 }
