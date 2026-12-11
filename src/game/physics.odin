@@ -148,7 +148,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	if b.disc_slide_t > 0 && b.wall_side != 0 do b.vel.x = f32(b.wall_side) * 0.5 // stay pressed on
 	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && (b.move == f32(b.wall_side) || b.disc_slide_t > 0)
 
-	if b.grounded || b.vel.y >= 0 do b.double_attack = false
+	if b.grounded || b.vel.y >= 0 do b.double_attack, b.super_rise = false, false
 	// A thump lands: sideways speed gone, enemies close by hurt.
 	if b.thump && b.grounded {
 		b.thump = false
@@ -521,6 +521,9 @@ spin :: proc(s: ^State, angle: f32, finger: u64 = 0) {
 	s.last_tilt = tilt
 	if b.grounded && b.form != .Disc {
 		if s.tuning.disc.duck_on_ground do set_form(s, .Duck)
+	} else if !disc_unlocked(s) {
+		note_input(s, "wiggle: no disc yet")
+		return
 	} else {
 		// A wiggle during a hang ends it (normal time). If the wiggle's own
 		// touch began the hang (it landed on the column), the hang was never

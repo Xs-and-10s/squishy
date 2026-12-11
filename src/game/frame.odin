@@ -61,6 +61,7 @@ Run :: struct {
 	taps:      [3]f64,    // the timer's last taps (the hidden overlay toggle)
 	stage:     bool,      // the room is the title's stage (demo.odin)
 	demo:      Demo,
+	seed_at:   f64,       // frame_time NEW SEED was pressed
 }
 
 END_DELAY :: 1.2 // s from the goal to the end screen (the burst plays)
@@ -90,6 +91,7 @@ open_title :: proc(s: ^State, seed: u32 = 0) {
 // and defeats start over.
 begin_run :: proc(s: ^State, seed: u32) {
 	s.run.stage = false
+	s.run.demo = {} // (the title's way out is over: menus take touches again)
 	s.key_move = 0
 	start_level(s, seed)
 	s.run.splats = 0
@@ -262,6 +264,7 @@ menu_press :: proc(s: ^State, it: Menu_Item) {
 	switch it {
 	case .New_Seed:
 		s.level.seed = level_new_seed(s)
+		s.run.seed_at = s.frame_time // (the number flashes)
 	case .Sandbox:
 		s.run.stage, s.level.on = false, false
 		s.enemies = {}
@@ -406,7 +409,10 @@ draw_title :: proc(r: ^sdl.Renderer, s: ^State) {
 	// Upright, under the stage's floor (and its pool): the seed, and how
 	// to start. Sideways, under the name.
 	y := land ? h * 0.1 + ts * 5.5 : h * 0.6
-	text_mid(r, s, cx, y, fmt.ctprintf("SEED %v", s.level.seed), 1.2, {1, 0.95, 0.6, 0.95})
+	// A new seed flashes white and pops, then settles.
+	k := clamp(1 - f32(s.frame_time - s.run.seed_at) / 0.4, 0, 1)
+	if s.run.seed_at == 0 do k = 0
+	text_mid(r, s, cx, y - ts * 0.3 * k, fmt.ctprintf("SEED %v", s.level.seed), 1.2 + 0.5 * k, {1, 0.95 + 0.05 * k, 0.6 + 0.4 * k, 0.95})
 	if bt := best_time(s, s.level.seed); bt > 0 {
 		text_mid(r, s, cx, y + ts * 1.7, fmt.ctprintf("BEST %s", run_clock(bt)), 0.9, {1, 1, 1, 0.6})
 	}
@@ -447,8 +453,13 @@ draw_end :: proc(r: ^sdl.Renderer, s: ^State) {
 		text_mid(r, s, cx, y, best, 1.1, {1, 0.95, 0.55, 0.9})
 		y += ts * 2
 	}
+	if lv.rings >= GOAL_RINGS {
+		text_mid(r, s, cx, y, "TRIPLE LOLLIPOP!", 1.4, {1, 0.75, 0.9, 1})
+		y += ts * 2.2
+	}
 	gap: f32 = land ? 1.6 : 2.4
 	lines := [?]cstring{
+		fmt.ctprintf("LOLLIPOPS  %d / %d", lv.rings, GOAL_RINGS),
 		fmt.ctprintf("THROUGH THE RING  %.0f u/s", lv.pass_speed),
 		fmt.ctprintf("SPLATS  %d", s.run.splats),
 		fmt.ctprintf("DEFEATED  %d", run_defeated(s)),

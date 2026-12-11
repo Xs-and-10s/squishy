@@ -237,8 +237,8 @@ circle_hits_rect :: proc(p: Vec2, r: f32, rect: Rect) -> bool {
 }
 
 // The way Squishy is attacking right now, if he is: a dash or a Hang Tap
-// move's burst (its direction), a thump (down), an attacking jump rising
-// (up), or rolling at ramming speed (sideways). Only a block that way can
+// move's burst (its direction), a thump (down), an attacking jump or a
+// super jump rising (up), or rolling at ramming speed (sideways). Only a block that way can
 // be hit by it.
 attack_dir :: proc(s: ^State) -> (dir: Vec2, ok: bool) {
 	b := &s.ball
@@ -247,6 +247,7 @@ attack_dir :: proc(s: ^State) -> (dir: Vec2, ok: bool) {
 	if b.dash_t > 0 && b.dash_dir != {} do return linalg.normalize0(b.dash_dir), true
 	if b.burst_t > 0 && b.burst_vel != {} && !b.bumped do return linalg.normalize0(b.burst_vel), true
 	if b.double_attack && b.vel.y < 0 && kt.double_jump_attacks do return {0, -1}, true
+	if b.super_rise && b.vel.y < 0 do return {0, -1}, true // a super jump head-butts through
 	if b.grounded && s.tuning.ball.speed_hit > 0 && abs(b.vel.x) >= s.tuning.ball.speed_hit do return {math.sign(b.vel.x), 0}, true
 	return {}, false
 }

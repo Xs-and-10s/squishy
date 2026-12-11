@@ -57,7 +57,8 @@ Room :: struct {
 	checkpoint_n: int,
 	spikes:     [MAX_SPIKES]Spikes, // touching them hurts (health.spikes_kill: kills)
 	spike_n:    int,
-	wall_aids:  bool, // show the wall learning aids (glow, climb/leap arrows): early levels only
+	wall_aids:  bool, // show the wall learning aids (glow, climb/leap arrows): early levels only...
+	wall_aids_x1: f32, // ...west of this x (0: everywhere; a level: the Meadow's stretch)
 	lab:        Vec2, // the LAB debug button's drop point: the platform lab
 	blocks:     [MAX_BLOCKS]Block, // platforms with a behavior: breakable, crumbling, springs, ice (blocks.odin)
 	block_n:    int,

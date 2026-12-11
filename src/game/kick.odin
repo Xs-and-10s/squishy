@@ -166,7 +166,7 @@ on_wall :: proc(s: ^State) -> bool {
 // tall, not a platform's edge) in a room that turns the learning aids on:
 // the glow and the climb/leap arrows. Returns its side.
 wall_aid_side :: proc(s: ^State) -> int {
-	if !s.room.wall_aids || s.ball.grounded || s.ball.in_water || s.ball.form != .Ball do return 0
+	if !s.room.wall_aids || (s.room.wall_aids_x1 != 0 && s.ball.pos.x > s.room.wall_aids_x1) || s.ball.grounded || s.ball.in_water || s.ball.form != .Ball do return 0
 	side, w := wall_near(s)
 	if side == 0 || w.rect.h < s.tuning.kick.wall_aid_height do return 0
 	return side
@@ -504,6 +504,7 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	b.pending_t = 0
 	b.hang_t = 0
 	b.thump = kind == .Thump
+	b.super_rise = kind == .Super_Jump
 	// Jumps that attack what they rise into: the hang jumps, and the plain
 	// double jump unless that takes a hang (kick.double_jump_attacks_need_hang).
 	if s.tuning.kick.double_jump_attacks {

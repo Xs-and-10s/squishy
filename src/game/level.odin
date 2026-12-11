@@ -43,6 +43,7 @@ Chunk_Kind :: enum u8 {
 	Plain, // the zone's chunks
 	Checkpoint, // a breather with a post
 	Goal,
+	Intro, // a zone's first chunk, when it has one (the Cliffs: the disc pickup)
 }
 
 // Building a chunk: where it goes and which way round.
@@ -84,9 +85,16 @@ Level :: struct {
 	time:    f32,  // s of the run (stops at the goal)
 	prev_x:  f32,  // the ball's x last tick (crossing the ring)
 	pass_speed: f32, // u/s through the ring
-	done_at: f64, // frame_time the ring was gone through (the star burst)
-	miss_at: f64, // frame_time of the last bounce off the ring's face
+	done_at: f64, // frame_time the first ring was gone through
+	miss_at: f64, // frame_time of the last bounce off a ring's face
+	ring_feet: [GOAL_RINGS]Vec2, // the three Lollipops' feet
+	passed:  [GOAL_RINGS]bool, // gone through (while it was open)
+	rings:   int, // how many
+	pass_at: f64, // frame_time of the last one (its star burst)
 	fixed:   bool, // placed by hand (tests: one chunk between a start and a goal), not from the seed
+	disc_at: Vec2, // the disc pickup (0: none in this level)
+	has_disc: bool, // picked up: the wiggle makes the disc (until then, in a level, it doesn't)
+	disc_got_at: f64, // frame_time it was picked up (the banner)
 }
 
 // Local to world, flip included.
@@ -138,9 +146,11 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 0, 14, 0)
 		add_checkpoint(&c.s.room, cb_point(c, {7, 0}))
 	}},
-	{name = "goal", kind = .Goal, w = 18, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 18, 0)
-		c.s.level.goal = cb_point(c, {11, 0})
+	{name = "goal", kind = .Goal, w = GOAL_W, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, GOAL_W, 0)
+		arc := GOAL_ARC
+		for i in 0 ..< GOAL_RINGS do c.s.level.ring_feet[i] = cb_point(c, {GOAL_TAKEOFF + arc[i].x, 0})
+		c.s.level.goal = c.s.level.ring_feet[GOAL_RINGS - 1] // (the last one: past it, the level's run)
 	}},
 	// A walk with a Smoothie pacing it.
 	{name = "smoothie walk", kind = .Plain, diff = 1, w = 20, flippable = true, build = proc(c: ^Chunk_Builder) {
@@ -256,6 +266,61 @@ CHUNKS := [?]Chunk {
 		cb_block(c, .Crumble, {15, 0, 3, 0.5})
 		cb_ground(c, 19, 24, 0)
 	}},
+
+	// Zone 2, the Cliffs: up, mostly ------------------------------------
+	// The disc, on a stone at the zone's door (the zone's Intro).
+	{name = "disc shrine", kind = .Intro, zone = .Cliffs, w = 16, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 16, 0)
+		c.s.level.disc_at = cb_point(c, {8, -1.3}) // over its stone (drawn only: roll through it)
+	}},
+	// Two ledges up.
+	{name = "ledge hop", kind = .Plain, zone = .Cliffs, diff = 1, w = 20, rise = -5, flippable = true, climb = 2.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 7, 0)
+		cb_ground(c, 7, 14, -2.5)
+		cb_ground(c, 14, 20, -5)
+	}},
+	// A spring, a ledge, another spring: up two cliffs.
+	{name = "spring tower", kind = .Plain, zone = .Cliffs, diff = 2, w = 24, rise = -12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 10, 0)
+		cb_block(c, .Spring, {7, -0.5, 2, 0.5})
+		cb_ground(c, 10, 17, -6)
+		cb_block(c, .Spring, {14, -6.5, 2, 0.5})
+		cb_ground(c, 17, 24, -12)
+	}},
+	// A spring before a pit: it throws you up and over.
+	{name = "spring gap", kind = .Plain, zone = .Cliffs, diff = 2, w = 24, rise = -3, flippable = true, gap = 7, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 9, 0)
+		cb_block(c, .Spring, {6, -0.5, 2, 0.5})
+		cb_ground(c, 16, 24, -3)
+	}},
+	// Clouds up a cliff face: don't stop on them.
+	{name = "cloud ladder", kind = .Plain, zone = .Cliffs, diff = 2, w = 24, rise = -7.5, flippable = true, climb = 2.5, gap = 1.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_block(c, .Cloud, {6, -2.5, 3, 0.5})
+		cb_block(c, .Cloud, {10.5, -5, 3, 0.5})
+		cb_ground(c, 15, 24, -7.5)
+	}},
+	// An updraft up a cliff too tall for any jump: go disc in it and sail.
+	{name = "updraft cliff", kind = .Plain, zone = .Cliffs, diff = 3, w = 22, rise = -13, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 13, 0)
+		cb_ground(c, 13, 22, -13)
+		r := cb_rect(c, {8, -17, 5, 17})
+		add_wind(&c.s.room, {r, {0, -11}, 0}) // (no pull to its middle: steer out over the top)
+	}},
+	// A chimney: wall-jump up between a pillar and the cliff (no glow or
+	// arrows here: the Meadow taught it).
+	{name = "wall chimney", kind = .Plain, zone = .Cliffs, diff = 3, w = 22, rise = -12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 16.5, 0)
+		cb_solid(c, {12, -15, 1.5, 12.5})
+		cb_ground(c, 16.5, 22, -12)
+	}},
+	// Cracked stone steps up: they fall a moment after you land.
+	{name = "crumble steps", kind = .Plain, zone = .Cliffs, diff = 3, w = 24, rise = -7.5, climb = 2.5, gap = 2, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_block(c, .Crumble, {6.5, -2.5, 3, 0.5})
+		cb_block(c, .Crumble, {11.5, -5, 3, 0.5})
+		cb_ground(c, 17, 24, -7.5)
+	}},
 }
 
 chunk_index :: proc(name: string) -> int {
@@ -280,8 +345,10 @@ rng_next :: proc(g: ^Rng) -> u32 {
 
 rng_int :: proc(g: ^Rng, n: int) -> int {return int(rng_next(g) % u32(max(n, 1)))}
 
-LEVEL_PLAIN_PER_HALF :: 4 // zone chunks before the checkpoint, and again after it
-LEVEL_FLOOR_SPAN :: 14 // u the floor may wander up or down from the start's
+LEVEL_PLAIN_PER_ZONE :: 4 // a zone's chunks, before its checkpoint (the last zone's: the goal)
+LEVEL_FLOOR_SPAN :: 20 // u the floor may wander up or down from the start's
+ZONE_WEIGHT :: 3 // a zone's own chunks are this much likelier than the generic ones
+LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs} // in order (the Lake and the Storm works come with their chunks)
 
 // The chunks for a seed, placed: the start at x 0 with its floor at y 0.
 level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
@@ -297,19 +364,26 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 	place(&out, &n, chunk_index("start"), false, &x, &y)
 	last := -1
 	prev_diff := 0
-	zone := Zone.Meadow // (one zone for now; the plan's four come with their chunks)
-	for half in 0 ..< 2 {
-		for k in 0 ..< LEVEL_PLAIN_PER_HALF {
-			// The curve: from 1 up toward 3 across each half (the second
-			// half a step harder), but never two hard ones running.
-			step := f32(k) / f32(LEVEL_PLAIN_PER_HALF - 1)
-			want := 1 + int(math.round(step * 2)) + half
+	for zone, zi in LEVEL_ZONES {
+		// The zone's door (the Cliffs: the disc), then its chunks.
+		for c, i in CHUNKS do if c.kind == .Intro && c.zone == zone {
+			place(&out, &n, i, false, &x, &y)
+			break
+		}
+		for k in 0 ..< LEVEL_PLAIN_PER_ZONE {
+			// The curve: from 1 up toward 3 across each zone (each zone a
+			// step harder than the last), but never two hard ones running.
+			step := f32(k) / f32(LEVEL_PLAIN_PER_ZONE - 1)
+			want := 1 + int(math.round(step * 2)) + zi
 			if prev_diff >= 3 do want = min(want, 2)
 			want = clamp(want, 1, 3)
-			// The candidates: the right difficulty (or one easier), not the
-			// last one, and not taking the floor out of its span.
-			cands: [len(CHUNKS)]int
-			cand_flip: [len(CHUNKS)]bool
+			// The candidates: the zone's (or any zone's), the right
+			// difficulty (or one easier), not the last one, and not taking
+			// the floor out of its span.
+			// The zone's own chunks count ZONE_WEIGHT times over (the
+			// generic ones fill in).
+			cands: [len(CHUNKS) * ZONE_WEIGHT]int
+			cand_flip: [len(CHUNKS) * ZONE_WEIGHT]bool
 			m := 0
 			for c, i in CHUNKS {
 				if c.kind != .Plain || i == last || c.diff > want || c.diff < want - 1 do continue
@@ -320,15 +394,17 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 					if !c.flippable do continue
 					flip = !flip // the other way round keeps it in bounds
 				}
-				cands[m], cand_flip[m] = i, flip
-				m += 1
+				for _ in 0 ..< (c.zone == zone ? ZONE_WEIGHT : 1) {
+					cands[m], cand_flip[m] = i, flip
+					m += 1
+				}
 			}
 			if m == 0 do continue
 			j := rng_int(&g, m)
 			place(&out, &n, cands[j], cand_flip[j], &x, &y)
 			last, prev_diff = cands[j], CHUNKS[cands[j]].diff
 		}
-		place(&out, &n, chunk_index(half == 0 ? "checkpoint" : "goal"), false, &x, &y)
+		place(&out, &n, chunk_index(zi == len(LEVEL_ZONES) - 1 ? "goal" : "checkpoint"), false, &x, &y)
 		prev_diff = 0
 	}
 	return
@@ -340,6 +416,8 @@ build_level :: proc(s: ^State) {
 	r^ = {}
 	if !lv.fixed do lv.placed, lv.n = level_plan(lv.seed)
 	lv.done, lv.time, lv.pass_speed = false, 0, 0
+	lv.passed, lv.rings, lv.pass_at, lv.miss_at = {}, 0, 0, 0
+	lv.disc_at = {}
 	// The level's box: from above the highest floor to below the lowest.
 	lo_y, hi_y: f32
 	end_x: f32
@@ -361,9 +439,14 @@ build_level :: proc(s: ^State) {
 		cb := Chunk_Builder{s = s, o = {p.x, p.y}, w = c.w, rise = c.rise, flip = p.flip, bottom = bottom}
 		c.build(&cb)
 	}
-	// Zone 1 teaches wall jumps: the wall glow and climb/leap arrows.
-	// (Once there are more zones, only in the Meadow's stretch.)
+	// Zone 1 teaches wall jumps: the wall glow and climb/leap arrows, in
+	// the Meadow's stretch only.
 	r.wall_aids = true
+	r.wall_aids_x1 = end_x
+	for p in lv.placed[:lv.n] do if CHUNKS[p.chunk].zone != .Any && CHUNKS[p.chunk].zone != .Meadow {
+		r.wall_aids_x1 = p.x
+		break
+	}
 	r.warp, r.water_spawn, r.lab, r.lab2, r.lab3 = r.start, r.start, r.start, r.start, r.start
 	merge_ground(r)
 	refresh_live(r)
@@ -401,6 +484,7 @@ start_level :: proc(s: ^State, seed: u32) {
 	stats := s.stats
 	s.enemies = {}
 	s.level.on, s.level.seed = true, seed
+	s.level.has_disc = false // (picked up again on each run)
 	build_room(s)
 	s.life = {}
 	reset_ball(s)
@@ -434,50 +518,81 @@ leave_level :: proc(s: ^State) {
 	s.life = {}
 }
 
-GOAL_H :: 2.6 // u: the ring floats this high over its foot
-GOAL_RING :: 1.0 // u: the ring's radius
-GOAL_BOUNCE :: 6 // u/s at least, back off the ring's face
-GOAL_EDGE_ON :: 0.45 // the ring counts as edge-on (you can go through) while its drawn width is under this
+// The goal: three Lollipops, rings turning on stems. Going through any one
+// of them (while it's open) ends the level; all three in one jump is the
+// bonus. They sit on the arc of a full jump at critical speed taken
+// GOAL_TAKEOFF u into the goal chunk: the first near its top, the second
+// on the way down, the third (on a nub of a stem) just before landing.
+// Each turns a little behind the one before, so the openings run down the
+// row at the speed you fly it: time the jump to the first, and the others
+// open as you get to them.
+GOAL_RINGS :: 3
+GOAL_W :: 44 // u: the goal chunk (a runway, the rings, room to land)
+GOAL_TAKEOFF :: 10 // u into the chunk: where that jump leaves the ground
+GOAL_ARC :: [GOAL_RINGS]Vec2{{10, 10.35}, {15.5, 6.4}, {17.9, 2.05}} // each ring: u past the takeoff, and its middle's height over the floor
+GOAL_ARRIVE :: [GOAL_RINGS]f32{0.78, 1.26, 1.47} // s after the takeoff that jump reaches each
+GOAL_TURN :: 1.6 // rad/s of turn (the open moments come every pi / GOAL_TURN s)
+GOAL_RING :: 1.0 // u: a ring's radius
+GOAL_BOUNCE :: 6 // u/s at least, back off a ring's face
+GOAL_EDGE_ON :: 0.45 // a ring counts as edge-on (you can go through) while its drawn width is under this
 
-// How wide the turning ring looks (0 = edge-on, 1 = a full circle), on the
-// world's clock (a Hang Tap slows it too).
-goal_ring_width :: proc(s: ^State) -> f32 {
-	return 0.95 * abs(math.cos(f32(s.world_time) * 1.6)) + 0.12
+goal_ring_center :: proc(s: ^State, i: int) -> Vec2 {
+	arc := GOAL_ARC
+	return s.level.ring_feet[i] - {0, arc[i].y}
 }
 
-// The goal, the "Lollipop": a ring turning on a stem. Only going through
-// the ring counts: cross its middle at its height while it's edge-on (it
-// looks like a line, give or take). While it looks like a full circle you
-// just pass it by; turn round and try again.
+// How wide ring i looks (0 = edge-on, 1 = a full circle), on the world's
+// clock (a Hang Tap slows it too). Each is behind the first by its arrival.
+goal_ring_width :: proc(s: ^State, i := 0) -> f32 {
+	arrive := GOAL_ARRIVE
+	phase := -GOAL_TURN * (arrive[i] - arrive[0])
+	return 0.95 * abs(math.cos(f32(s.world_time) * GOAL_TURN + phase)) + 0.12
+}
+
 level_tick :: proc(s: ^State, dt: f32) {
 	lv := &s.level
-	if !lv.on || lv.done do return
-	lv.time += dt
+	if !lv.on do return
+	if !lv.done do lv.time += dt
 	x := s.ball.pos.x
 	defer lv.prev_x = x
 	if s.life.dying do return
-	ring := lv.goal - {0, GOAL_H}
-	crossed := (lv.prev_x - ring.x) * (x - ring.x) <= 0 && lv.prev_x != x
-	inside := abs(s.ball.pos.y - ring.y) < GOAL_RING - ball_radius(s) * 0.3
-	if crossed && inside && goal_ring_width(s) < GOAL_EDGE_ON {
-		lv.done = true
-		lv.done_at = s.frame_time
-		lv.pass_speed = linalg.length(s.ball.vel)
+	if lv.disc_at != {} && !lv.has_disc && linalg.length(s.ball.pos - lv.disc_at) < DISC_PICKUP_REACH + ball_radius(s) {
+		lv.has_disc, lv.disc_got_at = true, s.frame_time
+		look_impact(&s.look, {0, 1}, 10, s.tuning.look)
 		buzz(s, .Checkpoint)
-		note_input(s, "level: GOAL in %.1f s, through at %.1f u/s", lv.time, lv.pass_speed)
-	} else if crossed && inside {
-		// Into the ring's face: it bounces you back (and you try again).
-		b := &s.ball
-		back := lv.prev_x < ring.x ? f32(-1) : 1
-		b.pos.x = ring.x + back * 0.05
-		b.vel = {back * max(abs(b.vel.x) * 0.5, GOAL_BOUNCE), min(b.vel.y, -GOAL_BOUNCE * 0.6)}
-		b.grounded = false
-		b.burst_t, b.dash_t = 0, 0
-		lv.miss_at = s.frame_time
-		look_impact(&s.look, {-back, 0}, 12, s.tuning.look)
-		buzz(s, .Enemy_Bounce)
-		note_input(s, "level: bounced off the ring")
-		x = b.pos.x
+		note_input(s, "level: the DISC")
+	}
+	for i in 0 ..< GOAL_RINGS {
+		ring := goal_ring_center(s, i)
+		crossed := (lv.prev_x - ring.x) * (x - ring.x) <= 0 && lv.prev_x != x
+		inside := abs(s.ball.pos.y - ring.y) < GOAL_RING - ball_radius(s) * 0.3
+		if !crossed || !inside || lv.passed[i] do continue
+		if goal_ring_width(s, i) < GOAL_EDGE_ON {
+			lv.passed[i] = true
+			lv.rings += 1
+			lv.pass_at = s.frame_time
+			if !lv.done {
+				lv.done, lv.done_at = true, s.frame_time
+				lv.pass_speed = linalg.length(s.ball.vel)
+			}
+			buzz(s, .Checkpoint)
+			note_input(s, "level: Lollipop %v (%v) in %.1f s at %.1f u/s", i + 1, lv.rings, lv.time, linalg.length(s.ball.vel))
+		} else if !lv.done {
+			// Into a ring's face: it bounces you back (and you try again).
+			// (Once you've finished, a closed one just lets you by.)
+			b := &s.ball
+			back := lv.prev_x < ring.x ? f32(-1) : 1
+			b.pos.x = ring.x + back * 0.05
+			b.vel = {back * max(abs(b.vel.x) * 0.5, GOAL_BOUNCE), min(b.vel.y, -GOAL_BOUNCE * 0.6)}
+			b.grounded = false
+			b.burst_t, b.dash_t = 0, 0
+			lv.miss_at = s.frame_time
+			look_impact(&s.look, {-back, 0}, 12, s.tuning.look)
+			buzz(s, .Enemy_Bounce)
+			note_input(s, "level: bounced off Lollipop %v", i + 1)
+			x = b.pos.x
+			break
+		}
 	}
 }
 
@@ -486,35 +601,163 @@ level_fell :: proc(s: ^State) -> bool {
 	return s.level.on && s.ball.pos.y > s.room.lo.y + s.room.size.y + 1
 }
 
-// The goal: a tall stem with a ring floating over it that slowly turns
-// (drawn as an ellipse that narrows and widens). Lit once reached.
+// The Lollipops: stems with rings over them that turn (drawn as ellipses
+// that narrow and widen). Brighter while open; gold once gone through.
 draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on do return
 	k := px_per_u(s)
-	foot := world_to_px(s, lv.goal)
-	ring := world_to_px(s, lv.goal - {0, GOAL_H})
-	col := lv.done ? [4]f32{1, 0.95, 0.55, 1} : [4]f32{0.55, 0.95, 1, 0.95}
-	thick_line(r, foot, ring + {0, 1.0 * k}, 0.14 * k, {0.6, 0.65, 0.75, 0.8})
-	soft_ellipse(r, ring, {1.4 * k, 0}, {0, 1.4 * k}, {col.r, col.g, col.b, 0.25}, {col.r, col.g, col.b, 0})
-	wx := goal_ring_width(s)
-	if !lv.done && wx < GOAL_EDGE_ON do col = {0.75, 1, 1, 1} // open: brighter
-	if f32(s.frame_time - lv.miss_at) < 0.2 do col = {1, 1, 1, 1} // just bounced off: a flash
-	N :: 32
+	// The takeoff mark: a little lit strip in the ground (the triple's jump
+	// leaves from here, at critical speed).
+	arc := GOAL_ARC
+	mark := world_to_px(s, lv.ring_feet[0] - {arc[0].x + 0.4, 0})
+	fill_rect(r, mark, {0.8 * k, max(0.12 * k, thin_line(s))}, {1, 0.75, 0.9, 0.55 + 0.25 * math.sin(f32(s.frame_time) * 4)})
+	for i in 0 ..< GOAL_RINGS {
+		foot := world_to_px(s, lv.ring_feet[i])
+		ring := world_to_px(s, goal_ring_center(s, i))
+		col := lv.passed[i] ? [4]f32{1, 0.95, 0.55, 1} : [4]f32{0.55, 0.95, 1, 0.95}
+		if ring.y + GOAL_RING * k < foot.y do thick_line(r, foot, ring + {0, GOAL_RING * k}, 0.14 * k, {0.6, 0.65, 0.75, 0.8})
+		soft_ellipse(r, ring, {1.4 * k, 0}, {0, 1.4 * k}, {col.r, col.g, col.b, 0.25}, {col.r, col.g, col.b, 0})
+		wx := goal_ring_width(s, i)
+		if !lv.passed[i] && wx < GOAL_EDGE_ON do col = {0.75, 1, 1, 1} // open: brighter
+		if f32(s.frame_time - lv.miss_at) < 0.2 do col = {1, 1, 1, 1} // just bounced off: a flash
+		N :: 32
+		prev: Vec2
+		for j in 0 ..= N {
+			a := f32(j) / N * math.TAU
+			p := ring + Vec2{math.cos(a) * wx, math.sin(a)} * GOAL_RING * k
+			if j > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
+			prev = p
+		}
+	}
+}
+
+DISC_PICKUP_REACH :: 0.8 // u from the pickup's middle to Squishy's surface
+DISC_BANNER :: 3.5 // s the "DISC" banner stays up
+
+// The disc, in a level: only once its pickup is taken (a level without one
+// has it from the start; so does the sandbox).
+disc_unlocked :: proc(s: ^State) -> bool {
+	lv := &s.level
+	return !lv.on || lv.has_disc || lv.disc_at == {}
+}
+
+// The pickup: Squishy's own disc form, floating over its stone, turning
+// like a coin, in his colours, with a soft glow. Its sign: a wiggle (the
+// gesture that makes it) traced under it.
+draw_disc_pickup :: proc(r: ^sdl.Renderer, s: ^State) {
+	lv := &s.level
+	if !lv.on || lv.disc_at == {} || lv.has_disc do return
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	c := world_to_px(s, lv.disc_at + {0, 0.15 * math.sin(t * 2.2)})
+	lt := &s.tuning.look
+	// Its altar: a low slab under it (not solid).
+	stone := world_to_px(s, lv.disc_at + {-0.6, 1.0})
+	fill_rect(r, stone, {1.2 * k, 0.3 * k}, STONE * 0.6 + {0, 0, 0, 0.4})
+	soft_ellipse(r, c, {1.3 * k, 0}, {0, 1.3 * k}, {0.6, 0.85, 1, 0.22}, {0.6, 0.85, 1, 0})
+	wx := max(abs(math.cos(t * 1.8)), 0.12)
+	soft_ellipse(r, c, {0.75 * k * wx, 0}, {0, 0.22 * k}, lt.color_rim, lt.color_core)
+	// The wiggle: a little zigzag under it, side to side.
+	N :: 6
 	prev: Vec2
 	for i in 0 ..= N {
-		a := f32(i) / N * math.TAU
-		p := ring + Vec2{math.cos(a) * wx, math.sin(a)} * GOAL_RING * k
-		if i > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
+		x := (f32(i) / N - 0.5) * 1.2
+		y: f32 = 0.55 + (i % 2 == 0 ? -0.08 : 0.08)
+		p := world_to_px(s, lv.disc_at + {x, y})
+		if i > 0 do thick_line(r, prev, p, max(0.06 * k, thin_line(s)), {0.7, 0.9, 1, 0.55 + 0.25 * math.sin(t * 5)})
 		prev = p
 	}
+}
+
+// The shrine: a ring of stone doorways (the checkpoint's, in a circle),
+// seen from the side. Roll in through the left doorway and out the right;
+// the middle doorway faces you, so you see the disc through it, and the
+// far one shows behind. Drawn in two parts: the far stones (before
+// Squishy) and the near ones (after him), so he goes inside the ring.
+SHRINE_H :: 2.2 // u: post height
+SHRINE_SIDE :: 2.5 // u from the middle to a side doorway
+
+shrine_foot :: proc(s: ^State) -> (Vec2, bool) {
+	lv := &s.level
+	if !lv.on || lv.disc_at == {} do return {}, false
+	return lv.disc_at + {0, 1.3}, true
+}
+
+shrine_stone :: proc(shade: f32) -> [4]f32 {
+	c := STONE * shade
+	c.a = 1
+	return c
+}
+
+// A post (x the middle, w wide) standing on foot.y, h tall.
+shrine_post :: proc(r: ^sdl.Renderer, s: ^State, foot: Vec2, x, w, h, shade: f32) {
+	p := world_to_px(s, {x - w * 0.5, foot.y - h})
+	fill_rect(r, p, Vec2{w, h} * px_per_u(s), shrine_stone(shade))
+}
+
+shrine_lintel :: proc(r: ^sdl.Renderer, s: ^State, foot: Vec2, x0, x1, h, shade: f32) {
+	k := px_per_u(s)
+	p := world_to_px(s, {x0, foot.y - h - LINTEL_H})
+	fill_rect(r, p, Vec2{x1 - x0, LINTEL_H} * k, shrine_stone(shade * 0.9))
+	fill_rect(r, p, Vec2{x1 - x0, 0.08} * k, shrine_stone(shade * 1.15)) // its lit top
+}
+
+draw_shrine_back :: proc(r: ^sdl.Renderer, s: ^State) {
+	foot, ok := shrine_foot(s)
+	if !ok do return
+	k := px_per_u(s)
+	cx := foot.x
+	// The far doorway (smaller, higher: further off) and the far ring's posts.
+	far := foot - {0, 0.35}
+	fh: f32 = SHRINE_H * 0.8
+	for dx in ([?]f32{-1.6, -0.55, 0.55, 1.6}) do shrine_post(r, s, far, cx + dx, POST_W * 0.8, fh, 0.45)
+	shrine_lintel(r, s, far, cx - 0.85, cx + 0.85, fh, 0.45)
+	// Inside: a glow while the disc is there.
+	if !s.level.has_disc {
+		gl := 0.25 + 0.08 * math.sin(f32(s.frame_time) * 3)
+		soft_ellipse(r, world_to_px(s, foot - {0, SHRINE_H * 0.5}), {2.2 * k, 0}, {0, 1.6 * k}, {0.6, 0.85, 1, gl}, {0.6, 0.85, 1, 0})
+	}
+	// The side doorways' back posts (as a checkpoint's).
+	for side in ([?]f32{-1, 1}) {
+		x := cx + side * SHRINE_SIDE
+		shrine_post(r, s, foot - {0, 0.05}, x - side * POST_OFF, POST_W, SHRINE_H - 0.12, 0.7)
+	}
+}
+
+draw_shrine_front :: proc(r: ^sdl.Renderer, s: ^State) {
+	foot, ok := shrine_foot(s)
+	if !ok do return
+	cx := foot.x
+	// The side doorways: near post and lintel.
+	for side in ([?]f32{-1, 1}) {
+		x := cx + side * SHRINE_SIDE
+		shrine_post(r, s, foot, x + side * POST_OFF, POST_W, SHRINE_H, 1)
+		shrine_lintel(r, s, foot, x - LINTEL_W * 0.5, x + LINTEL_W * 0.5, SHRINE_H, 1)
+	}
+	// The near doorway, facing you: the disc shows through it.
+	for dx in ([?]f32{-1.05, 1.05}) do shrine_post(r, s, foot + {0, 0.2}, cx + dx, POST_W * 1.4, SHRINE_H + 0.2, 1.05)
+	shrine_lintel(r, s, foot + {0, 0.2}, cx - 1.45, cx + 1.45, SHRINE_H + 0.2, 1.05)
+}
+
+// Just picked up: what it is and how to use it (crisp, over the scene).
+draw_disc_banner :: proc(r: ^sdl.Renderer, s: ^State) {
+	lv := &s.level
+	if !lv.on || !lv.has_disc || s.run.mode != .Play do return
+	age := f32(s.frame_time - lv.disc_got_at)
+	if age > DISC_BANNER do return
+	a := clamp((DISC_BANNER - age) / 0.5, 0, 1)
+	ts := text_scale(s) * 8
+	y := s.screen.y * 0.28
+	text_mid(r, s, s.screen.x * 0.5, y, "DISC!", 3, {0.75, 0.9, 1, a})
+	text_mid(r, s, s.screen.x * 0.5, y + ts * 3.6, "WIGGLE IN THE AIR", 1.2, {1, 1, 1, a * 0.9})
 }
 
 // Through the ring: a burst of the Hang Tap's star from Squishy.
 draw_goal_burst :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on || !lv.done do return
-	age := f32(s.frame_time - lv.done_at)
+	age := f32(s.frame_time - lv.pass_at)
 	T :: 0.6
 	if age > T do return
 	starburst(r, s, world_to_px(s, s.ball.pos), s.tuning.ball.radius * px_per_u(s), 1.5 * (1 - age / T))
@@ -527,6 +770,7 @@ draw_level_banner :: proc(r: ^sdl.Renderer, s: ^State) {
 	if !lv.on || !lv.done || s.run.mode != .Play do return
 	// Until the end screen (frame.odin) comes up.
 	text_mid(r, s, s.screen.x * 0.5, s.screen.y * 0.3, "GOAL!", 4, {1, 0.95, 0.55, 1})
+	if lv.rings > 1 do text_mid(r, s, s.screen.x * 0.5, s.screen.y * 0.3 + text_scale(s) * 8 * 4.8, fmt.ctprintf("x%d", lv.rings), 2.5, {1, 0.95, 0.55, 1})
 }
 
 _ :: linalg

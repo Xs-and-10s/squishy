@@ -128,15 +128,15 @@ level_pit_and_goal :: proc(t: ^testing.T) {
 	testing.expect(t, s.life.dying, "the pit splats")
 	game.start_level(s, 77)
 	// The goal ring: going past it while it's a full circle doesn't count...
-	ring := s.level.goal - {0, game.GOAL_H}
-	s.world_time = 0
+	ring := game.goal_ring_center(s, 2)
+	s.world_time = ring_time(2, false)
 	s.ball.pos, s.ball.vel = ring - {0.3, 0}, {10, 0}
 	s.level.prev_x = s.ball.pos.x
 	run(s, 0.05)
 	testing.expect(t, !s.level.done, "past the ring face-on: not yet")
 	// ...going through it while it's edge-on does.
 	game.start_level(s, 77)
-	s.world_time = f64(3.14159265 / 3.2) // cos(t * 1.6) = 0: edge-on
+	s.world_time = ring_time(2, true)
 	s.ball.pos, s.ball.vel = ring - {0.3, 0}, {10, 0}
 	s.level.prev_x = s.ball.pos.x
 	run(s, 0.05)
@@ -301,15 +301,15 @@ goal_ring_bounces_a_miss :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
 	game.start_level(s, 77)
-	ring := s.level.goal - {0, game.GOAL_H}
-	s.world_time = 0 // face-on
+	ring := game.goal_ring_center(s, 2)
+	s.world_time = ring_time(2, false) // face-on
 	s.ball.pos, s.ball.vel = ring - {0.3, 0}, {10, 0}
 	s.level.prev_x = s.ball.pos.x
 	run(s, 0.05)
 	testing.expect(t, !s.level.done, "not through")
 	testing.expectf(t, s.ball.vel.x < -4 && s.ball.pos.x < ring.x, "bounced back (%v at %v)", s.ball.vel, s.ball.pos)
 	game.start_level(s, 77)
-	s.world_time = f64(3.14159265 / 3.2)
+	s.world_time = ring_time(2, true)
 	s.ball.pos, s.ball.vel = ring - {0.3, 0}, {10, 0}
 	s.level.prev_x = s.ball.pos.x
 	run(s, 0.05)
@@ -337,4 +337,41 @@ wall_climb_chunk_climbs :: proc(t: ^testing.T) {
 	}
 	run(s, 0.6)
 	testing.expectf(t, s.ball.grounded && s.ball.pos.y < -9 && s.ball.pos.x > cliff_x, "up on the cliff (%v)", s.ball.pos)
+}
+
+// The world time when Lollipop i is face-on (open = false) or edge-on.
+ring_time :: proc(i: int, open: bool) -> f64 {
+	arrive := game.GOAL_ARRIVE
+	tm := f64(arrive[i] - arrive[0])
+	return open ? tm + 3.14159265 / f64(2 * game.GOAL_TURN) : tm
+}
+
+// [goal] A full jump at critical speed from the takeoff mark, timed to the
+// first Lollipop's opening, goes through all three. Off by a little (in
+// timing or speed) it still gets the first.
+@(test)
+goal_triple_lollipop :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	st, gl := game.chunk_index("start"), game.chunk_index("goal")
+	jump :: proc(s: ^game.State, early: f64, speed: f32) -> int {
+		game.start_level_with(s, {game.chunk_index("start"), game.chunk_index("goal")}, {false, false})
+		run(s, 0.1)
+		s.ball.pos, s.ball.vel = {14 + game.GOAL_TAKEOFF, -0.45}, {speed, 0}
+		s.key_move = 1
+		run(s, 0.02)
+		s.level.prev_x = s.ball.pos.x
+		arrive := game.GOAL_ARRIVE
+		s.world_time = ring_time(0, true) - f64(arrive[0]) + early
+		game.swipe(s, {0, -1}, {len = 1000})
+		run(s, 2)
+		s.key_move = 0
+		return s.level.rings
+	}
+	_, _ = st, gl
+	testing.expectf(t, jump(s, 0, 13.5) == 3, "right on: all three (%v)", s.level.rings)
+	for e in ([]f64{-0.1, 0.1}) do for v in ([]f32{12.8, 14.2}) {
+		n := jump(s, e, v)
+		testing.expectf(t, n >= 1 && s.level.passed[0], "a little off (%v s, %v u/s): the first at least (%v)", e, v, n)
+	}
 }

@@ -3159,3 +3159,32 @@ phone_air_ne_near_squishy_is_double_jump :: proc(t: ^testing.T) {
 	for _ in 0 ..< 2 do thumb_frame(p)
 	testing.expect(t, p.ball.hang_t > 0, "edge tap: hang")
 }
+
+// [land 1] A super jump head-butts through a breakable block over it (and
+// keeps rising); a plain full jump just bonks.
+@(test)
+phone_super_jump_breaks :: proc(t: ^testing.T) {
+	s := phone({46, 29.5})
+	defer free(s)
+	game.add_block(&s.room, .Breakable, {45.5, 25, 1, 1})
+	game.refresh_live(&s.room)
+	th := thumb_down(s, 1, ball_pt(s))
+	for _ in 0 ..< 20 do thumb_frame(s) // charge
+	thumb_stroke(&th, {0, -110}, 0)
+	thumb_up(&th)
+	top := s.ball.pos.y
+	for _ in 0 ..< 60 {
+		thumb_frame(s)
+		top = min(top, s.ball.pos.y)
+	}
+	testing.expect(t, s.room.blocks[s.room.block_n - 1].gone, "broken")
+	testing.expectf(t, top < 24, "on up through it (top %v)", top)
+	// A plain jump doesn't.
+	s2 := phone({46, 29.5})
+	defer free(s2)
+	game.add_block(&s2.room, .Breakable, {45.5, 25, 1, 1})
+	game.refresh_live(&s2.room)
+	game.swipe(s2, dir_deg(270), {len = 1000})
+	for _ in 0 ..< 60 do thumb_frame(s2)
+	testing.expect(t, !s2.room.blocks[s2.room.block_n - 1].gone, "a plain jump bonks")
+}

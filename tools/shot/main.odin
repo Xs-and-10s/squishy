@@ -151,6 +151,7 @@ apply :: proc(s: ^game.State, act: string) {
 	case 'W':
 		// The goal reached (the banner).
 		s.level.done, s.level.time, s.level.pass_speed, s.level.done_at = true, 39.6, 17, s.frame_time
+		s.level.rings = 3
 		s.run.splats, s.stats.defeated = 2, s.run.defeated0 + 5
 	case 'M':
 		// The run frame: M0 the title, M1 paused, M2 a run (begin_run).
