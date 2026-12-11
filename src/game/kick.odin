@@ -149,6 +149,7 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 			best = {true, q, n, gap, rect, block}
 		}
 	}
+	if facing.y < 0 do seesaw_floor(s, &best)
 	return best
 }
 

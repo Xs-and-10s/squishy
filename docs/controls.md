@@ -335,6 +335,41 @@ East of the main room, through the gap at the bottom of its right wall
   straight away from its middle at full force (`bumper_burst`, then
   `bumper_speed`), ending any dash or thump.
 
+## Platform types, batch 2 (the moving-platform lab)
+
+East of the first lab, through the gap at the bottom of its far wall (or
+press **LAB** twice: in the first lab it takes you on to the second).
+Tuning: `movers`. Every moving platform but the belt is **top only**, like a
+semisolid: you jump (or swim) up through it, S drops through it, and
+nothing ever squashes you (one that would push you into a ceiling lets you
+through). Standing on any of them carries you; leaving one, you keep its
+speed (`carry_x` of its sideways speed, `carry_up` of its upward speed: a
+jump off a rising platform goes higher).
+
+- **Belts** (conveyors, solid; chevrons show the way they run): the floor
+  belt runs back at you (rolling into it is slower), the raised one runs
+  your way.
+- **Seesaw**: your weight tips it toward you (`seesaw_weight`, at most
+  `seesaw_max` 22°); off it, it rights itself. You roll down its slope.
+  A jump from it reaches the shelf beyond. A thump on one end slams it
+  down (`seesaw_thump`).
+- **Raft** (logs, on the pool): floats, bobs, sinks a little under you
+  (`raft_sink`), and drifts with the current near the surface
+  (`raft_drift` of its speed) to the far edge: a ferry. It's back at the
+  start when you respawn.
+- **Shuttle** (gold-trimmed metal plank, its track dotted): there and
+  back, easing at the ends: one over the pool, one as an elevator.
+- **Ferris wheel**: three planks round a circle; they stay level.
+- **Ride platform** (an arrow on it shows where it goes): waits until you
+  stand on it, sets off after `ride_delay`, carries you over at
+  `ride_speed`, waits there while you're on it; `ride_return` s after you
+  get off it heads home. (Platforms toggled by switches come with the
+  switches, in batch 3.)
+
+The route: belts, seesaw to the shelf, the shuttle or the raft over the
+pool, a checkpoint, the elevator, a ledge, the Ferris wheel, then the ride
+platform west to the top ledge (a checkpoint).
+
 ## Resting on a ledge (`assist`)
 
 Stopped on a ledge's corner with nothing pressed: with the center at most

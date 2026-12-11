@@ -16,6 +16,7 @@ Contact :: struct {
 	normal: Vec2, // from the surface toward the circle
 	impact: f32,  // closing speed along the normal before the hit
 	block:  int,  // the block it is (Room.blocks), -1 for a plain solid or a semisolid
+	saw:    int,  // the seesaw it is (Room.seesaws), -1 for none
 }
 
 MAX_CONTACTS :: 8
@@ -52,6 +53,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		sdt *= s.tuning.kick.hang_scale
 	}
 
+	carry(s) // along with the platform under us (movers.odin)
 	water_tick(s, dt)
 	switch b.form {
 	case .Ball:
@@ -109,6 +111,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		if c.impact > 1 do look_impact(&s.look, c.normal, c.impact, s.tuning.look)
 		if c.impact > 6 do haptic(s, min(c.impact / 30, 1), 0.4)
 	}
+	update_ride(s, contacts[:n])
 	ledge_rest(s, x0)
 	if b.grounded || b.wall_side != 0 do refresh_air_moves(s)
 	// Coyote time: just rolled off an edge, a ground jump still works.
@@ -238,6 +241,7 @@ on_semi :: proc(s: ^State) -> (Rect, bool) {
 		if b.pos.x < rect.x - r * 0.7 || b.pos.x > rect.x + rect.w + r * 0.7 do continue
 		if abs(b.pos.y + r - rect.y) < 0.06 do return rect, true
 	}
+	if on_top_only(s) do return {}, true // a cloud, a moving platform, a raft, a seesaw
 	return {}, false
 }
 
@@ -595,16 +599,17 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 			// Record once per surface direction.
 			dup := false
 			for &c in out[:n] {
-				if linalg.dot(c.normal, normal) > 0.95 && c.block == block {
+				if linalg.dot(c.normal, normal) > 0.95 && c.block == block && c.saw < 0 {
 					c.impact = max(c.impact, impact)
 					dup = true
 				}
 			}
 			if !dup && n < len(out) {
-				out[n] = {normal, impact, block}
+				out[n] = {normal = normal, impact = impact, block = block, saw = -1}
 				n += 1
 			}
 		}
+		n = collide_seesaws(s, pos, vel, r, out, n, drop)
 	}
 	return n
 }

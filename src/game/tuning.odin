@@ -66,6 +66,7 @@ Tuning :: struct {
 	health:   Health_Tuning,
 	water:    Water_Tuning,
 	blocks:   Block_Tuning,
+	movers:   Mover_Tuning,
 }
 
 // Platforms with a behavior (blocks.odin).
@@ -85,6 +86,26 @@ Block_Tuning :: struct {
 	bumper_speed:   f32, // ...then carrying on at this
 	rain_time:      f32, // s a dark cloud rains after you land on it (and while you stand there)...
 	rain_speed:     f32, // ...a downdraft this fast (u/s) down to the first solid below
+}
+
+// Moving platforms (movers.odin).
+Mover_Tuning :: struct {
+	carry_x:        f32, // how much of a platform's sideways speed you keep when you leave it (1 = all)...
+	carry_up:       f32, // ...and of its upward speed (a jump off a rising platform goes higher)
+	ride_delay:     f32, // s a ride platform waits once you're on it before it sets off...
+	ride_speed:     f32, // ...u/s it goes (on average: it eases off and in)...
+	ride_return:    f32, // ...and s after you get off before it heads home
+	raft_float:     f32, // how much of a raft is under the surface
+	raft_sink:      f32, // u a raft sinks under you...
+	raft_sink_rate: f32, // ...at this many u/s (and comes back up as fast)
+	raft_bob:       f32, // u a raft bobs up and down...
+	raft_bob_period: f32, // ...every this many s
+	raft_drift:     f32, // how much of the current's speed a raft drifts at
+	seesaw_weight:  f32, // how hard your weight tips a seesaw (rad/s^2, standing at its end)...
+	seesaw_spring:  f32, // ...how hard it rights itself...
+	seesaw_damp:    f32, // ...how quickly its swing dies down...
+	seesaw_max:     f32, // ...degrees it tips at most...
+	seesaw_thump:   f32, // ...and rad/s a thump at its end slams it with
 }
 
 // Swimming (water.odin).
@@ -418,6 +439,11 @@ DEFAULT_TUNING :: Tuning {
 		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, whirl_depth_cue = 0.15,
 	},
 	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8},
+	movers = {
+		carry_x = 1, carry_up = 1, ride_delay = 0.25, ride_speed = 4, ride_return = 1,
+		raft_float = 0.4, raft_sink = 0.35, raft_sink_rate = 1.2, raft_bob = 0.08, raft_bob_period = 2.2, raft_drift = 0.8,
+		seesaw_weight = 6, seesaw_spring = 3, seesaw_damp = 3, seesaw_max = 22, seesaw_thump = 4,
+	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
 		splat_time = 0.9, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,

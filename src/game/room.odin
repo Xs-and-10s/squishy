@@ -16,14 +16,14 @@ Rect :: struct {
 	x, y, w, h: f32,
 }
 
-MAX_SOLIDS :: 48
+MAX_SOLIDS :: 64
 MAX_WINDS :: 4
-MAX_CHECKPOINTS :: 8
+MAX_CHECKPOINTS :: 12
 MAX_SPIKES :: 8
 MAX_SEMIS :: 8
-MAX_WATERS :: 4
-MAX_FLOWS :: 8
-MAX_BLOCKS :: 48
+MAX_WATERS :: 6
+MAX_FLOWS :: 10
+MAX_BLOCKS :: 64
 MAX_BUMPERS :: 6
 MAX_LIVE :: MAX_SOLIDS + MAX_BLOCKS
 
@@ -63,6 +63,9 @@ Room :: struct {
 	block_n:    int,
 	bumpers:    [MAX_BUMPERS]Bumper,
 	bumper_n:   int,
+	seesaws:    [MAX_SEESAWS]Seesaw, // (movers.odin)
+	seesaw_n:   int,
+	lab2:       Vec2, // the LAB button's second drop point: the moving platforms
 	// Everything solid right now: the solids, then the blocks that are
 	// there (live_block: which block, -1 for a plain solid). Rebuilt when a
 	// block breaks, falls or grows back (refresh_live).
@@ -75,7 +78,7 @@ build_room :: proc(s: ^State) {
 	r := &s.room
 	r^ = {}
 	r.lo = {-64, 0}
-	r.size = {174, 32} // the platform lab reaches east past x 64
+	r.size = {236, 32} // the platform lab reaches east past x 64, to x 172
 	r.start = {20, 29.5}
 	r.warp = {16, 5} // in the sidewind's band, at its upwind end
 	r.wall_aids = true // the sandbox teaches wall jumps
@@ -83,7 +86,7 @@ build_room :: proc(s: ^State) {
 	// Shell. The floor's top is at y = 30. The main room is x 0..64; the
 	// water room is x -64..0, through an opening at the top of the shaft.
 	add_solid(r, {-64, 30, 129, 2}) // floor (the lab's ice is the next bit of it)
-	add_solid(r, {-64, 0, 174, 2})  // ceiling (underside at y = 2)
+	add_solid(r, {-64, 0, 236, 2})  // ceiling (underside at y = 2)
 	add_solid(r, {0, 8, 2, 24})     // the main room's left wall, open above y 8
 	add_solid(r, {62, 0, 2, 22})    // right wall, open at the floor: the way into the lab
 	add_solid(r, {-64, 0, 2, 32})   // the water room's far wall
@@ -285,13 +288,13 @@ closest_point :: proc(rect: Rect, p: Vec2) -> Vec2 {
 // its right wall: the platform types, one after another.
 build_lab :: proc(r: ^Room) {
 	r.lab = {67, 29.5}
-	add_solid(r, {108, 0, 2, 32}) // the lab's far wall
+	add_solid(r, {108, 0, 2, 22}) // the wall between the two labs, open at the floor
 	// Ice: the floor's next 10 u. Roll on, try to stop. Above it a floating
 	// ice block: kick it N from below (or S standing on it, or thump it):
 	// it cracks, and the third hit breaks it.
 	add_block(r, .Ice, {65, 30, 10, 2})
 	add_block(r, .Ice, {69, 25.5, 3, 1}, hits = 3)
-	add_solid(r, {75, 30, 35, 2})
+	add_solid(r, {75, 30, 97, 2}) // on under the moving-platform lab
 	// A wall of breakable blocks across the way (kick E, dash or ram it;
 	// or jump over), and a shelf of them overhead: kick N from below, or
 	// thump down through it from on top.
@@ -320,4 +323,39 @@ build_lab :: proc(r: ^Room) {
 	// Bumpers over the pit: jump into one from a crumbling platform.
 	add_bumper(r, {91, 20}, 0.8)
 	add_bumper(r, {96.5, 18.5}, 0.8)
+	build_lab2(r)
+}
+
+// The moving-platform lab, through the gap under the first lab's far wall:
+// belts, a seesaw, a pool with a raft, then movers up to the top.
+build_lab2 :: proc(r: ^Room) {
+	r.lab2 = {111, 29.5}
+	add_solid(r, {170, 0, 2, 32}) // the far wall
+	// Belts: the floor runs back at you (push through it), then a raised
+	// belt runs your way (ride it, or roll with it: faster).
+	add_belt(r, {112, 30, 7, 0.8}, -4)
+	add_belt(r, {120, 26.5, 6, 1}, 7)
+	// A seesaw: your weight tips it toward you; jump from it to the shelf.
+	// Thump an end to slam it.
+	add_seesaw(r, {131, 27}, 3.5)
+	add_solid(r, {136.5, 24.5, 3, 1})
+	// A pool: a raft floats on it, and the current near the top carries it
+	// (and you) across. Or ride the shuttle over it.
+	add_solid(r, {141, 26, 1, 4})
+	add_solid(r, {157, 26, 1, 4})
+	add_water(r, {142, 26.5, 15, 3.5})
+	add_flow(r, {kind = .Current, area = {142, 26.5, 15, 1.5}, vel = {2, 0}})
+	add_raft(r, {143, 26, 3, 0.6})
+	add_mover(r, {143, 21, 3, 0.5}, {mode = .Shuttle, a = {143, 21}, b = {152, 21}, period = 8})
+	add_checkpoint(r, {163.5, 30})
+	// Up: an elevator, a ledge, a Ferris wheel of three planks, then a ride
+	// platform that carries you back west over the pool to the top ledge.
+	add_mover(r, {158.5, 29.5, 2.5, 0.5}, {mode = .Shuttle, a = {158.5, 29.5}, b = {158.5, 17}, period = 7})
+	add_solid(r, {165, 17, 5, 1})
+	for i in 0 ..< 3 {
+		add_mover(r, {0, 0, 2.5, 0.5}, {mode = .Loop, a = {161.5, 10}, radius = 3, period = 9, phase = f32(i) / 3})
+	}
+	add_mover(r, {152, 7, 3, 0.5}, {mode = .Ride, a = {152, 7}, b = {142, 7}})
+	add_solid(r, {135, 7, 5, 1})
+	add_checkpoint(r, {137.5, 7})
 }
