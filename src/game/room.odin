@@ -65,6 +65,8 @@ Room :: struct {
 	bumper_n:   int,
 	seesaws:    [MAX_SEESAWS]Seesaw, // (movers.odin)
 	seesaw_n:   int,
+	weights:    [MAX_WEIGHTS]Weight, // (weight.odin)
+	weight_n:   int,
 	lab2:       Vec2, // the LAB button's second drop point: the moving platforms
 	lab3:       Vec2, // ...and third: level logic
 	channel:    [Channel]bool, // level logic: which channels are on (logic.odin)...
@@ -155,12 +157,6 @@ build_room :: proc(s: ^State) {
 	spawn_enemy(s, {pos = {-28, 29.45}, x0 = -31, x1 = -25, spiked = false})
 	spawn_enemy(s, {pos = {-17, 29.45}, x0 = -20, x1 = -14, spiked = true})
 	build_lab(r) // (after the rest: the checkpoints keep their numbers)
-	// Lab 2's seesaw puzzle: a walker on its left half and a Spiky on its
-	// right, so it sits about level (a thump on the left pops the Spiky
-	// straight up). Kick the walker off and the plank tips under the Spiky:
-	// now a thump on the high left end throws it up and out, into the moat.
-	spawn_enemy(s, {pos = {129, 26.4}, x0 = 128.5, x1 = 129.5, spiked = false})
-	spawn_enemy(s, {pos = {133, 26.4}, x0 = 132.5, x1 = 133.5, spiked = true})
 	refresh_live(r)
 }
 
@@ -350,9 +346,11 @@ build_lab2 :: proc(r: ^Room) {
 	// Thump an end to slam it.
 	add_seesaw(r, {131, 27}, 3.5)
 	add_solid(r, {140, 20.5, 2.5, 1}) // high, so a thrown enemy passes under it
-	// A spike moat past its right end: throw the Spiky into it (the puzzle
-	// with the two enemies on the seesaw, below in build_room).
-	add_spikes(r, {139, 29.55, 2, 0.45}, {0, -1})
+	// The kettlebell on its right end (weight.odin): thump the left end and
+	// stay on it; the bell pops up, drops back and throws you up and out to
+	// the high ledge on the left.
+	add_weight(r, {133.8, 27 - WEIGHT_RADIUS - 0.001}, 4) // resting on it
+	add_solid(r, {111, 19.5, 8, 1})
 	// A pool: a raft floats on it, and the current near the top carries it
 	// (and you) across. Or ride the shuttle over it.
 	add_solid(r, {141, 26, 1, 4})

@@ -356,22 +356,31 @@ jump off a rising platform goes higher).
     `seesaw_slide` more) and it grips less (`seesaw_grip`), so sitting
     still you slide off the low end. Rolling uphill still climbs it.
   - **Enemies:** they weigh it down (`seesaw_enemy` 0.4 of your weight).
-    A walker (plain) loses its footing once it tips past `seesaw_slip` 18°
-    and slides downhill, into you if you're below (the bump hurts). A
-    Spiky hovers, so it never slides.
-  - **The catapult.** A thump slams one end down. A plank swinging faster
-    than `seesaw_fling_omega` throws whatever is on its rising end up at
-    `seesaw_fling` 17 u/s. Off a level plank it goes straight up. Off a
-    tipped one it goes up and out, away from the pivot: sideways is
-    `seesaw_fling` × sin(how far its end was tipped down) ×
-    `seesaw_fling_out`.
-  - **The lab puzzle:** a walker on the left half and a Spiky on the right
-    keep the plank about level, and a spike moat lies past the right end.
-    Thump the left end now and the Spiky only pops straight up (the thump
-    likely flattens the walker too). With the walker gone, the plank tips
-    under the Spiky, and a thump on the high left end throws it up and
-    out, into the moat. Spikes finish off any enemy. Land on the left end
-    while the walker's there and it slides into you.
+    Smoothie (plain, orange) loses its footing once it tips past
+    `seesaw_slip` 18° and slides downhill, into you if you're below. Spiky
+    (red) hovers, so it never slides.
+  - **The throw** (`src/game/weight.odin`):
+    - Everything has a mass: Squishy, Spiky and Smoothie are 1, the
+      kettlebell is 4.
+    - A slam (a plank swinging faster than `seesaw_fling_omega`) throws
+      whatever is on its rising end. Your thump is a slam. A weight landing
+      on an end is too: mass × landing speed × `seesaw_slam`.
+    - The throw speed is `seesaw_fling` × (slam / a thump's) ÷
+      mass^`seesaw_mass_power`, capped at `seesaw_fling_max`.
+    - Off a level plank it goes straight up. Off a tipped one it goes up and
+      out, away from the pivot: sideways is speed × sin(tip) ×
+      `seesaw_fling_out`.
+    - A thump plants you for `seesaw_thump_stick` 1.2 s (no slide), so you
+      can wait on the low end for the throw back.
+  - **The kettlebell** (iron, stamped "100", mass 4):
+    - It sits where it lands and doesn't tip the plank, which rights itself
+      under it. It's solid to you.
+    - Knocked off the seesaw, it goes home after `weight_home_time` 3 s.
+  - **The lab:** the kettlebell sits on the right end, and a high ledge
+    lies far left (x 111..119, y 19.5).
+    - Thump the left end and stay put. The bell pops up about 2.6 u.
+    - It drops back about 0.85 s later, and its slam throws you about 9.4 u
+      up and 13 u out, onto the ledge.
 - **Raft** (logs, on the pool): floats, bobs, sinks a little under you
   (`raft_sink`), and drifts with the current near the surface
   (`raft_drift` of its speed) to the far edge: a ferry. It's back at the

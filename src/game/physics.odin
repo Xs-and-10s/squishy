@@ -325,9 +325,11 @@ ball_forces :: proc(s: ^State, dt: f32) {
 		top := bt.roll_max
 		if cap := fence_speed(s); cap > 0 && b.move != 0 do top = min(top, cap)
 		friction := b.coast_t > 0 ? 0 : bt.ground_friction * ground_grip(s)
-		if b.ride_saw > 0 do friction *= s.tuning.movers.seesaw_grip
+		b.saw_stick = max(b.saw_stick - dt, 0)
+		planted := b.saw_stick > 0 // just thumped it: no slide yet
+		if b.ride_saw > 0 && !planted do friction *= s.tuning.movers.seesaw_grip
 		roll(s, dt, bt.roll_accel * ground_grip(s, true), top, friction)
-		if b.ride_saw > 0 {
+		if b.ride_saw > 0 && !planted {
 			// A tipped seesaw: gravity along it pulls you downhill (after the
 			// roll, so a turnaround's stop isn't undone), and it grips less,
 			// so sitting still you slide. Rolling uphill wins.

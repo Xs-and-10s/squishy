@@ -223,8 +223,10 @@ raft_floats_and_drifts :: proc(t: ^testing.T) {
 seesaw_tips_under_you :: proc(t: ^testing.T) {
 	s := setup({131, 26.4})
 	defer free(s)
-	no_saw_spiky(s)
+	bare_seesaw(s)
 	w := &s.room.seesaws[0]
+	w.angle, w.omega = 0, 0
+	s.ball.pos, s.ball.vel = {131, 26.4}, {}
 	run(s, 0.3)
 	testing.expectf(t, s.ball.ride_saw == 1 && abs(w.angle) < 0.05, "on it, in the middle: level (%v)", w.angle)
 	s.key_move = 1
@@ -299,10 +301,9 @@ phone_jump_off_the_shuttle :: proc(t: ^testing.T) {
 	testing.expectf(t, top > s.tuning.ball.roll_max * 0.5 && s.ball.pos.x > x0 + 1, "flying on (%v u/s, %v)", top, s.ball.pos)
 }
 
-// The lab 2 enemies on the seesaw (a walker, enemies[4], and a Spiky,
-// enemies[5]), out of the way.
-no_saw_spiky :: proc(s: ^game.State) {
-	s.enemies[4], s.enemies[5] = {}, {}
+// Lab 2's seesaw without its kettlebell (for the plain seesaw tests).
+bare_seesaw :: proc(s: ^game.State) {
+	s.room.weight_n = 0
 	run(s, 0.3)
 }
 
@@ -312,7 +313,7 @@ no_saw_spiky :: proc(s: ^game.State) {
 phone_seesaw_slide :: proc(t: ^testing.T) {
 	s := phone({132.5, 26.4})
 	defer free(s)
-	no_saw_spiky(s)
+	bare_seesaw(s)
 	s.room.seesaws[0].angle, s.room.seesaws[0].omega = 0, 0
 	s.ball.pos, s.ball.vel = {132.5, 26.4}, {}
 	w := &s.room.seesaws[0]
@@ -323,7 +324,7 @@ phone_seesaw_slide :: proc(t: ^testing.T) {
 	// Again, but hold the thumb left of Squishy: up the slope.
 	c := phone({132.5, 26.4})
 	defer free(c)
-	no_saw_spiky(c)
+	bare_seesaw(c)
 	c.room.seesaws[0].angle, c.room.seesaws[0].omega = 0.3, 0
 	c.ball.pos, c.ball.vel = {132.5, 26.2}, {}
 	for _ in 0 ..< 2 do thumb_frame(c)
@@ -333,70 +334,56 @@ phone_seesaw_slide :: proc(t: ^testing.T) {
 	thumb_up(&th)
 }
 
-// [seesaw catapult] A thump slams one end down and throws what's on the
-// other end: straight up off a level plank, up and out (away from the
-// pivot) off a tipped one.
-thump_left_end :: proc(s: ^game.State) {
+// [seesaw weight] The lab's kettlebell (mass 4) sits on the right end
+// without tipping it. Thump the left end and stay there (the thump plants
+// you): the bell pops up, drops back, and its slam throws you up and out
+// to the high ledge on the left.
+@(test)
+seesaw_kettlebell_throws_you :: proc(t: ^testing.T) {
+	s := setup({120, 29.5})
+	defer free(s)
+	g := &s.room.weights[0]
+	w := &s.room.seesaws[0]
+	run(s, 2)
+	testing.expectf(t, g.saw == 1 && abs(w.angle) < 0.1, "on it, and it stays level (%v)", w.angle)
 	s.ball.pos, s.ball.vel = {128, 20}, {}
 	game.tick(s, DT) // airborne
 	game.start_hang(s)
 	game.swipe(s, dir_deg(90), {len = 60})
-}
-
-@(test)
-seesaw_catapult :: proc(t: ^testing.T) {
-	// The lab's puzzle, first try: the walker (left) and the Spiky (right)
-	// keep it about level, so the Spiky goes straight up and lands back.
-	s := setup({120, 29.5})
-	defer free(s)
-	walker, spiky := &s.enemies[4], &s.enemies[5]
-	w := &s.room.seesaws[0]
-	run(s, 3)
-	testing.expectf(t, walker.saw == 1 && spiky.saw == 1 && abs(w.angle) < 0.25, "both on it, about level (%v)", w.angle)
-	x0 := spiky.pos.x
-	thump_left_end(s)
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Thump)
-	top, drift := spiky.pos.y, f32(0)
-	for _ in 0 ..< 240 {
+	bell_top, ball_top := g.pos.y, s.ball.pos.y
+	thrown, ledge := false, false
+	for _ in 0 ..< 480 {
 		game.tick(s, DT)
-		if spiky.pos.y < top do top, drift = spiky.pos.y, spiky.pos.x - x0
+		bell_top = min(bell_top, g.pos.y)
+		if s.ball.vel.y < -15 do thrown = true
+		if thrown do ball_top = min(ball_top, s.ball.pos.y)
+		if s.ball.grounded && s.ball.pos.y < 20 do ledge = true
 	}
-	testing.expectf(t, top < 23.5 && abs(drift) < 1, "straight up (top %v, drift %v)", top, drift)
-	testing.expectf(t, spiky.alive && spiky.saw == 1, "and back down on it (%v)", spiky.pos)
-
-	// Second try: the walker's gone, so the Spiky tips its end down. The
-	// thump on the high end throws it up and out, into the moat.
-	r := setup({120, 29.5})
-	defer free(r)
-	r.enemies[4] = {}
-	sp := &r.enemies[5]
-	run(r, 3)
-	testing.expectf(t, r.room.seesaws[0].angle > 0.3, "tipped under the Spiky (%v)", r.room.seesaws[0].angle)
-	thump_left_end(r)
-	for _ in 0 ..< 240 do game.tick(r, DT)
-	testing.expectf(t, !sp.alive, "up and out, into the moat (%v)", sp.pos)
-	testing.expectf(t, r.life.wounds == 0 && !r.life.dying, "you're fine (%v)", r.ball.pos)
+	testing.expectf(t, bell_top < 24.5 && bell_top > 22, "the bell pops up a little (%v)", bell_top)
+	testing.expectf(t, thrown && ball_top < 19, "its slam throws you high (%v)", ball_top)
+	testing.expectf(t, ledge && s.ball.pos.x < 119, "up and out, onto the high ledge (%v)", s.ball.pos)
+	testing.expectf(t, g.saw == 1 && abs(w.angle) < 0.15, "and the plank settles back toward level (%v)", w.angle)
 }
 
-// [seesaw walker] A plain landing on the end a walker's on tips it past
-// its footing: it slides down at you, and the bump hurts. (A Spiky hovers:
-// it doesn't slide.)
+// [seesaw weight] A light thing goes higher than a heavy one off the same
+// slam; a thrown bell knocked off its seesaw goes home.
 @(test)
-seesaw_walker_slides_into_you :: proc(t: ^testing.T) {
+seesaw_throw_by_mass :: proc(t: ^testing.T) {
 	s := setup({120, 29.5})
 	defer free(s)
-	s.enemies[5] = {} // just the walker
-	walker := &s.enemies[4]
-	run(s, 2)
-	s.ball.pos, s.ball.vel = {127.9, 22}, {}
-	s.key_move = 1 // hold your ground: uphill
-	slid := false
-	for _ in 0 ..< 180 {
-		game.tick(s, DT)
-		if walker.vel.x < -2 do slid = true
-	}
-	testing.expect(t, slid, "slid down at you")
-	testing.expectf(t, s.life.wounds > 0 || s.life.dying, "bumped into you (%v, %v)", walker.pos, s.ball.pos)
+	w := s.room.seesaws[0]
+	w.omega, w.angle = 4, 0
+	light := game.seesaw_throw(s, w, -1, 1)
+	heavy := game.seesaw_throw(s, w, -1, 4)
+	testing.expectf(t, light.y < heavy.y - 2 && light.x == 0, "straight up off level, the light one faster (%v, %v)", light, heavy)
+	w.angle = -0.38
+	out := game.seesaw_throw(s, w, -1, 1)
+	testing.expectf(t, out.x < -3, "tipped down: up and out (%v)", out)
+	g := &s.room.weights[0]
+	g.saw, g.pos, g.vel = 0, {124, 28}, {}
+	run(s, s.tuning.movers.weight_home_time + 1)
+	testing.expectf(t, g.saw == 1, "lost, it goes home (%v)", g.pos)
 }
 
 // [raft dip] A thump onto the raft pushes it under; it bobs back up past

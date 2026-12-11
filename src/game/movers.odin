@@ -27,8 +27,8 @@ you into a ceiling just lets you through).
 - Seesaw: a plank on a pivot. Your weight (and an enemy's) tips it toward
   you (it rights itself when you're off). Tipped, it's slippery: you slide
   downhill unless you roll uphill, and so does a walker past its footing.
-  A thump on one end slams it down and throws an enemy on the other end:
-  straight up off a level plank, up and out off a tipped one.
+  A slam (your thump, or a weight landing) throws what's on the other end:
+  straight up off a level plank, up and out off a tipped one (weight.odin).
 
 Standing on any of them carries you (each tick you move with what's under
 you). Leaving one, you keep its velocity: all of its sideways speed
@@ -127,6 +127,7 @@ reset_movers :: proc(s: ^State) {
 		k.delta, k.vel = {}, {}
 	}
 	for &w in s.room.seesaws[:s.room.seesaw_n] do w.angle, w.omega, w.turn = 0, 0, 0
+	reset_weights(s)
 	refresh_live(&s.room)
 }
 
@@ -237,14 +238,10 @@ seesaw_enemy :: proc(s: ^State, e: ^Enemy, dt: f32) -> (slipping: bool) {
 		slipping = true
 		e.vel.x += math.sin(w.angle) * s.tuning.ball.gravity * mt.seesaw_slide * dt
 	}
-	// The plank's speed under it, up through it: thrown.
-	// (By how fast the plank swings, not where on it the enemy is.)
-	sv := Vec2{-d.y, d.x} * w.omega
-	if abs(w.omega) > mt.seesaw_fling_omega && sv.y < 0 && sv.y < e.vel.y {
-		side := d.x < 0 ? f32(-1) : 1               // its end
-		down := max(w.angle * side, 0)              // how far that end was tipped down
-		e.vel = {side * mt.seesaw_fling * math.sin(down) * mt.seesaw_fling_out, -mt.seesaw_fling}
-		e.stun = max(e.stun, mt.seesaw_fling / s.tuning.ball.gravity * 2) // limp until it lands
+	// Its end rising in a slam: thrown (weight.odin, mass 1).
+	if seesaw_slamming(s, w, d) {
+		e.vel = seesaw_throw(s, w, d.x < 0 ? -1 : 1, 1)
+		e.stun = max(e.stun, -e.vel.y / s.tuning.ball.gravity * 2) // limp until it lands
 		e.saw = 0
 		slipping = false
 	}
@@ -274,6 +271,7 @@ carry :: proc(s: ^State) {
 		d := b.pos - w.pivot
 		c, sn := math.cos(w.turn), math.sin(w.turn)
 		b.pos = w.pivot + Vec2{d.x * c - d.y * sn, d.x * sn + d.y * c}
+		seesaw_throw_ball(s) // on the rising end of a slam: thrown (weight.odin)
 	}
 }
 
@@ -304,6 +302,7 @@ update_ride :: proc(s: ^State, contacts: []Contact) {
 		if c.saw >= 0 {
 			b.ride_saw = c.saw + 1
 			if b.thump {
+				b.saw_stick = mt.seesaw_thump_stick // the splat plants you a beat
 				w := &s.room.seesaws[c.saw]
 				tv := Vec2{math.cos(w.angle), math.sin(w.angle)}
 				arm := linalg.dot(b.pos - w.pivot, tv) / max(w.half, 0.01)

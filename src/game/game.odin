@@ -93,6 +93,7 @@ Ball :: struct {
 	whirl_phase:  f32,  // ...where in the swing (sin = side, cos < 0 = the back half)
 	ride:         int,  // standing on a moving block (mover, belt, raft): its index + 1 (0 = none)...
 	ride_saw:     int,  // ...or a seesaw: its index + 1
+	saw_stick:    f32,  // s a thump on a seesaw keeps you planted (no slide)
 	on_top:       bool, // standing on a top-only block (S drops through)
 }
 
@@ -267,6 +268,7 @@ tick :: proc(s: ^State, dt: f32) {
 	movers_tick(s, dt * w)
 	if !s.life.dying do ball_tick(s, dt)
 	enemies_tick(s, dt * w)
+	weights_tick(s, dt * w)
 	health_tick(s, dt)
 	if !s.life.dying do haptics_tick(s, dt)
 	if !s.life.dying do camera_tick(s, dt)
