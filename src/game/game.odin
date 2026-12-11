@@ -181,6 +181,7 @@ State :: struct {
 	camera:      Vec2, // world point at the screen's center, u
 	cam:         Camera, // the camera's own state (camera.odin)
 	life:        Life,   // health, checkpoint, the splat (health.odin)
+	impact:      Impact, // hit-stop, shake, flash (juice.odin)
 	shards:      [SHARD_N]Shard, // bits of broken blocks (blocks.odin)
 	shard_next:  int,
 
@@ -267,15 +268,22 @@ update :: proc(s: ^State, dt: f64) {
 }
 
 // How fast the world's clock runs: kick.hang_scale during a hang tap (heavy
-// slow motion for everything, The Matrix style), else 1.
+// slow motion for everything, The Matrix style), else 1. A hit's freeze
+// and slow-mo (juice.odin) slow it too.
 world_scale :: proc(s: ^State) -> f32 {
 	if s.life.dying && !s.life.flying do return splat_scale(s)
-	return s.ball.hang_t > 0 ? s.tuning.kick.hang_scale : 1
+	return (s.ball.hang_t > 0 ? s.tuning.kick.hang_scale : 1) * impact_scale(s)
 }
 
 tick :: proc(s: ^State, dt: f32) {
 	s.tick += 1
 	s.ball.move = move_intent(s)
+	// A hit's freeze (hit-stop): the world waits; the effects run on.
+	if impact_tick(s, dt) {
+		sound_tick(s)
+		return
+	}
+	hit := impact_scale(s) // (and the slow-mo after it: Squishy too)
 	// Hang tap slow motion is the whole world's (enemies, wind, the goo),
 	// not just Squishy's. Touch timing stays in real time.
 	w := world_scale(s)
@@ -284,7 +292,7 @@ tick :: proc(s: ^State, dt: f32) {
 	blocks_tick(s, dt * w)
 	logic_tick(s, dt * w)
 	movers_tick(s, dt * w)
-	if !s.life.dying do ball_tick(s, dt)
+	if !s.life.dying do ball_tick(s, dt * hit)
 	enemies_tick(s, dt * w)
 	weights_tick(s, dt * w)
 	health_tick(s, dt)

@@ -71,6 +71,7 @@ Tuning :: struct {
 	blocks:   Block_Tuning,
 	movers:   Mover_Tuning,
 	logic:    Logic_Tuning,
+	juice:    Juice_Tuning,
 }
 
 // Platforms with a behavior (blocks.odin).
@@ -163,6 +164,29 @@ Logic_Tuning :: struct {
 	button_warn: f32, // ...its blocks flickering for the last this many s
 	ghost_warn:  f32, // s a ghost block flickers before it goes
 	gate_open:   f32, // s a boss gate takes to open (and to shut)
+}
+
+// Juice pass 2: impact (juice.odin). 0 turns an effect off.
+Juice_Tuning :: struct {
+	on:           bool, // the whole pass (the JUI debug button flips it)
+	stop:         f32,  // s the world freezes on a hit (hit-stop)...
+	stop_kill:    f32,  // ...on a defeat...
+	stop_hurt:    f32,  // ...when Squishy is hurt
+	slow:         f32,  // s of slow motion after the freeze...
+	slow_scale:   f32,  // ...with the world at this speed
+	shake_hit:    f32,  // u the screen shakes on a hit...
+	shake_kill:   f32,  // ...a defeat...
+	shake_hurt:   f32,  // ...Squishy hurt...
+	shake_thump:  f32,  // ...a thump landing...
+	shake_hazard: f32,  // ...an enemy knocked into spikes
+	shake_time:   f32,  // s a shake takes to die away
+	shake_hz:     f32,  // how fast it shakes
+	flash:        f32,  // the screen flash's strength (alpha) on hits Squishy is in...
+	flash_time:   f32,  // ...over this many s
+	squash:       f32,  // the whole picture stretches this much along Squishy's knockback (pixel look only)...
+	squash_time:  f32,  // ...over this many s
+	ring:         f32,  // u the knockback ring spreads to...
+	ring_time:    f32,  // ...in this many s, fading
 }
 
 // Swimming (water.odin).
@@ -527,6 +551,11 @@ DEFAULT_TUNING :: Tuning {
 		raft_thump = 6, raft_land = 0.05, raft_spring = 80, raft_damp = 5, raft_dip_max = 0.6,
 	},
 	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5},
+	juice = {
+		on = true, stop = 0.05, stop_kill = 0.08, stop_hurt = 0.1, slow = 0.12, slow_scale = 0.35,
+		shake_hit = 0.12, shake_kill = 0.2, shake_hurt = 0.3, shake_thump = 0.25, shake_hazard = 0.1, shake_time = 0.25, shake_hz = 18,
+		flash = 0.3, flash_time = 0.06, squash = 0.05, squash_time = 0.2, ring = 1.6, ring_time = 0.15,
+	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
 		splat_time = 1.2, splat_scale = 0.3, splat_slow = 0.35, drip_speed = 0.6,

@@ -688,6 +688,30 @@ everything, and `sounds: false` turns it all off. To hear the whole
 vocabulary without the game, run `odin run tools/sfx -- sounds.wav [crush]`,
 which writes every event and then each bed to a WAV file.
 
+## Impact (juice pass 2, part 1; JUI)
+
+Every hit runs through one place (`impact` in juice.odin), and each effect has
+its own number under `juice` (0 turns it off). The **JUI** debug button (left of
+BG) flips the whole pass; it reads `jui` while off. The TUN panel has a JUICE
+page.
+
+- **Hit-stop:** the world (Squishy too) freezes for `stop` 0.05 s on a hit,
+  `stop_kill` 0.08 on a defeat, `stop_hurt` 0.1 when Squishy is hurt. Touches
+  keep coming in.
+- **Slow-mo:** then `slow` 0.12 s at `slow_scale` 0.35.
+- **Shake:** scaled to the hit (`shake_hit` 0.12 u, `shake_kill` 0.2,
+  `shake_hurt` 0.3, `shake_thump` 0.25, `shake_hazard` 0.1), dying away over
+  `shake_time` 0.25 s. It moves on the pixel grid.
+- **Flash:** a screen-wide white flash (`flash` 0.3 for `flash_time` 0.06 s)
+  on every hit Squishy is part of. An enemy knocked into spikes doesn't flash
+  or freeze.
+- **Squash:** Squishy knocked back by a hit (hurt, or a ram's recoil; not a
+  wall bump) stretches the whole picture along the knockback, around him
+  (`squash` 0.05 over 0.2 s). Pixel look only.
+- **Ring:** a quick shockwave ring (`ring` 1.6 u in 0.15 s) where a hit lands.
+- **Pierce:** a Hang Tap air dash plowing through an enemy adds a rumble
+  (haptic and sound).
+
 ## Live tuning (TUN)
 
 The debug overlay's TUN button opens a live tuning panel for the movement

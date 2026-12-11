@@ -397,6 +397,7 @@ tuning_file_matches_defaults :: proc(t: ^testing.T) {
 	testing.expect_value(t, loaded.gestures, d.gestures)
 	testing.expect_value(t, loaded.abilities, d.abilities)
 	testing.expect_value(t, loaded.assist, d.assist)
+	testing.expect_value(t, loaded.juice, d.juice)
 	testing.expect_value(t, loaded.view_short, d.view_short)
 }
 
@@ -2012,7 +2013,7 @@ phone_spikes_wound_then_splat :: proc(t: ^testing.T) {
 	col := thumb_down(s, 7, ball_pt(s))
 	testing.expect(t, s.ball.hang_t == 0, "no hang while splatting")
 	thumb_up(&col)
-	for _ in 0 ..< 120 do thumb_frame(s)
+	for _ in 0 ..< 150 do thumb_frame(s)
 	testing.expect(t, !s.life.dying && s.life.wounds == 0, "reformed, healed")
 	testing.expectf(t, abs(s.ball.pos.x - s.room.start.x) < 0.5, "at the start (%v)", s.ball.pos)
 	testing.expect(t, !s.ball.used_hang, "hang tap ready")
@@ -2026,7 +2027,7 @@ checkpoint_heals_and_respawns :: proc(t: ^testing.T) {
 	game.bump_off(s, {-1, 0})
 	testing.expect_value(t, s.life.wounds, 1)
 	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
-	run(s, 0.1)
+	run(s, 0.4) // (past the hit's freeze and slow-mo)
 	testing.expect_value(t, s.life.checkpoint, 1)
 	testing.expect_value(t, s.life.wounds, 0)
 	s.life.mercy_t = 0
@@ -2103,13 +2104,13 @@ checkpoint_heals_once :: proc(t: ^testing.T) {
 	defer free(s)
 	game.bump_off(s, {-1, 0})
 	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
-	run(s, 0.1)
+	run(s, 0.4) // (past the hit's freeze and slow-mo)
 	testing.expect_value(t, s.life.wounds, 0)
 	s.ball.pos = {19.6, 14.5}
 	run(s, 1.5) // mercy over
 	game.bump_off(s, {-1, 0})
 	s.ball.pos, s.ball.vel = {21.5, 14.5}, {}
-	run(s, 0.1)
+	run(s, 0.4)
 	testing.expect_value(t, s.life.wounds, 1)
 	testing.expect_value(t, s.life.checkpoint, 1)
 }

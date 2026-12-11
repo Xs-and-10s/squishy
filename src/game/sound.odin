@@ -249,5 +249,10 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Saw, f0 = 48, f1 = 36, dur = 1.1, gain = 0.15, lp = 220, attack = 0.2, delay = 0.1})
 	case .Roll_Tick:
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.015, gain = 0.05 + 0.05 * k, lp = 1600})
+	case .Pierce:
+		// Tearing through: a ripping growl (low-passed saw harmonics, so a
+		// phone speaker hears it) and a torn-air hiss.
+		v(sy, {wave = .Saw, f0 = 110, f1 = 55, dur = 0.22, gain = 0.3, lp = 700, wobble = 0.12, wobble_hz = 35})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.18, gain = 0.3, lp = 2500, delay = 0.02, curve = 2})
 	}
 }

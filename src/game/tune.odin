@@ -54,8 +54,13 @@ D :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
 	return {name = "disc." + f, offset = offset_of(Tuning, disc) + offset_of_by_string(Disc_Tuning, f), step = step, min = mn}
 }
 
+@(private = "file")
+J :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
+	return {name = "juice." + f, offset = offset_of(Tuning, juice) + offset_of_by_string(Juice_Tuning, f), step = step, min = mn}
+}
+
 tune_pages :: proc() -> []Tune_Page {
-	@(static) pages: [8]Tune_Page
+	@(static) pages: [9]Tune_Page
 	@(static) feel: [len(Feel)]Tune_Param
 	@(static) built: bool
 	if built do return pages[:]
@@ -67,6 +72,7 @@ tune_pages :: proc() -> []Tune_Page {
 	@(static) walls: [8]Tune_Param
 	@(static) hang: [11]Tune_Param
 	@(static) other: [10]Tune_Param
+	@(static) juice: [18]Tune_Param
 	run = {
 		B("roll_accel", 1), B("roll_max", 0.5), B("run_accel", 0.25), B("run_max", 0.5),
 		B("critical_speed", 0.5), B("brake", 5), B("skid", 0.1), B("ground_friction", 2),
@@ -100,11 +106,18 @@ tune_pages :: proc() -> []Tune_Page {
 		K("enemy_pop", 0.5), D("lift", 0.05), D("normal_drag", 0.5), D("plane_drag", 0.05),
 		D("max_speed", 1), D("air_control", 0.5),
 	}
+	juice = {
+		J("stop", 0.01), J("stop_kill", 0.01), J("stop_hurt", 0.01), J("slow", 0.02), J("slow_scale", 0.05, 0.05),
+		J("shake_hit", 0.02), J("shake_kill", 0.02), J("shake_hurt", 0.02), J("shake_thump", 0.02), J("shake_hazard", 0.02),
+		J("shake_time", 0.05, 0.05), J("shake_hz", 2, 2), J("flash", 0.05), J("flash_time", 0.01, 0.01),
+		J("squash", 0.01), J("squash_time", 0.02, 0.02), J("ring", 0.2), J("ring_time", 0.02, 0.02),
+	}
 	for f in Feel do feel[f] = {name = FEEL_NAMES[f], step = FEEL_STEPS[f], is_feel = true, feel = f}
 	pages = {
 		{"FEEL", feel[:]},
 		{"RUN", run[:]}, {"JUMP", jump[:]}, {"GRAVITY", fall[:]}, {"AIR", air[:]},
 		{"WALLS", walls[:]}, {"HANG TAP", hang[:]}, {"DASH + DISC", other[:]},
+		{"JUICE", juice[:]},
 	}
 	return pages[:]
 }

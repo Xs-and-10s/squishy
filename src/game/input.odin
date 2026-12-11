@@ -257,6 +257,7 @@ Debug_Button :: enum {
 	Ring,    // cycle the shock's release ring (water.shock_ring: spreading, edge, none)
 	Tint,    // flip the wind/fountain zones' tinted backdrop (look.zone_tint)
 	Level,   // build the vertical slice's level from a new seed (level.odin)
+	Juice,   // flip juice pass 2 on and off (juice.on), for an A/B
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -275,6 +276,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
 	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
 	if b == .Tint do return {w - s.safe[2] - 5 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of RNG
+	if b == .Juice do return {w - s.safe[2] - 6 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of BG
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
@@ -296,6 +298,11 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		buzz(s, .Spring) // a sound to hear it on
 		return
 	}
+	if b == .Juice {
+		s.tuning.juice.on = !s.tuning.juice.on
+		note_input(s, "debug: juice %s", s.tuning.juice.on ? "ON" : "off")
+		return
+	}
 	if b == .Tint {
 		s.tuning.look.zone_tint = s.tuning.look.zone_tint > 0 ? 0 : 1
 		note_input(s, "debug: zone tint %v", s.tuning.look.zone_tint)
@@ -311,7 +318,7 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune, .Pixel, .Crush, .Ring, .Tint:
+	case .Tune, .Pixel, .Crush, .Ring, .Tint, .Juice:
 	case .Level:
 		begin_run(s, level_new_seed(s))
 	case .Restart:
