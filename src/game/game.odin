@@ -72,6 +72,7 @@ Ball :: struct {
 	disc_slide_t: f32,  // s left of the wall slide a disc flown into a wall turns into (no holding needed)
 	thump:        bool, // ground thump under way (until it lands or hits an enemy)
 	double_attack: bool, // rising from a double jump: hurts enemies it meets
+	super_rise:   bool, // rising from a super jump: breaks the breakables it hits
 	dash_dir:     Vec2, // the last dash's direction
 	roll:         f32, // radians rolled, for drawing
 	accel:        Vec2, // last tick's acceleration, for the wobble

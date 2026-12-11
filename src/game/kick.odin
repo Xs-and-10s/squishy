@@ -504,6 +504,7 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	b.pending_t = 0
 	b.hang_t = 0
 	b.thump = kind == .Thump
+	b.super_rise = kind == .Super_Jump
 	// Jumps that attack what they rise into: the hang jumps, and the plain
 	// double jump unless that takes a hang (kick.double_jump_attacks_need_hang).
 	if s.tuning.kick.double_jump_attacks {

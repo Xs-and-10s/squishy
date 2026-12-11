@@ -184,3 +184,31 @@ level_zone_name :: proc(t: ^testing.T) {
 	testing.expect(t, game.current_zone(s) == .Meadow, "zone 1")
 	testing.expect(t, string(game.zone_name(.Meadow)) == "1 MEADOW", "its name")
 }
+
+// [frame] A run started from the title (his way out, then the run): the
+// pause menu and the end screen's buttons still take taps.
+@(test)
+phone_menus_after_title_start :: proc(t: ^testing.T) {
+	s := phone({50, 29.5})
+	defer free(s)
+	game.open_title(s, 4242)
+	for _ in 0 ..< 30 do thumb_frame(s)
+	tap_at(s, 3, menu_button(s, .New_Seed))
+	testing.expect(t, s.level.seed != 4242, "NEW SEED: a new number")
+	tap_at(s, 3, {200, 150})
+	for _ in 0 ..< 120 do thumb_frame(s)
+	testing.expect(t, s.run.mode == .Play, "playing")
+	tap_at(s, 2, mid(game.pause_rect(s)))
+	tap_at(s, 3, menu_button(s, .Resume))
+	testing.expect(t, s.run.mode == .Play, "RESUME works")
+	s.level.done, s.level.done_at, s.level.time = true, s.frame_time, 30
+	for _ in 0 ..< 90 do thumb_frame(s)
+	testing.expect(t, s.run.mode == .End, "the end screen")
+	seed := s.level.seed
+	tap_at(s, 3, menu_button(s, .Again))
+	testing.expect(t, s.run.mode == .Play && s.level.seed == seed && !s.level.done, "PLAY AGAIN works")
+	s.level.done, s.level.done_at = true, s.frame_time
+	for _ in 0 ..< 90 do thumb_frame(s)
+	tap_at(s, 3, menu_button(s, .Title))
+	testing.expect(t, s.run.mode == .Title, "TITLE works")
+}

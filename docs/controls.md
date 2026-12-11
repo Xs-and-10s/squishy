@@ -455,7 +455,9 @@ to squish on (`corner_absorb` still holds when you drop onto a corner).
 
 On the ground, hold a finger on Squishy's column (the charge star), then
 swipe N/NE/NW: the super jump (`kick.super_jump` 19 u/s, about 5 u; a full
-jump is about 3). Over a big foe, then Hang Tap + thump.
+jump is about 3). Over a big foe, then Hang Tap + thump. On its way up it
+head-butts through breakable blocks (the one it hits breaks and it keeps
+rising); a plain jump only bonks.
 
 ## Water (first pass: the controls)
 

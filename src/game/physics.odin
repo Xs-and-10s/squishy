@@ -148,7 +148,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	if b.disc_slide_t > 0 && b.wall_side != 0 do b.vel.x = f32(b.wall_side) * 0.5 // stay pressed on
 	b.sliding = !b.grounded && b.form == .Ball && b.wall_side != 0 && (b.move == f32(b.wall_side) || b.disc_slide_t > 0)
 
-	if b.grounded || b.vel.y >= 0 do b.double_attack = false
+	if b.grounded || b.vel.y >= 0 do b.double_attack, b.super_rise = false, false
 	// A thump lands: sideways speed gone, enemies close by hurt.
 	if b.thump && b.grounded {
 		b.thump = false
