@@ -405,7 +405,7 @@ coyote_jump_off_an_edge :: proc(t: ^testing.T) {
 		s := setup({20, 29.5})
 		defer free(s)
 		// On the first step (x 9 to 13, top 27), rolling off its right edge.
-		s.ball.pos, s.ball.vel = {12.5, 26.55}, {6, 0}
+		s.ball.pos, s.ball.vel = {12.5, 26.55}, {8, 0}
 		for i := 0; i < 200 && (s.ball.grounded || s.ball.pos.x < 13); i += 1 do game.tick(s, DT)
 		run(s, secs)
 		game.swipe(s, dir_deg(270))
@@ -2682,4 +2682,387 @@ turning_drops_fingers :: proc(t: ^testing.T) {
 	thumb_up(&th)
 	for _ in 0 ..< 10 do thumb_frame(s)
 	testing.expect_value(t, s.ball.move, f32(0))
+}
+
+// [platforms] Ice: let go and Squishy slides much farther than on a plain
+// floor.
+@(test)
+ice_slides :: proc(t: ^testing.T) {
+	stop :: proc(at: game.Vec2) -> f32 {
+		s := setup(at)
+		defer free(s)
+		s.ball.vel.x = 6
+		x0 := s.ball.pos.x
+		run(s, 3)
+		return s.ball.pos.x - x0
+	}
+	ice := stop({65.6, 29.5})
+	testing.expect(t, ice < 75 - 65.6, "stayed on the ice")
+	plain := stop({40, 29.5})
+	testing.expectf(t, ice > plain * 3, "ice %v u, plain %v u", ice, plain)
+}
+
+// [platforms] Breakable blocks: a kick E at the wall of them breaks one; N
+// from below in the air breaks the shelf; a thump digs down through it; a
+// Hang Tap dash plows through the wall. Rolling into them doesn't.
+@(test)
+breakable_blocks :: proc(t: ^testing.T) {
+	s := setup({77.45, 29.5})
+	defer free(s)
+	game.swipe(s, dir_deg(0))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Break)
+	testing.expect_value(t, s.stats.broken, 1)
+
+	a := setup({20, 29.5})
+	defer free(a)
+	a.ball.pos, a.ball.vel, a.ball.grounded = {83.5, 27}, {}, false
+	game.tick(a, DT)
+	game.swipe(a, dir_deg(-90))
+	testing.expect_value(t, last_kick(a), game.Kick_Kind.Break)
+
+	d := setup({82.5, 24.54}) // on top of the shelf
+	defer free(d)
+	testing.expect(t, d.ball.grounded, "on the shelf")
+	d.ball.pos.y = 22
+	d.ball.grounded = false
+	run(d, 0.05)
+	game.start_hang(d)
+	game.swipe(d, dir_deg(90)) // thump
+	run(d, 1)
+	testing.expectf(t, d.stats.broken >= 1 && d.ball.pos.y > 27, "dug through (%v broken, at %v)", d.stats.broken, d.ball.pos)
+
+	h := setup({20, 29.5})
+	defer free(h)
+	h.ball.pos, h.ball.vel, h.ball.grounded = {75.5, 28.3}, {}, false
+	game.tick(h, DT)
+	game.start_hang(h)
+	run(h, 0.2)
+	game.swipe(h, dir_deg(0))
+	run(h, 0.4)
+	testing.expectf(t, h.stats.broken >= 1 && h.ball.pos.x > 79, "plowed through (%v broken, at %v)", h.stats.broken, h.ball.pos)
+
+	r := setup({76, 29.5})
+	defer free(r)
+	r.key_move = 1
+	run(r, 1)
+	testing.expectf(t, r.stats.broken == 0 && r.ball.pos.x < 78, "a plain roll just stops (%v)", r.ball.pos)
+}
+
+// [platforms, Mark's round 2] Breaking is on purpose: landing on a block
+// from a jump, jumping and double jumping beside a wall of them, never
+// break any; a dash breaks only the one block it hits.
+@(test)
+breakable_only_on_purpose :: proc(t: ^testing.T) {
+	l := setup({20, 29.5})
+	defer free(l)
+	l.ball.pos, l.ball.vel, l.ball.grounded = {83, 20}, {0, 6}, false
+	run(l, 1)
+	testing.expectf(t, l.stats.broken == 0 && l.ball.grounded, "landed on the shelf (%v, %v broken)", l.ball.pos, l.stats.broken)
+
+	w := setup({77.45, 29.5})
+	defer free(w)
+	game.swipe(w, dir_deg(-90))
+	run(w, 0.2)
+	game.swipe(w, dir_deg(-90)) // double jump
+	w.key_move = 1
+	run(w, 1)
+	testing.expectf(t, w.stats.broken == 0, "jumping beside the wall broke %v", w.stats.broken)
+
+	d := setup({20, 29.5})
+	defer free(d)
+	d.ball.pos, d.ball.vel, d.ball.grounded = {75.5, 28.5}, {}, false
+	game.tick(d, DT)
+	game.start_hang(d)
+	run(d, 0.2)
+	game.swipe(d, dir_deg(0))
+	run(d, 0.15)
+	testing.expectf(t, d.stats.broken == 1, "the dash broke %v blocks", d.stats.broken)
+}
+
+// [platforms, Mark's round 2] Floating ice cracks when kicked N from below,
+// and the third hit breaks it.
+@(test)
+floating_ice_cracks :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	ice: ^game.Block
+	for &b in s.room.blocks[:s.room.block_n] do if b.kind == .Ice && b.hits > 0 do ice = &b
+	for i in 0 ..< 3 {
+		s.ball.pos, s.ball.vel, s.ball.grounded = {70.5, 27}, {}, false
+		s.ball.kick_cd = 0
+		game.tick(s, DT)
+		game.swipe(s, dir_deg(-90))
+		testing.expect_value(t, last_kick(s), game.Kick_Kind.Break)
+		testing.expect_value(t, ice.gone, i == 2)
+		run(s, 0.5)
+	}
+	testing.expect_value(t, ice.cracks, 3)
+	// Sideways kicks don't crack it.
+	a := setup({20, 29.5})
+	defer free(a)
+	a.ball.pos, a.ball.vel, a.ball.grounded = {68.2, 26}, {}, false
+	game.tick(a, DT)
+	game.swipe(a, dir_deg(0))
+	for &b in a.room.blocks[:a.room.block_n] do if b.kind == .Ice && b.hits > 0 do testing.expect_value(t, b.cracks, 0)
+}
+
+// [platforms] A cloud holds you a moment, poofs away and comes back;
+// cracked stone crumbles for good, until you respawn.
+@(test)
+clouds_and_crumbling_stone :: proc(t: ^testing.T) {
+	find :: proc(s: ^game.State, x: f32) -> ^game.Block {
+		for &b in s.room.blocks[:s.room.block_n] do if b.rect.x == x do return &b
+		return nil
+	}
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {89.75, 25.4}, {}
+	run(s, 0.3)
+	c := find(s, 88.5)
+	testing.expect(t, c.kind == .Cloud && s.ball.grounded && !c.gone && c.t > 0, "on the cloud, waiting")
+	run(s, 0.3)
+	testing.expect(t, s.ball.grounded && !c.gone, "still holds at 0.6 s")
+	run(s, 0.4)
+	testing.expectf(t, c.gone && !s.ball.grounded, "poofed (%v)", s.ball.pos)
+	run(s, s.tuning.blocks.cloud_regrow + 2) // (the splat on the spikes below is in slow motion)
+	testing.expect(t, !c.gone, "the cloud's back")
+
+	st := setup({20, 29.5})
+	defer free(st)
+	st.ball.pos, st.ball.vel = {93.25, 24.4}, {}
+	k := find(st, 92)
+	run(st, 1.2)
+	testing.expect(t, k.kind == .Crumble && k.gone, "the stone crumbled")
+	run(st, 3)
+	// It fell onto the spikes: after the respawn the stone is back.
+	for i := 0; i < 1200 && (st.life.dying || st.life.fade_in > 0); i += 1 do game.tick(st, DT)
+	testing.expect(t, !k.gone, "back after the respawn")
+
+	// A cloud is top-only: jump up through it from below.
+	u := setup({20, 29.5})
+	defer free(u)
+	u.ball.pos, u.ball.vel, u.ball.grounded = {89.75, 27.5}, {0, -14}, false
+	top := f32(99)
+	for i := 0; i < 120 && !(u.ball.grounded && u.ball.vel.y >= 0 && i > 10); i += 1 {
+		game.tick(u, DT)
+		top = min(top, u.ball.pos.y)
+	}
+	testing.expectf(t, top < 25 && u.ball.grounded && abs(u.ball.pos.y - 25.55) < 0.05, "up through the cloud and onto it (%v)", u.ball.pos)
+}
+
+// [platforms] A spring bounces you about 4 u; an up-swipe as you land
+// (buffered) or just after the bounce sends you about twice as high.
+@(test)
+spring_bounce_and_boost :: proc(t: ^testing.T) {
+	apex :: proc(swipe_before, swipe_after: bool) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		s.ball.pos, s.ball.vel = {101, 26}, {}
+		top := f32(99)
+		bounced := false
+		for _ in 0 ..< 240 {
+			if swipe_before && !bounced && s.ball.pos.y > 28.4 && s.ball.vel.y > 0 && s.ball.pending_t == 0 do game.swipe(s, dir_deg(-90))
+			game.tick(s, DT)
+			if !bounced && (last_kick(s) == .Spring || last_kick(s) == .Spring_Boost) {
+				bounced = true
+				if swipe_after do game.swipe(s, dir_deg(-90))
+			}
+			if bounced do top = min(top, s.ball.pos.y)
+		}
+		return 29 - top
+	}
+	plain := apex(false, false)
+	testing.expectf(t, plain > 8 && plain < 10.5, "plain bounce %v u", plain)
+	before := apex(true, false)
+	after := apex(false, true)
+	testing.expectf(t, before > 12, "boost from a swipe just before landing: %v u", before)
+	testing.expectf(t, after > 12, "boost from a swipe just after: %v u", after)
+}
+
+// [platforms] A bumper knocks you straight away from its middle.
+@(test)
+bumper_knocks :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {91, 18}, {0, 4}, false
+	knocked := false
+	for _ in 0 ..< 60 {
+		game.tick(s, DT)
+		if last_kick(s) == .Bumper {knocked = true; break}
+	}
+	testing.expect(t, knocked, "hit the bumper")
+	testing.expectf(t, s.ball.vel.y < -30, "knocked up at full force at once (%v)", s.ball.vel)
+	// A graze off its side: full force too, sideways.
+	g := setup({20, 29.5})
+	defer free(g)
+	g.ball.pos, g.ball.vel, g.ball.grounded = {91 - 1.24, 20}, {0.5, 0}, false
+	for _ in 0 ..< 30 {
+		game.tick(g, DT)
+		if last_kick(g) == .Bumper do break
+	}
+	testing.expectf(t, g.ball.vel.x < -30, "grazed: knocked away at full force (%v)", g.ball.vel)
+}
+
+// [platforms] With real thumbs: a flick E at the block wall breaks it, and
+// an up-flick right as you bounce off the spring boosts.
+@(test)
+phone_platforms :: proc(t: ^testing.T) {
+	s := phone({77.45, 29.5})
+	defer free(s)
+	th := thumb_down(s, 1, ball_pt(s) + {60, 150})
+	thumb_stroke(&th, {90, 0}, 2)
+	thumb_up(&th)
+	testing.expect_value(t, s.stats.broken, 1)
+
+	p := phone({20, 29.5})
+	defer free(p)
+	p.ball.pos, p.ball.vel, p.ball.grounded = {101, 26}, {}, false
+	for i := 0; i < 120 && last_kick(p) != .Spring; i += 1 do thumb_frame(p)
+	testing.expect_value(t, last_kick(p), game.Kick_Kind.Spring)
+	up := thumb_down(p, 2, ball_pt(p) + {60, 200})
+	thumb_stroke(&up, {0, -90}, 0)
+	thumb_up(&up)
+	testing.expect_value(t, last_kick(p), game.Kick_Kind.Spring_Boost)
+}
+
+// [platforms] The lab is through the gap at the bottom of the main room's
+// right wall: roll right from the runway and you're in.
+@(test)
+lab_way_in :: proc(t: ^testing.T) {
+	s := setup({50, 29.5})
+	defer free(s)
+	s.key_move = 1
+	run(s, 2.5)
+	testing.expectf(t, s.ball.pos.x > 65, "in the lab (%v)", s.ball.pos)
+}
+
+// [platforms, dark cloud] A dark cloud stays under you and rains beneath:
+// the rain pushes a rising ball down; it stops a while after you leave.
+@(test)
+dark_cloud_rain :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	storm: ^game.Block
+	for &b in s.room.blocks[:s.room.block_n] do if b.kind == .Storm do storm = &b
+	s.ball.pos, s.ball.vel = {93, 5.4}, {}
+	run(s, 2)
+	testing.expectf(t, s.ball.grounded && abs(s.ball.pos.y - 5.55) < 0.05, "resting on the dark cloud (%v)", s.ball.pos)
+	testing.expect(t, game.rain_at(s, {93, 12}) != {}, "raining below")
+	testing.expect(t, game.rain_at(s, {97, 12}) == {}, "not beside it")
+	// Off it (and out of the rain): it stops raining after rain_time.
+	s.ball.pos, s.ball.vel = {106, 17.5}, {}
+	run(s, s.tuning.blocks.rain_time + 0.5)
+	testing.expect_value(t, storm.t, f32(0))
+
+	rise :: proc(raining: bool) -> f32 {
+		s := setup({20, 29.5})
+		defer free(s)
+		if raining do for &b in s.room.blocks[:s.room.block_n] do if b.kind == .Storm do b.t = 10
+		s.ball.pos, s.ball.vel, s.ball.grounded = {92, 16}, {0, -12}, false
+		top := s.ball.pos.y
+		for _ in 0 ..< 90 {
+			game.tick(s, DT)
+			top = min(top, s.ball.pos.y)
+		}
+		return 16 - top
+	}
+	dry, wet := rise(false), rise(true)
+	testing.expectf(t, wet < dry - 0.5, "the rain held the rise down (%v u vs %v dry)", wet, dry)
+}
+
+// [platforms, dark cloud] The climb: from the ledge past the spring, full
+// jumps from cloud to cloud reach the dark cloud and its checkpoint.
+@(test)
+cloud_climb_to_dark_cloud :: proc(t: ^testing.T) {
+	s := setup({106, 17.5})
+	defer free(s)
+	full := s.tuning.kick.full_jump_in * s.tuning.kick.pt_per_inch
+	hop :: proc(s: ^game.State, move: f32, steer_until: f32, full: f32) -> bool {
+		s.key_move = move
+		game.swipe(s, dir_deg(-90), {len = full})
+		for i in 0 ..< 150 {
+			game.tick(s, DT)
+			// Past the spot: steer back until stopped (a thumb would).
+			if (s.ball.pos.x - steer_until) * move > 0 do s.key_move = s.ball.vel.x * move > 0.5 ? -move : 0
+			if i > 10 && s.ball.grounded do return true
+		}
+		return false
+	}
+	testing.expect(t, hop(s, -1, 100.6, full) && abs(s.ball.pos.y - 14.05) < 0.1, "onto the first cloud")
+	testing.expectf(t, hop(s, -1, 96.2, full) && abs(s.ball.pos.y - 11.05) < 0.1, "onto the second (%v)", s.ball.pos)
+	testing.expectf(t, hop(s, 1, 99.8, full) && abs(s.ball.pos.y - 8.05) < 0.1, "onto the third (%v)", s.ball.pos)
+	testing.expectf(t, hop(s, -1, 93.8, full) && abs(s.ball.pos.y - 5.55) < 0.1, "onto the dark cloud (%v)", s.ball.pos)
+	run(s, 0.5)
+	testing.expect(t, s.life.checkpoint == s.room.checkpoint_n, "its checkpoint")
+}
+
+// [platforms, dark cloud] With real thumbs: from the last light cloud, a
+// held move thumb and an up-flick land you on the dark cloud.
+@(test)
+phone_dark_cloud_landing :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {100.25, 7.9}, {}
+	for _ in 0 ..< 10 do thumb_frame(s)
+	mv := thumb_down(s, 1, ball_pt(s) + {-110, 160})
+	up := thumb_down(s, 2, ball_pt(s) + {80, 200})
+	thumb_stroke(&up, {0, -110}, 0)
+	thumb_up(&up)
+	landed, braking := false, false
+	for i in 0 ..< 150 {
+		thumb_frame(s)
+		if s.ball.pos.x < 95 && mv.s != nil && !braking {
+			// Over it: the thumb slides across to the other side to brake.
+			braking = true
+			thumb_move(&mv, {220, 0}, 4)
+		}
+		if mv.s != nil && s.ball.move > 0 && s.ball.vel.x > -0.3 {thumb_up(&mv); mv.s = nil}
+		if i > 10 && s.ball.grounded && abs(s.ball.pos.y - 5.55) < 0.1 do landed = true
+	}
+	testing.expectf(t, landed && s.ball.grounded && abs(s.ball.pos.y - 5.55) < 0.1, "on the dark cloud (%v)", s.ball.pos)
+}
+
+// [platforms, round 3] A thump between two blocks breaks both (everything
+// under you); with real thumbs too (a touch on Squishy, flicked down).
+@(test)
+thump_breaks_both_under :: proc(t: ^testing.T) {
+	s := setup({83, 24.54}) // between the shelf's 2nd and 3rd blocks
+	defer free(s)
+	s.ball.pos.y, s.ball.grounded = 22, false
+	run(s, 0.05)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(90))
+	run(s, 0.6)
+	testing.expectf(t, s.stats.broken == 2, "broke %v", s.stats.broken)
+
+	p := phone({83, 24.54})
+	defer free(p)
+	p.ball.pos, p.ball.vel, p.ball.grounded = {83, 21}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(p)
+	th := thumb_down(p, 1, ball_pt(p) + {0, 50})
+	thumb_stroke(&th, {0, 100}, 2)
+	thumb_up(&th)
+	for _ in 0 ..< 40 do thumb_frame(p)
+	testing.expectf(t, last_kick(p) == .Thump || p.stats.kicks[.Thump] > 0, "a thump (%v)", last_kick(p))
+	testing.expectf(t, p.stats.broken == 2, "thumb thump broke %v", p.stats.broken)
+}
+
+// [platforms, round 3] Resting on a ledge's corner: center a little past
+// the edge, Squishy sits still (no creeping off); further out, he rolls
+// off at once.
+@(test)
+ledge_rest_or_roll :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel = {85.15, 24.54}, {}
+	run(s, 0.2)
+	x := s.ball.pos.x
+	run(s, 2)
+	testing.expectf(t, s.ball.grounded && abs(s.ball.pos.x - x) < 0.01, "sat still (%v -> %v)", x, s.ball.pos.x)
+
+	r := setup({20, 29.5})
+	defer free(r)
+	r.ball.pos, r.ball.vel = {85.32, 24.54}, {}
+	run(r, 0.6)
+	testing.expectf(t, r.ball.pos.y > 25.5, "rolled off (%v)", r.ball.pos)
 }

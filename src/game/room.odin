@@ -16,13 +16,16 @@ Rect :: struct {
 	x, y, w, h: f32,
 }
 
-MAX_SOLIDS :: 32
+MAX_SOLIDS :: 48
 MAX_WINDS :: 4
 MAX_CHECKPOINTS :: 8
 MAX_SPIKES :: 8
 MAX_SEMIS :: 8
 MAX_WATERS :: 4
 MAX_FLOWS :: 8
+MAX_BLOCKS :: 48
+MAX_BUMPERS :: 6
+MAX_LIVE :: MAX_SOLIDS + MAX_BLOCKS
 
 // A zone of moving air: an updraft (vel up) or a sidewind (vel sideways).
 // The disc feels all of it (it sails); the round ball a little.
@@ -55,23 +58,34 @@ Room :: struct {
 	spikes:     [MAX_SPIKES]Spikes, // touching them hurts (health.spikes_kill: kills)
 	spike_n:    int,
 	wall_aids:  bool, // show the wall learning aids (glow, climb/leap arrows): early levels only
+	lab:        Vec2, // the LAB debug button's drop point: the platform lab
+	blocks:     [MAX_BLOCKS]Block, // platforms with a behavior: breakable, crumbling, springs, ice (blocks.odin)
+	block_n:    int,
+	bumpers:    [MAX_BUMPERS]Bumper,
+	bumper_n:   int,
+	// Everything solid right now: the solids, then the blocks that are
+	// there (live_block: which block, -1 for a plain solid). Rebuilt when a
+	// block breaks, falls or grows back (refresh_live).
+	live:       [MAX_LIVE]Rect,
+	live_block: [MAX_LIVE]int,
+	live_n:     int,
 }
 
 build_room :: proc(s: ^State) {
 	r := &s.room
 	r^ = {}
 	r.lo = {-64, 0}
-	r.size = {128, 32}
+	r.size = {174, 32} // the platform lab reaches east past x 64
 	r.start = {20, 29.5}
 	r.warp = {16, 5} // in the sidewind's band, at its upwind end
 	r.wall_aids = true // the sandbox teaches wall jumps
 
 	// Shell. The floor's top is at y = 30. The main room is x 0..64; the
 	// water room is x -64..0, through an opening at the top of the shaft.
-	add_solid(r, {-64, 30, 128, 2}) // floor
-	add_solid(r, {-64, 0, 128, 2})  // ceiling (underside at y = 2)
+	add_solid(r, {-64, 30, 129, 2}) // floor (the lab's ice is the next bit of it)
+	add_solid(r, {-64, 0, 174, 2})  // ceiling (underside at y = 2)
 	add_solid(r, {0, 8, 2, 24})     // the main room's left wall, open above y 8
-	add_solid(r, {62, 0, 2, 32})    // right wall
+	add_solid(r, {62, 0, 2, 22})    // right wall, open at the floor: the way into the lab
 	add_solid(r, {-64, 0, 2, 32})   // the water room's far wall
 
 	build_water_room(r)
@@ -133,6 +147,8 @@ build_room :: proc(s: ^State) {
 	// (the shock only stuns it).
 	spawn_enemy(s, {pos = {-28, 29.45}, x0 = -31, x1 = -25, spiked = false})
 	spawn_enemy(s, {pos = {-17, 29.45}, x0 = -20, x1 = -14, spiked = true})
+	build_lab(r) // (after the rest: the checkpoints keep their numbers)
+	refresh_live(r)
 }
 
 // A strip of spikes, in whole 1 u tiles (a block's size), two teeth each:
@@ -263,4 +279,45 @@ wind_at :: proc(s: ^State, p: Vec2) -> Vec2 {
 // The point of a rect closest to p.
 closest_point :: proc(rect: Rect, p: Vec2) -> Vec2 {
 	return {clamp(p.x, rect.x, rect.x + rect.w), clamp(p.y, rect.y, rect.y + rect.h)}
+}
+
+// The platform lab, east of the main room through the gap at the bottom of
+// its right wall: the platform types, one after another.
+build_lab :: proc(r: ^Room) {
+	r.lab = {67, 29.5}
+	add_solid(r, {108, 0, 2, 32}) // the lab's far wall
+	// Ice: the floor's next 10 u. Roll on, try to stop. Above it a floating
+	// ice block: kick it N from below (or S standing on it, or thump it):
+	// it cracks, and the third hit breaks it.
+	add_block(r, .Ice, {65, 30, 10, 2})
+	add_block(r, .Ice, {69, 25.5, 3, 1}, hits = 3)
+	add_solid(r, {75, 30, 35, 2})
+	// A wall of breakable blocks across the way (kick E, dash or ram it;
+	// or jump over), and a shelf of them overhead: kick N from below, or
+	// thump down through it from on top.
+	add_breakables(r, {78, 27, 1, 3})
+	add_breakables(r, {81, 25, 4, 1})
+	// Over a spike pit (the checkpoint's before it): two clouds that poof
+	// away and come back, and between them cracked stone that crumbles for
+	// good (back when you respawn).
+	add_checkpoint(r, {86, 30})
+	add_spikes(r, {88, 29.55, 10, 0.45}, {0, -1})
+	add_block(r, .Cloud, {88.5, 26, 2.5, 0.5})
+	add_block(r, .Crumble, {92, 25, 2.5, 0.5})
+	add_block(r, .Cloud, {95.5, 26, 2.5, 0.5})
+	// A spring: a plain bounce is about 9 u; with an up-swipe as you land
+	// (or just after), about 13, enough for the ledge on the far wall.
+	add_block(r, .Spring, {100, 29.5, 2, 0.5})
+	add_solid(r, {104, 18, 4, 1})
+	// From that ledge a climb on clouds (keep moving: they poof) up to a
+	// dark cloud that stays: rest there (a checkpoint). Landing on it makes
+	// it rain beneath: a downdraft that pushes you down.
+	add_block(r, .Cloud, {99, 14.5, 2.5, 0.5})
+	add_block(r, .Cloud, {94.5, 11.5, 2.5, 0.5})
+	add_block(r, .Cloud, {99, 8.5, 2.5, 0.5})
+	add_block(r, .Storm, {91, 6, 4, 0.5})
+	add_checkpoint(r, {93, 6})
+	// Bumpers over the pit: jump into one from a crumbling platform.
+	add_bumper(r, {91, 20}, 0.8)
+	add_bumper(r, {96.5, 18.5}, 0.8)
 }

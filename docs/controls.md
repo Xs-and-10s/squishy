@@ -291,6 +291,54 @@ ignoring semisolids, starting down at `semi_drop_speed`). An up-swipe
 on one is an ordinary jump. Enemies stand on them like floors. The sandbox
 has two over the runway, a full jump apart.
 
+## Platform types, batch 1 (the platform lab)
+
+East of the main room, through the gap at the bottom of its right wall
+(or the **LAB** overlay button, left of the island). Tuning: `blocks`.
+
+- **Ice floor** (the lab's first 10 u): speeding up takes `ice_accel`
+  (0.4) of its usual strength, stopping and turning round only `ice_grip`
+  (0.06). Getting going is easy; stopping is the trouble.
+- **Floating ice** (above the ice floor): a direct hit N or S (a kick N
+  from below, S standing on it, a thump, an attacking jump into it) cracks
+  it: one small crack, then a web as it clouds over; the third hit breaks
+  it. Sideways kicks don't.
+- **Breakable blocks** (tight 1 u tiles) break on purpose only: an attack
+  aimed at one. A kick at it (E/W at a wall of them; N from below in the
+  air; S standing on one; SE/SW at a wall stay wall jumps), a dash or Hang
+  Tap move driving into it (you plow on through), ramming it on the ground
+  at speed, a thump onto it (digs straight down), an attacking jump rising
+  into it, and the shock underwater. Only the one block aimed at breaks
+  (a thump: every block under you);
+  landing on them, rolling into them, jumping beside them never break any.
+- Over a spike pit (checkpoint just before it):
+  - **Clouds** (white puffs, top-only: jump up through them): stand on one
+    and it holds you `cloud_wait` (0.8 s), then poofs away; it's back
+    `cloud_regrow` (3 s) later.
+  - **Cracked stone** (the middle one): shakes `crumble_shake` (0.5 s),
+    then crumbles for good; it's back when you respawn.
+- **Dark cloud** (a climb on light clouds from the far wall's ledge leads
+  up to it): top-only like a cloud, but it stays: a rest stop, with a
+  checkpoint on it. Landing on it starts rain beneath it for `rain_time`
+  (4 s, kept going while you stand there): a downdraft of `rain_speed` down
+  to the first solid below (clouds don't stop it) that pushes the disc and a
+  rising ball down.
+- **Spring**: a pinball plunger. Landing launches you at `spring_burst`
+  at once (like a Hang Tap move), then you carry on: about 9 u. An up-swipe
+  just before landing (it waits, it isn't a jump off the spring) or within
+  `spring_window` (0.15 s) after the bounce: about 13 u, enough for the
+  ledge on the lab's far wall.
+- **Bumpers** over the pit: touch one, however lightly, and it launches you
+  straight away from its middle at full force (`bumper_burst`, then
+  `bumper_speed`), ending any dash or thump.
+
+## Resting on a ledge (`assist`)
+
+Stopped on a ledge's corner with nothing pressed: with the center at most
+`ledge_hold` (0.2 u) past the edge Squishy sits still (a real ball would
+creep round the corner pixel by pixel); further out he rolls off at once,
+at least `ledge_roll` (3 u/s).
+
 ## Super jump
 
 On the ground, hold a finger on Squishy's column (the charge star), then

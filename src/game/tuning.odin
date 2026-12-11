@@ -65,6 +65,26 @@ Tuning :: struct {
 	assist:   Assist_Tuning,
 	health:   Health_Tuning,
 	water:    Water_Tuning,
+	blocks:   Block_Tuning,
+}
+
+// Platforms with a behavior (blocks.odin).
+Block_Tuning :: struct {
+	crumble_shake:  f32, // s cracked stone shakes once you're on it before it falls (for good)
+	cloud_wait:     f32, // s a cloud holds you before it poofs...
+	cloud_regrow:   f32, // ...and s until it's back
+	spring_burst:   f32, // u/s a spring launches you at, at once (like a hang move)...
+	spring_burst_time: f32, // ...for this many s...
+	spring_speed:   f32, // ...then carries on at this (a bounce of about 9 u)...
+	spring_boost:   f32, // ...or this with an up-swipe just before landing or just after (about 13 u)...
+	spring_window:  f32, // ...within this many s after the bounce
+	ice_grip:       f32, // on ice braking, turning and friction have this much of their strength...
+	ice_accel:      f32, // ...and speeding up this much
+	bumper_burst:   f32, // u/s a bumper knocks you away at, at once, however lightly you touch it...
+	bumper_burst_time: f32, // ...for this many s...
+	bumper_speed:   f32, // ...then carrying on at this
+	rain_time:      f32, // s a dark cloud rains after you land on it (and while you stand there)...
+	rain_speed:     f32, // ...a downdraft this fast (u/s) down to the first solid below
 }
 
 // Swimming (water.odin).
@@ -130,6 +150,8 @@ Assist_Tuning :: struct {
 	                       // (moving toward it) rolls you up onto it (0 = off)
 	ledge_pop_knock:  f32, // a plain enemy at the top gets shoved back this fast...
 	ledge_pop_damage: bool, // ...and, if true, also hurt (a full implicit kick). Spiked ones block the pop.
+	ledge_hold:   f32, // u: resting on a ledge's corner with the center this far past it at most, sit still...
+	ledge_roll:   f32, // ...further out, roll off at least this fast (u/s), never creep
 }
 
 // Moves that will be unlocks (Mega Man X style); on here to try them together.
@@ -383,7 +405,7 @@ DEFAULT_TUNING :: Tuning {
 		jump_buffer = 0.15, kick_buffer = 0.12,
 		apex_band = 3, apex_gravity = 0.5,
 		corner_nudge = 0.3, corner_absorb = true,
-		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false,
+		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false, ledge_hold = 0.2, ledge_roll = 3,
 	},
 	water = {
 		gravity = 0.22, sink_max = 3, drag = 2.2, swim_speed = 5, swim_accel = 18,
@@ -394,6 +416,7 @@ DEFAULT_TUNING :: Tuning {
 		fountain_grip = 8, fountain_center = 6,
 		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, whirl_depth_cue = 0.15,
 	},
+	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
 		splat_time = 0.9, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,

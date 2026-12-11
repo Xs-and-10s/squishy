@@ -143,6 +143,7 @@ shock :: proc(s: ^State) -> bool {
 			hit_enemy(s, i, away)
 		}
 	}
+	shock_blocks(s, r)
 	s.stats.kicks[.Shock] += 1
 	log_event(s, Kick_Kind.Shock, b.pos, {})
 	look_impact(&s.look, {0, -1}, 8, s.tuning.look)

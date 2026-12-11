@@ -28,6 +28,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_grid(r, s)
 	draw_winds(r, s)
 	draw_solids(r, s)
+	draw_blocks(r, s)
 	draw_spikes(r, s)
 	draw_checkpoints(r, s)
 	draw_enemies(r, s)
@@ -283,6 +284,10 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Surface_Hop:    return "surface hop"
 		case .Shock:          return "shock!"
 		case .Super_Jump:     return "SUPER jump"
+		case .Break:          return "KICK: block broken"
+		case .Spring:         return "spring"
+		case .Spring_Boost:   return "spring: BOOST"
+		case .Bumper:         return "bumper"
 		case .None:          return ""
 		}
 	case gestures.Kind:
@@ -373,7 +378,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt
@@ -382,7 +387,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		cw := f32(sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE) * ts
 		text(r, s, p.x + (size.x - 3 * cw) * 0.5, p.y + (size.y - cw) * 0.5, labels[b], {1, 1, 1, 0.7})
 	}
-	stats := fmt.ctprintf("defeated %d  ouch %d  hp %d/%d", s.stats.defeated, s.stats.ouches, max(s.tuning.health.hits - s.life.wounds, 0), s.tuning.health.hits)
+	stats := fmt.ctprintf("KO %d  blocks %d  ouch %d  hp %d/%d", s.stats.defeated, s.stats.broken, s.stats.ouches, max(s.tuning.health.hits - s.life.wounds, 0), s.tuning.health.hits)
 	text(r, s, x, s.screen.y - line * 1.6 - s.safe[3] * pt * 0.6, stats, {1, 1, 1, 0.5}) // (clear of the home bar)
 }
 

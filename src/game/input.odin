@@ -194,6 +194,7 @@ Debug_Button :: enum {
 	Restart, // the room as it started: ball at the start, enemies back
 	Warp,    // drop into the sidewind's upwind end, at rest, Hang Tap ready
 	Water,   // drop onto the east bank, by the water
+	Lab,     // drop into the platform lab (left of the island)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -205,6 +206,7 @@ DEBUG_BUTTON_PT :: 44
 debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	w := s.screen.x / s.px_per_pt
 	gap: f32 = 8
+	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
@@ -232,5 +234,11 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		s.ball.pos = s.room.water_spawn
 		camera_reset(s, s.room.water_spawn)
 		note_input(s, "debug: warp to the water")
+	case .Lab:
+		s.life.dying, s.life.fade_in = false, 0
+		reset_ball(s)
+		s.ball.pos = s.room.lab
+		camera_reset(s, s.room.lab)
+		note_input(s, "debug: warp to the platform lab")
 	}
 }

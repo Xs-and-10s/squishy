@@ -15,6 +15,7 @@ import "../gestures"
 Contact :: struct {
 	normal: Vec2, // from the surface toward the circle
 	impact: f32,  // closing speed along the normal before the hit
+	block:  int,  // the block it is (Room.blocks), -1 for a plain solid or a semisolid
 }
 
 MAX_CONTACTS :: 8
@@ -71,12 +72,18 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	whirl_forces(s, sdt)
 
 	// Move and collide.
+	x0 := b.pos.x
 	b.pos += b.vel * sdt
 	corner_nudge(s)
 	ledge_pop(s)
 	contacts: [MAX_CONTACTS]Contact
 	b.drop_t = max(b.drop_t - dt, 0)
+	adir, attack := attack_dir(s)
+	before := b.vel
 	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb, b.drop_t > 0)
+	n = block_contacts(s, contacts[:n], before, adir, attack)
+	bumpers_tick(s)
+	b.spring_t = max(b.spring_t - dt, 0)
 
 	b.grounded, b.ceiling, b.wall_side = false, false, 0
 	if b.burst_t > 0 {
@@ -91,8 +98,9 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	}
 	for c in contacts[:n] {
 		if c.normal.y < -0.6 {
+			// (The flattest floor under us, if on a ledge's corner and a floor.)
+			if !b.grounded || c.normal.y < b.ground_n.y do b.ground_n = c.normal
 			b.grounded = true
-			b.ground_n = c.normal
 		} else if c.normal.y > 0.6 {
 			b.ceiling = true
 		} else if abs(c.normal.x) > 0.6 {
@@ -101,6 +109,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 		if c.impact > 1 do look_impact(&s.look, c.normal, c.impact, s.tuning.look)
 		if c.impact > 6 do haptic(s, min(c.impact / 30, 1), 0.4)
 	}
+	ledge_rest(s, x0)
 	if b.grounded || b.wall_side != 0 do refresh_air_moves(s)
 	// Coyote time: just rolled off an edge, a ground jump still works.
 	if b.grounded do b.coyote_t = s.tuning.kick.coyote
@@ -185,7 +194,7 @@ corner_nudge :: proc(s: ^State) {
 	most := s.tuning.assist.corner_nudge
 	if most <= 0 || b.vel.y >= 0 do return
 	r := ball_radius(s)
-	for rect in s.room.solids[:s.room.solid_n] {
+	for rect in s.room.live[:s.room.live_n] {
 		if b.pos.y <= rect.y + rect.h do continue // not below it
 		if b.pos.x >= rect.x && b.pos.x <= rect.x + rect.w do continue // head-on: a real bonk
 		q := closest_point(rect, b.pos)
@@ -197,6 +206,26 @@ corner_nudge :: proc(s: ^State) {
 		if overlaps_any(s, p, r - 0.02) do continue
 		b.pos = p
 		return
+	}
+}
+
+// Resting on a ledge's corner (nothing pressed, not moving): with the
+// center still over the ledge, or only assist.ledge_hold past it, he sits
+// still (a ball would creep round the corner); further out he rolls off
+// at once, at least assist.ledge_roll.
+ledge_rest :: proc(s: ^State, x0: f32) {
+	b := &s.ball
+	at := &s.tuning.assist
+	if !b.grounded || b.form != .Ball || b.ground_n.y < -0.999 do return
+	if b.move != 0 || b.burst_t > 0 || b.dash_t > 0 do return
+	out := abs(b.ground_n.x) * ball_radius(s) // center past the corner
+	side := math.sign(b.ground_n.x)
+	if out <= at.ledge_hold {
+		if abs(b.vel.x) < at.ledge_roll {
+			b.pos.x, b.vel.x = x0, 0
+		}
+	} else if b.vel.x * side < at.ledge_roll {
+		b.vel.x = side * at.ledge_roll
 	}
 }
 
@@ -221,7 +250,7 @@ ledge_pop :: proc(s: ^State) {
 	at := &s.tuning.assist
 	if at.ledge_pop <= 0 || b.form != .Ball do return
 	r := ball_radius(s)
-	for rect in s.room.solids[:s.room.solid_n] {
+	for rect in s.room.live[:s.room.live_n] {
 		// Center just below the top (hitting the side), or a little above it
 		// (clipping the top corner, which would otherwise soak up your speed).
 		below := b.pos.y - rect.y
@@ -266,7 +295,7 @@ ball_forces :: proc(s: ^State, dt: f32) {
 	bt := &s.tuning.ball
 	b.vel.y += bt.gravity * gravity_scale(s) * dt
 	// The round ball feels a little of an updraft.
-	w := wind_at(s, b.pos)
+	w := wind_at(s, b.pos) + rain_at(s, b.pos)
 	if w != {} {
 		rel := b.vel - w
 		b.vel -= rel * min(bt.updraft_push * dt * 4, 1) * Vec2{0.2, 1}
@@ -277,7 +306,7 @@ ball_forces :: proc(s: ^State, dt: f32) {
 	} else if b.grounded {
 		// Let go of a direction: a short coast before friction, so lifting the
 		// move thumb to swipe doesn't lose critical speed.
-		roll(s, dt, bt.roll_accel, bt.roll_max, b.coast_t > 0 ? 0 : bt.ground_friction)
+		roll(s, dt, bt.roll_accel * ground_grip(s, true), bt.roll_max, b.coast_t > 0 ? 0 : bt.ground_friction * ground_grip(s))
 		// Keep holding at top speed and it keeps building, slowly, to run_max.
 		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < bt.run_max {
 			b.vel.x += b.move * bt.run_accel * dt
@@ -317,7 +346,7 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 		if b.vel.x * b.move < 0 {
 			// Turning round: harder the farther from Squishy the finger is,
 			// and a skid at speed.
-			k := bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far)
+			k := bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far) * ground_grip(s)
 			if abs(b.vel.x) > bt.skid_speed {
 				k *= bt.skid
 				if !b.skidding {
@@ -356,7 +385,7 @@ disc_forces :: proc(s: ^State, dt: f32) {
 	a := b.tilt * math.RAD_PER_DEG
 	t := Vec2{math.cos(a), math.sin(a)} // along the plate; y down, so 45° has its right end lower
 	n := Vec2{-t.y, t.x}               // across it
-	rel := b.vel - wind_at(s, b.pos)
+	rel := b.vel - wind_at(s, b.pos) - rain_at(s, b.pos)
 	if b.in_water do rel -= water_flow(s, b.pos) // the plate rides the current too
 	vn := linalg.dot(rel, n)
 	vt := linalg.dot(rel, t)
@@ -488,7 +517,7 @@ cancel_form :: proc(s: ^State) {
 }
 
 overlaps_any :: proc(s: ^State, p: Vec2, r: f32) -> bool {
-	for rect in s.room.solids[:s.room.solid_n] {
+	for rect in s.room.live[:s.room.live_n] {
 		if linalg.length(closest_point(rect, p) - p) < r do return true
 	}
 	return false
@@ -507,12 +536,16 @@ overlaps_any :: proc(s: ^State, p: Vec2, r: f32) -> bool {
 collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounce, bounce_min: f32, absorb := false, drop := false) -> int {
 	n := 0
 	SKIN :: 0.02 // count surfaces this close as touching (resting contact)
-	n_solid := s.room.solid_n
+	n_solid := s.room.live_n
 	for _ in 0 ..< 3 {
 		for k in 0 ..< n_solid + s.room.semi_n {
 			rect: Rect
+			block := -1
 			if k < n_solid {
-				rect = s.room.solids[k]
+				rect = s.room.live[k]
+				block = s.room.live_block[k]
+				// A cloud is top-only, like a semisolid.
+				if top_only(s, block) && (drop || pos.y >= rect.y || vel.y < 0) do continue
 			} else {
 				rect = s.room.semis[k - n_solid]
 				if drop || pos.y >= rect.y || vel.y < 0 do continue
@@ -562,13 +595,13 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 			// Record once per surface direction.
 			dup := false
 			for &c in out[:n] {
-				if linalg.dot(c.normal, normal) > 0.95 {
+				if linalg.dot(c.normal, normal) > 0.95 && c.block == block {
 					c.impact = max(c.impact, impact)
 					dup = true
 				}
 			}
 			if !dup && n < len(out) {
-				out[n] = {normal, impact}
+				out[n] = {normal, impact, block}
 				n += 1
 			}
 		}
