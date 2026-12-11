@@ -55,6 +55,8 @@ Tuning :: struct {
 	debug_overlay:    bool, // touches, gestures, kick targets (F1 on desktop)
 	haptics:          bool, // iPhone only
 	haptic:           Haptic_Tuning,
+	sounds:           bool,
+	sound:            Sound_Tuning,
 
 	gestures: gestures.Config,
 	ball:     Ball_Tuning,
@@ -108,6 +110,21 @@ Mover_Tuning :: struct {
 	seesaw_damp:    f32, // ...how quickly its swing dies down...
 	seesaw_max:     f32, // ...degrees it tips at most...
 	seesaw_thump:   f32, // ...and rad/s a thump at its end slams it with
+}
+
+// The sounds (sound.odin, synth.odin).
+Sound_Tuning :: struct {
+	volume:       f32, // everything times this (into a soft limiter)
+	roll:         f32, // the rolling bed (and the ice hiss) times this
+	air:          f32, // air rushing past times this
+	drone:        f32, // the Hang Tap's slow-motion drone, this loud
+	rain:         f32, // rain (the hiss and the drops) times this...
+	rain_drops:   f32, // ...with this many drops a second, in it
+	rain_near:    f32, // u: rain is heard from this far away (fading out)
+	slow_muffle:  f32, // Hz: in slow motion the mix is low-passed to this...
+	slow_pitch:   f32, // ...and new sounds play at this pitch
+	water_muffle: f32, // Hz: underwater the mix is low-passed to this
+	crush:        f32, // 0..1: bit-crush the mix (fewer levels and samples), for a pixel look
 }
 
 // The haptic vocabulary (haptics.odin).
@@ -412,6 +429,8 @@ DEFAULT_TUNING :: Tuning {
 	neutral_lead     = 0.15,
 	debug_overlay    = true,
 	haptics          = true,
+	sounds           = true,
+	sound            = {volume = 0.8, roll = 1, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0},
 	haptic           = {strength = 1, roll = 0.18, roll_speed = 4, roll_tick = 1.4, heartbeat = 0.4, heartbeat_every = 0.45, tick = 0.3},
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {

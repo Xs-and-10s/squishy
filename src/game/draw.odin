@@ -362,7 +362,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	x, y := 12 * pt + sl, max(12 * pt + safe_top(s), 40 * pt) // (below the health pips)
 	form := [Form]string{.Ball = "ball", .Disc = "disc", .Duck = "duck"}
 	at := b.grounded ? "ground" : (b.sliding ? "wall slide" : "air")
-	state := fmt.ctprintf("%s  tilt %s  speed %.1f  %s%s", form[b.form], tilt_name(b.tilt), speed(b.vel), at, is_critical(s) ? "  CRITICAL" : "")
+	state := fmt.ctprintf("%s  tilt %s  speed %.1f  %s%s%s", form[b.form], tilt_name(b.tilt), speed(b.vel), at, is_critical(s) ? "  CRITICAL" : "", audio_note(s))
 	text(r, s, x, y, state, {1, 1, 1, 0.8})
 	y += line * 1.4
 	// What the touches were read as (newest first).
@@ -426,4 +426,10 @@ set_screen :: proc(s: ^State, size: Vec2) {
 		s.cam.has_floor = false
 		note_input(s, "turned: %s", landscape(s) ? "landscape" : "portrait")
 	}
+}
+
+// The audio delay, when the app knows it (debug overlay).
+audio_note :: proc(s: ^State) -> string {
+	if s.audio_latency <= 0 do return ""
+	return fmt.tprintf("  audio %dms%s", int(s.audio_latency * 1000 + 0.5), s.audio_bluetooth ? " BT" : "")
 }

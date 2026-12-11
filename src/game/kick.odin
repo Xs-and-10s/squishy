@@ -541,7 +541,7 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	case .Air_Dash, .Ground_Dash, .Hang_Dash:     buzz(s, .Dash)
 	case .Spring_Boost:                           buzz(s, .Spring)
 	case .Drop:                                   buzz(s, .Back_To_Ball)
-	case .Stroke:                                 haptic(s, 0.25, 0.5)
+	case .Stroke:                                 buzz(s, .Stroke)
 	case .Break, .Switch:                         // (the block's own)
 	case:                                         buzz(s, .Kick)
 	}

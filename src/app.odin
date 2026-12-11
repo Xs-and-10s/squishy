@@ -39,6 +39,7 @@ App :: struct {
 	game:       game.State,
 	mouse_down: bool, // desktop: the mouse is one finger
 	keys:       [4]bool, // desktop: left, right, a, d
+	audio:      Audio,
 }
 
 app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.AppResult {
@@ -65,7 +66,10 @@ app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.A
 	}
 	sdl.SetHint(sdl.HINT_TOUCH_MOUSE_EVENTS, "0")
 
-	if !sdl.Init({.VIDEO}) {
+	// Ambient: mixes with the player's music, and the mute switch silences it.
+	sdl.SetHint(sdl.HINT_AUDIO_CATEGORY, "ambient")
+
+	if !sdl.Init({.VIDEO, .AUDIO}) {
 		log.errorf("SDL_Init failed: %s", sdl.GetError())
 		return .FAILURE
 	}
@@ -93,6 +97,7 @@ app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.A
 	game.init(&app.game, game.load_tuning())
 	update_scale(app)
 	platform_init(app.window, &app.game)
+	audio_init(&app.audio, app.game.tuning.sound)
 
 	app.last_ticks = sdl.GetTicksNS()
 	log.info("Squishy started")
@@ -112,6 +117,7 @@ app_iterate :: proc "c" (appstate: rawptr) -> sdl.AppResult {
 
 	game.update(&app.game, dt)
 	haptics_pump(&app.game)
+	audio_pump(&app.audio, &app.game, f32(dt))
 	game.draw(&app.game, app.renderer)
 	free_all(context.temp_allocator)
 	return .CONTINUE
@@ -171,11 +177,13 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 	case .WILL_ENTER_BACKGROUND:
 		app.paused = true
 		platform_pause(true)
+		audio_pause(&app.audio, true)
 		game.cancel_touches(&app.game) // fingers lifted while we were away never arrive
 		log.info("background")
 	case .DID_ENTER_FOREGROUND:
 		app.paused = false
 		platform_pause(false)
+		audio_pause(&app.audio, false)
 		app.last_ticks = sdl.GetTicksNS()
 		log.info("foreground")
 	case .LOW_MEMORY:

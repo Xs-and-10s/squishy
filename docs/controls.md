@@ -589,3 +589,54 @@ thud (0) to a crisp click (1).
 
 `haptic.strength` scales everything, and `haptics: false` turns it all
 off.
+
+## Sound (juice pass 3)
+
+Every sound is synthesized (`src/game/synth.odin`): oscillators (sine,
+triangle, square, saw) and noise, with pitch glides, a quick envelope, an
+optional low-pass and a wobble. There are no audio files. Each `Buzz` event
+also has a sound (`src/game/sound.odin`), so whatever you feel, you also hear.
+
+- **Squishy is goo:** soft, round sine bloops that glide up for jumps and
+  down for landings (a hard landing adds a splat), with a little wobble.
+  Wall jumps squelch, then spring off.
+- **The world is harder:** noise thwacks for kicks and hits, a crunch for
+  breaking blocks, a boing for springs and enemy bounces, a ringing bonk for
+  bumpers.
+- **Level logic is clean:** triangle and square blips for switches, buttons,
+  gates and the countdown tick.
+- **The beds are continuous** and follow the game:
+  - Rolling grit gets brighter with speed; ice is a thin hiss instead.
+  - Air rushes past at speed in the air (more in disc form).
+  - Underwater there is a deep wash.
+  - The Hang Tap has a deep drone (detuned saws at 41 Hz, low-passed, so
+    their overtones carry the depth on a phone speaker).
+  - A moving gate rumbles.
+  - Rain hisses and patters, loudest in it and fading out within
+    `sound.rain_near` (10 u). Far thunder rolls when a dark cloud starts
+    raining.
+- **Round 1 with Mark:**
+  - Floating ice shatters like crystal: ringing high partials, not a
+    crunch.
+  - Stone breaks heavier, with grit and a rumble.
+  - The jump is a soft push and then a bouncy bloop, with no air whoosh. The
+    air bed now only starts at real speed.
+  - The Hang Tap adds a deep boom, and its moves start with a pop.
+  - The button clunks and then plays two notes up.
+  - The thump plate is a heavy iron slam that rings and then latches.
+- **Slow motion** muffles the whole mix (`sound.slow_muffle`) and plays new
+  sounds lower (`slow_pitch`). Water muffles it too (`water_muffle`).
+- **`sound.crush`** (0 to 1) bit-crushes the mix, for when the pixel look
+  comes in.
+
+**Latency.** SDL's device buffer is 256 sample frames (about 32 ms, against
+about 64 ms by default), and the game queues only this frame plus 12 ms. Bluetooth
+headphones add their own delay on top, typically 150 to 250 ms from the codec
+and radio, which no app can remove. The debug overlay shows the total
+iOS reports (for example `audio 190ms BT`).
+
+The phone's mute switch silences the game, and your music keeps playing
+under it (the iOS "ambient" audio category). `sound.volume` scales
+everything, and `sounds: false` turns it all off. To hear the whole
+vocabulary without the game, run `odin run tools/sfx -- sounds.wav [crush]`,
+which writes every event and then each bed to a WAV file.

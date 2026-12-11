@@ -172,7 +172,7 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 	refresh_live(&s.room)
 	s.stats.broken += 1
 	shards_burst(s, c, k.kind == .Ice ? ICE : BRICK)
-	buzz(s, .Break)
+	buzz(s, k.kind == .Ice ? .Break_Ice : .Break)
 	return true
 }
 
@@ -322,7 +322,10 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 			if c.normal.y < -0.6 do b.on_ice = true
 		case .Storm:
 			if c.normal.y < -0.6 {
-				if k.t == 0 do k.gone_t = 0 // a fresh shower
+				if k.t == 0 {
+					k.gone_t = 0 // a fresh shower
+					buzz(s, .Rain_Start)
+				}
 				k.t = bt.rain_time          // raining while you're on it, and a while after
 			}
 		}

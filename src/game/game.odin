@@ -199,6 +199,11 @@ State :: struct {
 	haptics:     [MAX_HAPTICS]Haptic,
 	haptic_n:    int,
 	haptic_state: Haptic_State, // the ongoing ones (haptics.odin)
+	sfx:         [MAX_SFX]Sfx, // this frame's sounds (sound.odin)...
+	sfx_n:       int,
+	bed:         Sound_Bed, // ...and what the continuous ones should be doing
+	audio_latency: f32,  // s from a sound to the ears (the app fills it in; debug overlay)
+	audio_bluetooth: bool,
 	stats:       struct {
 		kicks:     [Kick_Kind]int,
 		defeated:  int,
@@ -262,6 +267,7 @@ tick :: proc(s: ^State, dt: f32) {
 	health_tick(s, dt)
 	if !s.life.dying do haptics_tick(s, dt)
 	if !s.life.dying do camera_tick(s, dt)
+	sound_tick(s)
 }
 
 // Pixels per u: the screen's short side shows view_short u. Held upright
