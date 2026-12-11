@@ -55,6 +55,7 @@ Look :: struct {
 	foot_k:      f32,  // ...how strong it was (1 = a kick, more for a hang move)...
 	foot_w:      f32,  // ...and now: the foot blob's weight (0 = none)...
 	foot_q:      Vec2, // ...and where it is, shape space
+	foot_into:   f32,  // radii the foot reaches into what it kicked (flair.odin; 0 = kick_foot_reach)
 }
 
 look_init :: proc(l: ^Look, lt: Look_Tuning) {
@@ -76,6 +77,7 @@ look_kick :: proc(l: ^Look, dir: Vec2, strength: f32, lt: Look_Tuning) {
 	l.squash = min(l.squash, -lt.kick_stretch * strength)
 	l.squash_v = 0
 	l.foot_dir, l.foot_t, l.foot_k = l.squash_axis, 0, strength
+	l.foot_into = 0
 }
 
 // How far out the foot is, 0 to 1: out fast, back slower.
@@ -101,6 +103,14 @@ field :: proc(l: ^Look, q: Vec2) -> f32 {
 	if l.foot_w > 0 {
 		d := q - l.foot_q
 		f += l.foot_w / max(linalg.dot(d, d), 1e-4)
+		// A long, exaggerated kick (flair.odin): a leg of goo out to the
+		// foot, so it stays one body.
+		if l.foot_into > 0 {
+			for k in ([3]f32{0.3, 0.55, 0.78}) {
+				e := q - l.foot_q * k
+				f += l.foot_w * 0.3 / max(linalg.dot(e, e), 1e-4)
+			}
+		}
 	}
 	return f
 }
@@ -170,7 +180,8 @@ look_update :: proc(s: ^State, dt: f32) {
 	// shape space so the body's squash doesn't bend it.
 	l.foot_t += dt
 	if ext := foot_reach(l, lt^); ext > 0 {
-		l.foot_q = inverse2(m) * (l.foot_dir * lt.kick_foot_reach * l.foot_k * ext)
+		reach := l.foot_into > 0 ? max(l.foot_into, lt.kick_foot_reach * l.foot_k) : lt.kick_foot_reach * l.foot_k
+		l.foot_q = inverse2(m) * (l.foot_dir * reach * ext)
 		l.foot_w = SAT_W * lt.kick_foot_size * ext
 	} else {
 		l.foot_w = 0

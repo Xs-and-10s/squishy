@@ -49,12 +49,14 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_enemies(r, s)
 	draw_bits(r, s)
 	draw_impact_rings(r, s)
+	draw_trail(r, s) // (flair.odin)
 	if !s.life.dying {
 		draw_hang_glow(r, s)
 		c, rad, _ := ball_look(s)
 		draw_metaball(r, s, c, rad)
 		draw_checkpoints_front(r, s)
 		draw_hang_burst(r, s)
+		draw_kick_star(r, s)
 		draw_goal_burst(r, s)
 	}
 	draw_shrine_front(r, s) // (the ring's near stones, over Squishy)

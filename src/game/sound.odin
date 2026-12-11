@@ -249,6 +249,12 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Saw, f0 = 48, f1 = 36, dur = 1.1, gain = 0.15, lp = 220, attack = 0.2, delay = 0.1})
 	case .Roll_Tick:
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.015, gain = 0.05 + 0.05 * k, lp = 1600})
+	case .Chain:
+		// The chain's note: a bright square blip and its sine, a step up
+		// the major scale per link (flair.odin chain_hz).
+		hz := chain_hz(chain_link(scale))
+		v(sy, {wave = .Square, f0 = hz, f1 = hz, dur = 0.09, gain = 0.16, lp = 4000, attack = 0.002})
+		v(sy, {wave = .Sine, f0 = hz * 2, f1 = hz * 2, dur = 0.12, gain = 0.12, delay = 0.03})
 	case .Fruit_Pop:
 		// A wet pop: a squelchy burst and a cork-like blip, then a splatter.
 		v(sy, {wave = .Sine, f0 = 900, f1 = 260, dur = 0.06, gain = 0.3, attack = 0.001})
