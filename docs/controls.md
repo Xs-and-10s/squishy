@@ -94,9 +94,12 @@ landing there, wider at speed by `neutral_speed_pt` per u/s and stretched
 `neutral_lead` s ahead of a moving Squishy, the faint
 band on the overlay) doesn't move you. Touching it:
 
-- **in the air: hang tap.** Touch the column and swipe in one motion, or
-  tap first and then swipe, or rest and swipe: all are hang moves for the
-  jumps and the thump (N/NE/NW/S). **Dashes (E/W/SE/SW) need a real hang
+- **in the air: hang tap.** The hang waits a beat: it starts once the
+  touch rests on the column for `hang_wait` (0.08 s) or taps and lifts. A
+  swipe sooner is a plain swipe, even one that starts right on Squishy, so a
+  quick NE/NW is a plain double jump (no slow motion, no glow, no burst).
+  After the hang starts, the same finger's swipe (or a new one) is the hang
+  move for the jumps and the thump (N/NE/NW/S). **Dashes (E/W/SE/SW) need a real hang
   tap:** tap and lift first, or rest the touch on the column for
   `hang_dash_arm` (0.15 s; the slow motion shows) before swiping. A
   quicker sideways swipe that just started on the column is a plain swipe:

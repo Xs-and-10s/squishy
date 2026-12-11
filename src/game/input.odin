@@ -16,6 +16,8 @@ a swipe started.
 */
 package game
 
+import "core:math/linalg"
+
 import "../gestures"
 
 Touch_Phase :: gestures.Touch_Phase
@@ -55,6 +57,13 @@ touch :: proc(s: ^State, e: Touch_Event) {
 			note_input(s, "col touch: hang used up")
 		} else if !s.tuning.kick.hang_on_wall && on_wall(s) {
 			note_input(s, "col touch: wall, no hang")
+		} else if s.tuning.kick.hang_wait > 0 && (s.tuning.kick.hang_on_wall || !on_wall(s)) {
+			// The hang waits a beat: it starts once the finger rests
+			// (kick.hang_wait) or taps. A swipe straight away is a plain
+			// swipe (a plain double jump: no slow motion, no burst), even
+			// one that starts right on Squishy.
+			s.ball.hang_wait_finger, s.ball.hang_wait_t0 = e.id, s.frame_time
+			note_input(s, "col touch: hang waits")
 		} else if s.tuning.kick.hang_on_wall || !on_wall(s) {
 			// (On a wall it's just where a wall-jump swipe starts.) Only the
 			// touch that actually begins a hang is its finger: a later touch
@@ -67,8 +76,17 @@ touch :: proc(s: ^State, e: Touch_Event) {
 	}
 	for g in gestures.take(&s.recognizer) {
 		if g.finger == s.ball.shock_finger && (g.kind == .Swipe || g.kind == .Spin) do s.ball.shock_finger = 0
+		if g.finger == s.ball.hang_wait_finger && g.kind != .Tap {
+			s.ball.hang_wait_finger = 0 // it was a swipe (or a wiggle): no hang
+		}
 		handle_gesture(s, g)
 	}
+	if e.phase == .Up && e.id == s.ball.hang_wait_finger {
+		// Lifted without a swipe: a tap on the column is a hang tap.
+		s.ball.hang_wait_finger = 0
+		begin_waiting_hang(s, 0)
+	}
+	if e.phase == .Cancel && e.id == s.ball.hang_wait_finger do s.ball.hang_wait_finger = 0
 	if (e.phase == .Up || e.phase == .Cancel) && e.id == s.ball.shock_finger {
 		s.ball.shock_finger = 0
 		if e.phase == .Up && s.ball.in_water {
@@ -79,6 +97,37 @@ touch :: proc(s: ^State, e: Touch_Event) {
 	// Its own swipe (fired on the lift) has been handled; once it's off the
 	// screen no later touch is the hang's finger, whatever its id.
 	if (e.phase == .Up || e.phase == .Cancel) && e.id == s.ball.hang_finger do s.ball.hang_finger = 0
+}
+
+// A column touch in the air that has rested long enough (or tapped): now
+// it's a hang tap. finger: its id if it's still down (it
+// becomes the hang's finger), 0 if lifted.
+begin_waiting_hang :: proc(s: ^State, finger: u64) {
+	b := &s.ball
+	if b.grounded || b.in_water || b.hang_t > 0 || b.used_hang do return
+	if !s.tuning.kick.hang_on_wall && on_wall(s) do return
+	if start_hang(s) {
+		b.hang_finger = finger
+		note_input(s, finger != 0 ? "col rest: HANG" : "col tap: HANG")
+	}
+}
+
+// Each tick: a waiting column touch that has stayed still for
+// kick.hang_wait starts the hang.
+hang_wait_tick :: proc(s: ^State) {
+	b := &s.ball
+	if b.hang_wait_finger == 0 do return
+	pos, start, ok := gestures.finger_pos(&s.recognizer, b.hang_wait_finger)
+	if !ok || b.grounded {
+		b.hang_wait_finger = 0
+		return
+	}
+	if linalg.length(pos - start) > s.tuning.gestures.move_slop do return // moving: a swipe's on its way
+	if f32(s.frame_time - b.hang_wait_t0) >= s.tuning.kick.hang_wait {
+		id := b.hang_wait_finger
+		b.hang_wait_finger = 0
+		begin_waiting_hang(s, id)
+	}
 }
 
 // Is a point (pt) in Squishy's column, for a touch landing there? At speed
