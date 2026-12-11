@@ -226,7 +226,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		// a sideways air dash goes through).
 		hit_enemy(s, idx, linalg.normalize0(-n))
 		b.burst_t = 0
-		b.vel = {n.x * kt.enemy_recoil + b.vel.x * 0.3, min(b.vel.y, -kt.enemy_pop)}
+		b.vel = {n.x * kt.ram_recoil + b.vel.x * 0.3, min(b.vel.y, -kt.ram_pop)}
 		b.grounded = false
 		log_event(s, Kick_Kind.Enemy, e.pos, linalg.normalize0(-n))
 		look_impact(&s.look, n, 12, s.tuning.look)

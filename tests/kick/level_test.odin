@@ -252,3 +252,29 @@ checkpoint_doorway :: proc(t: ^testing.T) {
 	s.key_move = 0
 	testing.expect_value(t, s.life.checkpoint, 1)
 }
+
+// [kick knockback] Kicks have no knockback for Squishy: rolling into a
+// ground kick stops the roll (no bounce back); an air kick leaves his
+// flight as it was (no pop).
+@(test)
+kicks_have_no_knockback :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.vel = s.ball.pos + {1.2, 0}, s.ball.pos + {1.2, 0}, {}
+	s.ball.vel = {6, 0}
+	game.swipe(s, dir_deg(0))
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Enemy)
+	testing.expectf(t, s.ball.vel.x == 0, "the roll stops, no recoil (%v)", s.ball.vel)
+	testing.expect(t, e.vel.x > 5, "the enemy flies")
+
+	s2 := setup({14, 29.5})
+	defer free(s2)
+	e2 := &s2.enemies[0]
+	s2.ball.pos, s2.ball.vel, s2.ball.coyote_t, s2.ball.grounded = {20, 22}, {3, 2}, 0, false
+	e2.pos, e2.home, e2.vel = {21.2, 22}, {21.2, 22}, {}
+	v := s2.ball.vel
+	game.swipe(s2, dir_deg(0))
+	testing.expect_value(t, last_kick(s2), game.Kick_Kind.Enemy)
+	testing.expectf(t, s2.ball.vel == v, "the flight as it was (%v, was %v)", s2.ball.vel, v)
+}

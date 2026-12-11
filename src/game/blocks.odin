@@ -381,7 +381,7 @@ kick_block :: proc(s: ^State, dir: Vec2) -> bool {
 	if dir.y < -0.5 && dir.x == 0 {
 		b.vel.y = max(b.vel.y, 0) // a bonk: the rise ends
 	} else if dir.x != 0 && dir.y == 0 {
-		b.vel.x = -dir.x * kt.enemy_recoil * 0.5
+		b.vel.x = -dir.x * 2.5 // a little push back off the block (enemy kicks have none)
 	}
 	if !b.grounded && kt.enemy_refresh do refresh_air_moves(s)
 	kind := s.room.blocks[hit].kind == .Switch ? Kick_Kind.Switch : Kick_Kind.Break

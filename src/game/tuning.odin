@@ -359,6 +359,8 @@ Kick_Tuning :: struct {
 	enemy_knock:    f32, // speed the enemy flies along the swipe
 	enemy_recoil:   f32, // speed back toward you
 	enemy_pop:      f32, // in the air, at least this much upward speed after a hit
+	ram_recoil:     f32, // ramming an enemy at speed bounces you back this fast...
+	ram_pop:        f32, // ...and up at least this fast
 }
 
 Disc_Tuning :: struct {
@@ -479,7 +481,7 @@ DEFAULT_TUNING :: Tuning {
 		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false, ground_band_waits = true,
 		double_jump_speed = 18.8, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
-		enemy_knock = 14, enemy_recoil = 5, enemy_pop = 9,
+		enemy_knock = 14, enemy_recoil = 0, enemy_pop = 0, ram_recoil = 5, ram_pop = 9,
 	},
 	disc = {
 		gravity_scale = 1, normal_drag = 7, plane_drag = 0.25, lift = 0.55, wall_slide = 1, hits_enemies = true, wind_refreshes_hang = true, hang_any_wiggle = true, ride_gravity = 0.1, ride_speed = 1.1, ride_grip = 2.5, ride_damp = 6, exit_push = 40,
