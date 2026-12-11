@@ -169,12 +169,9 @@ draw_weights :: proc(r: ^sdl.Renderer, s: ^State) {
 		fill_rect(r, p + {-rad * 0.6, rad * 0.7}, {rad * 1.2, rad * 0.3}, DARK)
 		disc_fill(r, p, rad, IRON)
 		disc_fill(r, p + {-rad * 0.42, -rad * 0.55}, rad * 0.18, {0.65, 0.68, 0.73, 0.8}) // a dull shine
-		// Stamped with its weight, sized to the bell.
-		sc := max(rad * 1.3 / (3 * f32(sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE)), 0.5)
-		sdl.SetRenderScale(r, sc, sc)
-		set_color(r, {0.16, 0.17, 0.2, 1})
-		cw := f32(sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE) * sc
-		sdl.RenderDebugText(r, (p.x - cw * 1.5) / sc, (p.y - cw * 0.3) / sc, "100")
-		sdl.SetRenderScale(r, 1, 1)
+		// Stamped with its weight in a 3x5 pixel font: one font pixel per
+		// block while pixelated (pixel.odin), sized to the bell otherwise.
+		cell := s.pixel.block > 0 ? s.pixel.block : rad * 2 / 13
+		pixel_digits(r, p + {0, rad * 0.1}, "100", cell, {0.16, 0.17, 0.2, 1})
 	}
 }

@@ -340,6 +340,8 @@
     morph: 14,            // ball <-> disc morph speed
     snap_time: 0.035,     // s: a snap (ledge pop, corner nudge) is drawn easing over: up with this
                           // time constant, sideways twice it (rises over the corner, not through it)
+    pixel: 4,             // the pixelated look: block size in points (like tinymonopole; 0 = smooth;
+                          // the PIX debug button cycles 0, 2, 3, 4, 6)
   },
 
   // Getting hurt: a hit wounds you (smaller, dimmer goo), the last hit

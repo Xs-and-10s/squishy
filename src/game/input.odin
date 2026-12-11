@@ -246,6 +246,7 @@ Debug_Button :: enum {
 	Water,   // drop onto the east bank, by the water
 	Lab,     // drop into the platform lab (left of the island); from there the next lab, and the next
 	Tune,    // open the live tuning panel (tune.odin)
+	Pixel,   // cycle the pixelated look's block size (pixel.odin; 0 = smooth)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -259,6 +260,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	gap: f32 = 8
 	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
+	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
@@ -267,10 +269,15 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		s.tune.open = !s.tune.open
 		return
 	}
+	if b == .Pixel {
+		cycle_pixel(s)
+		note_input(s, "debug: pixel %v pt", s.tuning.look.pixel)
+		return
+	}
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune:
+	case .Tune, .Pixel:
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}

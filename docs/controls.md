@@ -681,3 +681,17 @@ numbers. Each value has − and + buttons, and the jump heights and run times
 those values produce are shown as you change them. COPY puts your changes
 on the clipboard. The panel and the measured numbers are described in
 docs/movement.md.
+
+## The pixel look (PIX)
+
+Like tinymonopole, the game is drawn pixelated: the scene goes into a
+low-res render target and is stretched over the screen with nearest
+sampling (`src/game/pixel.odin`). The block size is `look.pixel` in points
+(default 4: 12 px blocks on a 3x iPhone, about 0.12 u, so Squishy is about
+7 blocks across). The health pips and the debug overlay stay crisp. While
+pixelated, the camera moves on the block grid, so the world scrolls whole
+blocks instead of shimmering. Stamps like the kettlebell's "100" use a 3x5
+pixel font, one font pixel per block.
+
+The overlay's **PIX** button (under WRP) cycles the block size: 6, 0
+(smooth, for comparison), 2, 3, 4.

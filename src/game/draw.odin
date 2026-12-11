@@ -24,6 +24,10 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	sdl.GetRenderOutputSize(r, &w, &h)
 	set_screen(s, {f32(w), f32(h)})
 
+	// The pixelated look (pixel.odin): the scene goes to a low-res target,
+	// with the camera on its block grid.
+	pixelated := pixel_begin(s, r)
+	cam := pixel_snap_camera(s)
 	gradient_rect(r, {0, 0}, s.screen, BG_TOP, BG_BOTTOM)
 	draw_grid(r, s)
 	draw_winds(r, s)
@@ -47,6 +51,8 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_shock(r, s)
 	draw_wall_hints(r, s)
 	draw_fade(r, s)
+	if pixelated do pixel_end(s, r)
+	s.camera = cam
 	draw_health(r, s)
 	if s.tuning.debug_overlay do draw_overlay(r, s)
 	if s.tuning.debug_overlay do draw_tune(r, s)
@@ -253,10 +259,11 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 
 text :: proc(r: ^sdl.Renderer, s: ^State, x, y: f32, str: cstring, col: [4]f32) {
 	scale := text_scale(s)
-	sdl.SetRenderScale(r, scale, scale)
+	base := s.pixel.scale > 0 ? s.pixel.scale : 1 // (inside the pixel target: 1/block)
+	sdl.SetRenderScale(r, scale * base, scale * base)
 	set_color(r, col)
 	sdl.RenderDebugText(r, x / scale, y / scale, str)
-	sdl.SetRenderScale(r, 1, 1)
+	sdl.SetRenderScale(r, base, base)
 }
 
 text_scale :: proc(s: ^State) -> f32 {
@@ -383,7 +390,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt
