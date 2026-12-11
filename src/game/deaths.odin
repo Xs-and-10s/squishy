@@ -114,6 +114,13 @@ enemy_pop :: proc(s: ^State, e: Enemy, dir: Vec2) {
 	rm.corpse_next = (rm.corpse_next + 1) % CORPSE_N
 }
 
+// The first juice.zap s of a Shock's freeze: Nibbly is electrocuted
+// (it shakes, and flickers to an x-ray of its bones).
+fish_zapping :: proc(s: ^State, e: Enemy) -> bool {
+	jt := &s.tuning.juice
+	return jt.on && e.fish && e.stun > 0 && e.stun > s.tuning.enemy.fish_stun - jt.zap
+}
+
 // Nibbly's breath: a few bubbles out of its mouth.
 fish_bubbles :: proc(s: ^State, e: Enemy) {
 	rad := s.tuning.enemy.radius

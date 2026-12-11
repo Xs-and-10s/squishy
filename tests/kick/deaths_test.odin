@@ -133,8 +133,12 @@ deaths_frozen_nibbly_floats_belly_up :: proc(t: ^testing.T) {
 	s.ball.pos = {x0, y0 - 6}
 	run(s, 0.5)
 	f.stun = s.tuning.enemy.fish_stun
+	testing.expect(t, game.fish_zapping(s, f^), "electrocuted first")
 	y := f.pos.y
+	run(s, s.tuning.juice.zap * 0.8)
+	testing.expectf(t, f.roll == 0 && abs(f.pos.y - y) < 0.1, "still upright, not floating, while zapped (%v)", f.roll)
 	run(s, 1)
+	testing.expect(t, !game.fish_zapping(s, f^), "the zap's over")
 	testing.expect_value(t, f.roll, f32(1))
 	testing.expectf(t, f.pos.y < y - 0.4, "floats up (%v -> %v)", y, f.pos.y)
 	run(s, s.tuning.enemy.fish_stun)

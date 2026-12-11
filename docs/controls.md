@@ -723,7 +723,7 @@ All under `juice` too, and off with JUI.
   spikes wilt.
 - **Corpses** (`corpses`) stay after the enemy comes back, but not after
   Squishy respawns or the room is rebuilt. At most 8; the oldest goes first.
-- **Nibbly:** frozen by the Shock, it rolls belly-up and floats up at
+- **Nibbly:** shocked, it is electrocuted first (`zap` 0.7 s: it shakes and flickers between lit-up yellow and an x-ray of its bones, with bolts), then rolls belly-up and floats up at
   `fish_float` 0.8 u/s until it thaws. Every `bubbles` 2.5 s it breathes out a
   few bubbles that wiggle side to side as they rise and pop at the surface.
 

@@ -303,7 +303,9 @@ fish_tick :: proc(s: ^State, e: ^Enemy, dt: f32) {
 	}
 	jt := &s.tuning.juice
 	float := jt.on ? jt.fish_float : 0
-	e.roll = clamp(e.roll + (e.stun > 0 && float > 0 ? dt : -dt) / 0.35, 0, 1)
+	zapping := fish_zapping(s, e^)
+	if zapping do float = 0 // (it floats up once the zap's over)
+	e.roll = clamp(e.roll + (e.stun > 0 && !zapping && jt.on && jt.fish_float > 0 ? dt : -dt) / 0.35, 0, 1)
 	if e.stun > 0 {
 		// Frozen: it stops dead where the Shock caught it, rolls belly-up
 		// and floats up (juice.fish_float) till it thaws.

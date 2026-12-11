@@ -293,6 +293,10 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 // and a big eye. Frozen by the Shock: pale, still, with sparks crawling on
 // it and its eye an x, flickering as it's about to thaw.
 draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
+	if fish_zapping(s, e) {
+		draw_fish_zap(r, s, e, p, rad)
+		return
+	}
 	frozen := e.stun > 0
 	t := f32(s.world_time)
 	col := [4]f32{0.72, 0.92, 0.22, 1}
@@ -339,6 +343,46 @@ draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
 		}
 	} else {
 		disc_fill(r, eye + {f * rad * 0.07, 0}, rad * 0.11, {0.05, 0.05, 0.1, 1})
+	}
+}
+
+// Nibbly electrocuted (the start of a Shock's freeze): it shakes hard, and
+// flickers between its lime self lit up and an x-ray of its bones, with
+// bolts jumping off it.
+draw_fish_zap :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
+	flick := int(s.frame_time * 24)
+	jit := Vec2{spark_rand(flick * 3 + 1) - 0.5, spark_rand(flick * 3 + 2) - 0.5} * rad * 0.35
+	q := p + jit
+	f := e.facing
+	line := max(rad * 0.1, thin_line(s))
+	if flick % 2 == 0 {
+		// The x-ray: a dark shadow of the body, white bones inside.
+		shade := [4]f32{0.08, 0.12, 0.2, 0.9}
+		disc_fill(r, q + {-f * rad * 0.45, 0}, rad * 0.62, shade)
+		disc_fill(r, q + {f * rad * 0.1, 0}, rad * 0.78, shade)
+		bone := [4]f32{0.95, 1, 0.9, 1}
+		thick_line(r, q + {-f * rad * 1.5, 0}, q + {f * rad * 0.35, 0}, line, bone) // the spine, into the tail
+		for i in 0 ..< 3 {
+			x := q.x + f * rad * (0.05 - f32(i) * 0.38)
+			thick_line(r, {x, q.y - rad * 0.5}, {x - f * rad * 0.15, q.y + rad * 0.5}, line, bone)
+		}
+		skull := q + {f * rad * 0.5, -rad * 0.05}
+		disc_fill(r, skull, rad * 0.3, bone)
+		disc_fill(r, skull + {f * rad * 0.05, -rad * 0.05}, rad * 0.12, shade) // its eye socket
+	} else {
+		// Lit up: the body glowing electric yellow-white.
+		col := [4]f32{1, 1, 0.55, 1}
+		disc_fill(r, q + {-f * rad * 0.45, 0}, rad * 0.62, col)
+		disc_fill(r, q + {f * rad * 0.1, 0}, rad * 0.78, col)
+		eye := q + {f * rad * 0.4, -rad * 0.18}
+		disc_fill(r, eye, rad * 0.24, {1, 1, 1, 1})
+		disc_fill(r, eye, rad * 0.08, {0.05, 0.05, 0.1, 1})
+	}
+	// Bolts jumping off it.
+	for i in 0 ..< 4 {
+		a := spark_rand(i * 17 + flick) * math.TAU
+		tip := q + Vec2{math.cos(a), math.sin(a)} * rad * (1.4 + 0.6 * spark_rand(i + flick * 5))
+		bolt(r, q, tip, 4, i * 5 + flick, 0.3, line, {0.85, 0.97, 1, 0.9})
 	}
 }
 
