@@ -155,8 +155,12 @@ build_room :: proc(s: ^State) {
 	spawn_enemy(s, {pos = {-28, 29.45}, x0 = -31, x1 = -25, spiked = false})
 	spawn_enemy(s, {pos = {-17, 29.45}, x0 = -20, x1 = -14, spiked = true})
 	build_lab(r) // (after the rest: the checkpoints keep their numbers)
-	// Lab 2: a Spiky pacing the seesaw's left half (fling it into the moat).
-	spawn_enemy(s, {pos = {129, 26.4}, x0 = 128.6, x1 = 130.5, spiked = true})
+	// Lab 2's seesaw puzzle: a walker on its left half and a Spiky on its
+	// right, so it sits about level (a thump on the left pops the Spiky
+	// straight up). Kick the walker off and the plank tips under the Spiky:
+	// now a thump on the high left end throws it up and out, into the moat.
+	spawn_enemy(s, {pos = {129, 26.4}, x0 = 128.5, x1 = 129.5, spiked = false})
+	spawn_enemy(s, {pos = {133, 26.4}, x0 = 132.5, x1 = 133.5, spiked = true})
 	refresh_live(r)
 }
 
@@ -345,9 +349,9 @@ build_lab2 :: proc(r: ^Room) {
 	// A seesaw: your weight tips it toward you; jump from it to the shelf.
 	// Thump an end to slam it.
 	add_seesaw(r, {131, 27}, 3.5)
-	add_solid(r, {138.5, 21.5, 2.5, 1}) // high, so a flung enemy passes under it
-	// A spike moat past its right end (a Spiky on it: thump the high end
-	// and it flies over into the moat; or sit still and slide in yourself).
+	add_solid(r, {140, 20.5, 2.5, 1}) // high, so a thrown enemy passes under it
+	// A spike moat past its right end: throw the Spiky into it (the puzzle
+	// with the two enemies on the seesaw, below in build_room).
 	add_spikes(r, {139, 29.55, 2, 0.45}, {0, -1})
 	// A pool: a raft floats on it, and the current near the top carries it
 	// (and you) across. Or ride the shuttle over it.

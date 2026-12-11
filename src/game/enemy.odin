@@ -61,8 +61,10 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 		e.contact_cd = max(e.contact_cd - dt, 0)
 
 		e.vel.y += s.tuning.ball.gravity * dt
-		if e.saw > 0 do seesaw_enemy(s, &e, dt)
-		if e.stun == 0 {
+		slipping := e.saw > 0 && seesaw_enemy(s, &e, dt)
+		if slipping {
+			// Lost its footing on a tipped seesaw: it slides, no pacing.
+		} else if e.stun == 0 {
 			if e.pos.x < e.x0 do e.facing = 1
 			if e.pos.x > e.x1 do e.facing = -1
 			e.vel.x += (e.facing * et.speed - e.vel.x) * min(8 * dt, 1)

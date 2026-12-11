@@ -112,10 +112,11 @@ Mover_Tuning :: struct {
 	seesaw_thump:   f32, // ...and rad/s a thump at its end slams it with
 	seesaw_slide:   f32, // gravity already pulls you down a tipped seesaw; this adds that much again, times this (enemies too)...
 	seesaw_grip:    f32, // ...and your roll's friction on it is times this (so at rest you slide)
-	seesaw_enemy:   f32, // an enemy's weight on a seesaw, as a share of yours...
-	seesaw_enemy_feet: f32, // ...and the share of the slide it feels while pacing (knocked, it feels it all)
-	seesaw_fling:   f32, // u/s up an enemy is thrown when its end is slammed up (the catapult)...
-	seesaw_fling_x: f32, // ...and u/s sideways, over the pivot
+	seesaw_enemy:   f32, // an enemy's weight on a seesaw, as a share of yours
+	seesaw_slip:    f32, // degrees of tip past which a walker (plain enemy) loses its footing and slides (a Spiky hovers: never)
+	seesaw_fling_omega: f32, // rad/s: a plank swinging faster than this throws what's on its rising end (a thump's slam, not a tip)...
+	seesaw_fling:   f32, // ...at this many u/s up (the catapult)...
+	seesaw_fling_out: f32, // ...and out, away from the pivot: seesaw_fling × sin(how far its end was tipped down) × this (level: straight up)
 	raft_thump:     f32, // u/s a thump landing on a raft pushes it under with...
 	raft_land:      f32, // ...and a plain landing, this times its impact (u/s)
 	raft_spring:    f32, // how hard it bobs back up...
@@ -505,7 +506,7 @@ DEFAULT_TUNING :: Tuning {
 		carry_x = 1, carry_up = 1, ride_delay = 0.25, ride_speed = 4, ride_return = 1,
 		raft_float = 0.4, raft_sink = 0.35, raft_sink_rate = 1.2, raft_bob = 0.08, raft_bob_period = 2.2, raft_drift = 0.8,
 		seesaw_weight = 6, seesaw_spring = 3, seesaw_damp = 3, seesaw_max = 22, seesaw_thump = 4,
-		seesaw_slide = 0.5, seesaw_grip = 0.25, seesaw_enemy = 0.6, seesaw_enemy_feet = 0.2, seesaw_fling = 17, seesaw_fling_x = 12,
+		seesaw_slide = 0.5, seesaw_grip = 0.25, seesaw_enemy = 0.4, seesaw_slip = 18, seesaw_fling_omega = 2.5, seesaw_fling = 17, seesaw_fling_out = 1.15,
 		raft_thump = 6, raft_land = 0.05, raft_spring = 80, raft_damp = 5, raft_dip_max = 0.6,
 	},
 	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5},

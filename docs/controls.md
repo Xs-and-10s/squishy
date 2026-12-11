@@ -355,16 +355,23 @@ jump off a rising platform goes higher).
   - **It's slippery when tipped.** Gravity pulls you downhill (plus
     `seesaw_slide` more) and it grips less (`seesaw_grip`), so sitting
     still you slide off the low end. Rolling uphill still climbs it.
-  - **Enemies feel it too.** They weigh it down (`seesaw_enemy` of your
-    weight) and pacing ones drift downhill a little (`seesaw_enemy_feet`);
-    knocked ones slide freely.
-  - **The catapult.** Slam the high end down (a thump) and an enemy on the
-    other end is thrown up (`seesaw_fling` 17 u/s) and over the pivot
-    (`seesaw_fling_x` 12 u/s).
-  - **The lab:** a Spiky paces the seesaw's left half, and a spike moat lies
-    past its right end. Thump the right end to throw the Spiky into the
-    moat. Spikes finish off any enemy. Sit still on the right end and you
-    slide off yourself (short of the moat, unless you roll on).
+  - **Enemies:** they weigh it down (`seesaw_enemy` 0.4 of your weight).
+    A walker (plain) loses its footing once it tips past `seesaw_slip` 18°
+    and slides downhill, into you if you're below (the bump hurts). A
+    Spiky hovers, so it never slides.
+  - **The catapult.** A thump slams one end down. A plank swinging faster
+    than `seesaw_fling_omega` throws whatever is on its rising end up at
+    `seesaw_fling` 17 u/s. Off a level plank it goes straight up. Off a
+    tipped one it goes up and out, away from the pivot: sideways is
+    `seesaw_fling` × sin(how far its end was tipped down) ×
+    `seesaw_fling_out`.
+  - **The lab puzzle:** a walker on the left half and a Spiky on the right
+    keep the plank about level, and a spike moat lies past the right end.
+    Thump the left end now and the Spiky only pops straight up (the thump
+    likely flattens the walker too). With the walker gone, the plank tips
+    under the Spiky, and a thump on the high left end throws it up and
+    out, into the moat. Spikes finish off any enemy. Land on the left end
+    while the walker's there and it slides into you.
 - **Raft** (logs, on the pool): floats, bobs, sinks a little under you
   (`raft_sink`), and drifts with the current near the surface
   (`raft_drift` of its speed) to the far edge: a ferry. It's back at the

@@ -26,8 +26,9 @@ you into a ceiling just lets you through).
   spring, so it bobs back past level).
 - Seesaw: a plank on a pivot. Your weight (and an enemy's) tips it toward
   you (it rights itself when you're off). Tipped, it's slippery: you slide
-  downhill unless you roll uphill. A thump on one end slams it down, and
-  throws an enemy on the other end up and over (the catapult).
+  downhill unless you roll uphill, and so does a walker past its footing.
+  A thump on one end slams it down and throws an enemy on the other end:
+  straight up off a level plank, up and out off a tipped one.
 
 Standing on any of them carries you (each tick you move with what's under
 you). Leaving one, you keep its velocity: all of its sideways speed
@@ -221,26 +222,33 @@ movers_tick :: proc(s: ^State, dt: f32) {
 	}
 }
 
-// An enemy standing on a seesaw: it turns with the plank, slides downhill
-// on it (seesaw_slide), and an end slammed up under it throws it (the
-// catapult: up, and over the pivot).
-seesaw_enemy :: proc(s: ^State, e: ^Enemy, dt: f32) {
+// An enemy standing on a seesaw: it turns with the plank. A walker (plain)
+// loses its footing past seesaw_slip and slides downhill (returns true);
+// a Spiky hovers, so it never slides. An end slammed up under either
+// throws it (the catapult): straight up off a level plank, up and out
+// (away from the pivot) the more its end was tipped down.
+seesaw_enemy :: proc(s: ^State, e: ^Enemy, dt: f32) -> (slipping: bool) {
 	mt := &s.tuning.movers
 	w := s.room.seesaws[e.saw - 1]
 	d := e.pos - w.pivot
 	c, sn := math.cos(w.turn), math.sin(w.turn)
 	e.pos = w.pivot + Vec2{d.x * c - d.y * sn, d.x * sn + d.y * c}
-	// Stunned (knocked), it slides freely; pacing, it keeps its feet a bit.
-	slide := math.sin(w.angle) * s.tuning.ball.gravity * mt.seesaw_slide
-	e.vel.x += slide * (e.stun > 0 ? 1 : mt.seesaw_enemy_feet) * dt
+	if !e.spiked && (e.stun > 0 || abs(w.angle) > mt.seesaw_slip * math.RAD_PER_DEG) {
+		slipping = true
+		e.vel.x += math.sin(w.angle) * s.tuning.ball.gravity * mt.seesaw_slide * dt
+	}
 	// The plank's speed under it, up through it: thrown.
+	// (By how fast the plank swings, not where on it the enemy is.)
 	sv := Vec2{-d.y, d.x} * w.omega
-	if sv.y < -6 && sv.y < e.vel.y {
-		over := d.x < 0 ? f32(1) : -1
-		e.vel = {over * mt.seesaw_fling_x, -mt.seesaw_fling}
+	if abs(w.omega) > mt.seesaw_fling_omega && sv.y < 0 && sv.y < e.vel.y {
+		side := d.x < 0 ? f32(-1) : 1               // its end
+		down := max(w.angle * side, 0)              // how far that end was tipped down
+		e.vel = {side * mt.seesaw_fling * math.sin(down) * mt.seesaw_fling_out, -mt.seesaw_fling}
 		e.stun = max(e.stun, mt.seesaw_fling / s.tuning.ball.gravity * 2) // limp until it lands
 		e.saw = 0
+		slipping = false
 	}
+	return
 }
 
 // The seesaw's top surface nearest p: the point, its up normal, and p's
