@@ -163,6 +163,27 @@ cb_fish :: proc(c: ^Chunk_Builder, x, y: f32) {
 	spawn_enemy(c.s, {pos = cb_point(c, {x, y}), fish = true})
 }
 
+// The Storm works' machinery (logic.odin, movers.odin), placed like rects;
+// the things with a direction turn round when the chunk is flipped.
+cb_switch :: proc(c: ^Chunk_Builder, r: Rect, ch: Channel) {add_switch(&c.s.room, cb_rect(c, r), ch)}
+cb_toggles :: proc(c: ^Chunk_Builder, r: Rect, ch: Channel, want: bool) {add_toggles(&c.s.room, cb_rect(c, r), ch, want)}
+cb_plate :: proc(c: ^Chunk_Builder, kind: Block_Kind, r: Rect, ch: Channel, hold: f32 = 0) {add_plate(&c.s.room, kind, cb_rect(c, r), ch, hold)}
+cb_ghost :: proc(c: ^Chunk_Builder, r: Rect, cycle, on_frac, offset: f32) {add_ghost(&c.s.room, cb_rect(c, r), cycle, on_frac, offset)}
+cb_gate :: proc(c: ^Chunk_Builder, r: Rect) {add_gate(&c.s.room, cb_rect(c, r))}
+cb_one_way :: proc(c: ^Chunk_Builder, r: Rect, dir: f32) {add_one_way(&c.s.room, cb_rect(c, r), c.flip ? -dir : dir)}
+cb_belt :: proc(c: ^Chunk_Builder, r: Rect, speed: f32) {add_belt(&c.s.room, cb_rect(c, r), c.flip ? -speed : speed)}
+cb_wind :: proc(c: ^Chunk_Builder, area: Rect, vel: Vec2, pull: f32 = 0) {
+	add_wind(&c.s.room, {cb_rect(c, area), {c.flip ? -vel.x : vel.x, vel.y}, pull})
+}
+// A mover: its rect at a; a and b are its top-left at each end (Shuttle, Ride).
+cb_mover :: proc(c: ^Chunk_Builder, r: Rect, m: Mover) {
+	g := m
+	q := cb_rect(c, r)
+	g.a = {cb_rect(c, {m.a.x, m.a.y, r.w, r.h}).x, cb_rect(c, {m.a.x, m.a.y, r.w, r.h}).y}
+	g.b = {cb_rect(c, {m.b.x, m.b.y, r.w, r.h}).x, cb_rect(c, {m.b.x, m.b.y, r.w, r.h}).y}
+	add_mover(&c.s.room, q, g)
+}
+
 // The chunks --------------------------------------------------------------
 
 CHUNKS := [?]Chunk {
@@ -436,6 +457,93 @@ CHUNKS := [?]Chunk {
 		cb_solid(c, {28, 13, 2, LAKE_BED - 13}) // ...and on from its sill (y 13)
 		cb_fish(c, 21, 3)
 	}},
+
+	// Zone 4, the Storm works: tall rooms of machinery, climbed ----------
+	// The door: the boss gate (it shuts behind you). Rain from here on.
+	{name = "storm gate", kind = .Intro, zone = .Storm, w = 18, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 18, 0)
+		cb_solid(c, {11, -30, 1, 22})
+		cb_gate(c, {11, -8, 1, 8})
+	}},
+	// The way out: a lift. Stand on it and it rides up to the top deck.
+	{name = "storm lift", kind = .Outro, zone = .Storm, w = 22, rise = -12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 8, 0)
+		cb_ground(c, 8, 13, 6)
+		cb_mover(c, {9, -0.5, 3, 0.5}, {mode = .Ride, a = {9, -0.5}, b = {9, -12.5}})
+		cb_ground(c, 13, 22, -12)
+		cb_solid(c, {8, -30, 1, 26}) // (no jumping round it: a wall over the lift)
+	}},
+	// A switch tower: stand on the blue step and jump into the switch box
+	// over it: red comes, blue goes (your step too), so double jump on to
+	// the red step, and up to the ledge.
+	{name = "switch tower", kind = .Plain, zone = .Storm, diff = 2, w = 26, rise = -14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 18, 0)
+		cb_ground(c, 18, 26, -14)
+		cb_toggles(c, {6, -3, 4, 1}, .Red, false) // blue: there at the start
+		cb_switch(c, {7.5, -8.5, 1, 1}, .Red)
+		cb_toggles(c, {12, -9, 4, 1}, .Red, true) // red
+		cb_enemy(c, 13, 0, 11, 16.5)
+	}},
+	// A button sprint: step on the button, then up the green steps before
+	// they go (6 s).
+	{name = "button sprint", kind = .Plain, zone = .Storm, diff = 3, w = 28, rise = -12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 20, 0)
+		cb_ground(c, 20, 28, -12)
+		cb_plate(c, .Button, {3, -0.15, 2, 0.15}, .Green, 6)
+		cb_toggles(c, {8, -3, 2, 1}, .Green, true)
+		cb_toggles(c, {12, -6, 2, 1}, .Green, true)
+		cb_toggles(c, {16, -9, 2, 1}, .Green, true)
+	}},
+	// A thump door: a purple lid covers the spring at the cliff's foot.
+	// Thump the plate (Hang Tap, then S) and the lid goes for good; the
+	// spring's boost (swipe up on it) throws you up to the ledge.
+	{name = "thump door", kind = .Plain, zone = .Storm, diff = 3, w = 28, rise = -12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 20, 0)
+		cb_ground(c, 20, 28, -12)
+		cb_plate(c, .Plate, {5, -0.15, 2, 0.15}, .Purple)
+		cb_block(c, .Spring, {17, -0.5, 2, 0.5})
+		cb_toggles(c, {16, -3, 4, 1}, .Purple, false) // the lid
+		cb_spikes(c, 10, 3, 0)
+	}},
+	// A wind shaft: an updraft up a cliff too tall to jump, with a gust
+	// across it pushing you back: sail it as the disc. A Spiky paces the top.
+	{name = "wind shaft", kind = .Plain, zone = .Storm, diff = 3, w = 26, rise = -14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 14, 0)
+		cb_ground(c, 14, 26, -14)
+		cb_wind(c, {8, -19, 6, 19}, {0, -11})
+		cb_wind(c, {0, -11, 14, 3}, {-5, 0})
+		cb_enemy(c, 21, -14, 19, 24, true)
+	}},
+	// Belt works: over a spike floor, a belt that runs at you, one that
+	// runs your way, and a shuttle to the far side.
+	{name = "belt works", kind = .Plain, zone = .Storm, diff = 2, w = 34, flippable = true, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 6, 0)
+		cb_ground(c, 6, 28, 4)
+		cb_spikes(c, 6, 22, 4)
+		cb_ground(c, 28, 34, 0)
+		cb_belt(c, {7, -0.5, 6, 0.8}, -4)
+		cb_belt(c, {15, -1.5, 5, 0.8}, 6)
+		cb_mover(c, {21.5, -1, 3, 0.5}, {mode = .Shuttle, a = {21.5, -1}, b = {24.5, -1}, period = 3})
+	}},
+	// Ghost stairs: ghost blocks up a cliff in a wave; a one-way wall shuts
+	// the way back, and a Spiky paces the floor under them.
+	{name = "ghost stairs", kind = .Plain, zone = .Storm, diff = 2, w = 26, rise = -10, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 18, 0)
+		cb_ground(c, 18, 26, -10)
+		cb_one_way(c, {3, -12, 1, 12}, 1)
+		for i in 0 ..< 3 do cb_ghost(c, {6 + f32(i) * 4, -2.5 - f32(i) * 2.5, 2.5, 1}, 3, 0.6, -f32(i) * 0.3)
+		cb_enemy(c, 12, 0, 8, 16, true)
+	}},
+	// The storm deck: dark clouds over a pit (rest stops: they stay; land
+	// on one and it rains under it).
+	{name = "storm deck", kind = .Plain, zone = .Storm, diff = 2, w = 30, flippable = true, gap = 3, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_block(c, .Storm, {6.5, -2, 4, 0.5})
+		cb_block(c, .Storm, {13, -4, 4, 0.5})
+		cb_block(c, .Storm, {19.5, -2, 4, 0.5})
+		cb_ground(c, 25, 30, 0)
+		cb_enemy(c, 15, -4, 13.4, 16.6) // (on the middle cloud: stomp it or hop it)
+	}},
 }
 
 chunk_index :: proc(name: string) -> int {
@@ -463,8 +571,9 @@ rng_int :: proc(g: ^Rng, n: int) -> int {return int(rng_next(g) % u32(max(n, 1))
 LEVEL_PLAIN_PER_ZONE :: 4 // a zone's chunks, before its checkpoint (the last zone's: the goal)
 LEVEL_FLOOR_SPAN :: 20 // u the floor may wander up or down from the start's
 ZONE_WEIGHT :: 3 // a zone's own chunks are this much likelier than the generic ones...
+STORM_CLIMB :: 60 // u the Storm works may climb over its door
 LEVEL_GENERIC_MAX :: 1 // ...and a zone has at most this many generic ones (so the Lake is mostly water)
-LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs, .Lake} // in order (the Storm works comes with its chunks)
+LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs, .Lake, .Storm} // in order
 
 // The chunks for a seed, placed: the start at x 0 with its floor at y 0.
 level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
@@ -487,7 +596,8 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			break
 		}
 		generic := 0
-		used: bit_set[0 ..< 128] // (the lake never repeats a room)
+		zone_y := y
+		used: bit_set[0 ..< 128] // (the Lake and the Storm works never repeat a room)
 		for k in 0 ..< LEVEL_PLAIN_PER_ZONE {
 			// The curve: from 1 up toward 3 across each zone (each zone a
 			// step harder than the last), but never two hard ones running.
@@ -503,14 +613,18 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			cands: [len(CHUNKS) * ZONE_WEIGHT]int
 			cand_flip: [len(CHUNKS) * ZONE_WEIGHT]bool
 			m := 0
-			for c, i in CHUNKS {
-				if c.kind != .Plain || i == last || c.wet && i in used || c.diff > want || c.diff < want - 1 do continue
+			// (Nothing fits the curve, say the Storm's climbs out of the
+			// floor's span: any difficulty.)
+			for pass in 0 ..< 2 do if m == 0 do for c, i in CHUNKS {
+				if c.kind != .Plain || i == last || (zone == .Lake || zone == .Storm) && i in used || pass == 0 && (c.diff > want || c.diff < want - 1) do continue
 				if c.zone != .Any && c.zone != zone do continue
-				if c.zone == .Any && generic >= LEVEL_GENERIC_MAX do continue
+				if c.zone == .Any && (generic >= LEVEL_GENERIC_MAX || zone == .Storm) do continue // (the Storm works: its own rooms only)
 				if c.wet != (zone == .Lake) do continue // (the Lake: lake rooms only, so it's one body of water)
 				flip := c.flippable && rng_int(&g, 2) == 1
 				r := flip ? -c.rise : c.rise
-				if abs(y + r) > LEVEL_FLOOR_SPAN {
+				// (The Storm works is a climb: up to STORM_CLIMB over its door.)
+				out_of_span := zone == .Storm ? y + r < zone_y - STORM_CLIMB || y + r > zone_y : abs(y + r) > LEVEL_FLOOR_SPAN
+				if out_of_span {
 					if !c.flippable do continue
 					flip = !flip // the other way round keeps it in bounds
 				}

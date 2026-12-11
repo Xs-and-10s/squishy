@@ -808,6 +808,25 @@ and on the goal banner.
   - diving bell: swim under its wall into the air pocket, hop out and
     double jump to the doorway in the rock wall. A Nibbly lurks over it.
   Rock is drawn again over the water, so walls stay solid-looking.
+- **The Storm works** (zone 4) is a climb through machinery, behind the
+  storm gate (the boss gate: it shuts behind you). Its own rooms only,
+  never one twice, and it may climb `STORM_CLIMB` (60 u) over its door;
+  the storm lift (ride it) takes you up to the goal. The rooms:
+  - switch tower (14 u up): stand on the blue step, jump into the switch
+    box over it; red comes and blue goes (your step too): double jump to
+    the red step, then up to the ledge.
+  - button sprint (12 u up): the button gives 6 s of green steps.
+  - thump door (12 u up): thump the plate (Hang Tap, S) and the purple
+    lid over the spring goes for good; the spring's boost takes you up.
+  - wind shaft (14 u up): an updraft with a gust across it: the disc.
+    A Spiky paces the top.
+  - belt works (flippable): belts and a shuttle over a spike floor.
+  - ghost stairs (10 u up): ghost blocks in a wave, a one-way wall behind
+    you, a Spiky under them.
+  - storm deck (flippable): dark clouds over a pit, a Smoothie on the
+    middle one.
+  A Hang Tap plus a double jump can skip the button and the thump door
+  (fine for the slice; tighter levels later).
 - **Nibbly**, the Lake fish (the Lake's enemy; `Enemy.fish` in the code), lives in one pool. While
   Squishy is in its water it swims after him (`enemy.fish_speed` 3.5 u/s;
   holding a direction swims 5, so you can outswim it), turning slowly
