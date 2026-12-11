@@ -2,10 +2,11 @@
 Writes every event's sound, one after another, to a WAV file, to listen to
 the vocabulary without the game (16-bit mono, game.SYNTH_RATE).
 
-	odin run tools/sfx -- <out.wav> [crush] [music]
+	odin run tools/sfx -- <out.wav> [crush] [music | song1]
 
 With "music": the zone tunes instead, each for 9 s, changing tune as a
-level does (fading through silence).
+level does (fading through silence). With "song1": the Meadow / title
+tune's candidates, 12 s each.
 */
 package sfx
 
@@ -23,6 +24,24 @@ main :: proc() {
 	game.synth_init(sy, t)
 	gap := game.SYNTH_RATE * 9 / 10
 	samples: [dynamic]i16
+	if len(os.args) > 3 && os.args[3] == "song1" {
+		// The Meadow / title tune's candidates (sound.song1), 12 s each.
+		sec := make([]f32, game.SYNTH_RATE)
+		names := []string{"0 the first", "1 Sunrise run", "2 Dew", "3 Goo groove"}
+		for name, i in names {
+			fmt.printfln("%5.1f s  %s", f32(len(samples)) / game.SYNTH_RATE, name)
+			sy.tuning.song1 = f32(i)
+			sy.music = {}
+			sy.now.music = 0
+			sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
+			for _ in 0 ..< 12 {
+				game.synth_render(sy, sec)
+				for x in sec do append(&samples, i16(clamp(x, -1, 1) * 32767))
+			}
+		}
+		write_wav(out, samples[:])
+		return
+	}
 	if len(os.args) > 3 && os.args[3] == "music" {
 		sec := make([]f32, game.SYNTH_RATE)
 		for z in ([]game.Zone{.Meadow, .Cliffs, .Lake, .Storm}) {

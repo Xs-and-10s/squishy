@@ -258,6 +258,7 @@ Debug_Button :: enum {
 	Tint,    // flip the wind/fountain zones' tinted backdrop (look.zone_tint)
 	Level,   // build the vertical slice's level from a new seed (level.odin)
 	Juice,   // flip juice pass 2 on and off (juice.on), for an A/B
+	Song,    // cycle the Meadow / title tune's candidates (sound.song1)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -277,6 +278,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
 	if b == .Tint do return {w - s.safe[2] - 5 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of RNG
 	if b == .Juice do return {w - s.safe[2] - 6 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of BG
+	if b == .Song do return {s.safe[0] + 72, 40, DEBUG_BUTTON_PT, 32} // under LAB
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
@@ -296,6 +298,12 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		c^ = c^ >= 0.99 ? 0 : math.round(c^ * 4 + 1) / 4
 		note_input(s, "debug: crush %v", c^)
 		buzz(s, .Spring) // a sound to hear it on
+		return
+	}
+	if b == .Song {
+		g := &s.tuning.sound.song1
+		g^ = f32((int(g^ + 0.5) + 1) % len(MEADOW_SONGS))
+		note_input(s, "debug: song 1 = %v", int(g^))
 		return
 	}
 	if b == .Juice {
@@ -318,7 +326,7 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune, .Pixel, .Crush, .Ring, .Tint, .Juice:
+	case .Tune, .Pixel, .Crush, .Ring, .Tint, .Juice, .Song:
 	case .Level:
 		begin_run(s, level_new_seed(s))
 	case .Restart:

@@ -522,7 +522,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Song = "SNG"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt
@@ -531,6 +531,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		cw := f32(sdl.DEBUG_TEXT_FONT_CHARACTER_SIZE) * ts
 		label := labels[b]
 		if b == .Juice && !s.tuning.juice.on do label = "jui" // (off: which one is live, for the A/B)
+		if b == .Song do label = fmt.ctprintf("SN%d", int(s.tuning.sound.song1 + 0.5))
 		text(r, s, p.x + (size.x - 3 * cw) * 0.5, p.y + (size.y - cw) * 0.5, label, {1, 1, 1, 0.7})
 	}
 	stats := fmt.ctprintf("KO %d  blocks %d  ouch %d  hp %d/%d", s.stats.defeated, s.stats.broken, s.stats.ouches, max(s.tuning.health.hits - s.life.wounds, 0), s.tuning.health.hits)

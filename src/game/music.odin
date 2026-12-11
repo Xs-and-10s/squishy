@@ -47,6 +47,38 @@ TUNES := [Zone]Song {
 		bass_line = {-24, R, -24, R, -24, R, -23, R, -24, R, -24, R, -21, R, -23, R, -24, R, -24, R, -24, R, -23, R, -20, R, -21, R, -23, R, -23, R}},
 }
 
+// Candidates for the Meadow's (and the title's) tune (Mark: the first one
+// got cloying; it's the first music you hear, so it should be iconic).
+// sound.song1 picks one; the SNG debug button cycles them.
+// 0: the first, a bright pentatonic skip (TUNES.Meadow).
+// 1: "Sunrise run": mixolydian, a hook that rises and answers itself over
+//    I - bVII - IV - I, a filtered pulse lead (adventurous, a little heroic).
+// 2: "Dew": lydian, unhurried, a soft triangle with long tails over C - D
+//    (the raised fourth: wonder, not sweetness).
+// 3: "Goo groove": minor pentatonic, syncopated, a short plucky saw over a
+//    bouncing octave bass (cheeky, Squishy's own swagger).
+MEADOW_SONGS := [4]Song {
+	{}, // (TUNES.Meadow)
+	{bpm = 120, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2000, bass = .Triangle, bass_decay = 0.2, hat = true,
+		melody = {0, R, 0, 2, 4, R, 7, R, 5, 4, 2, R, 0, R, R, R, 7, R, 7, 9, 10, R, 9, 7, 5, R, 4, R, 2, R, R, R},
+		bass_line = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -31, R, -19, R, -31, R, -19, R, -24, R, -12, R, -29, R, -17, R}},
+	{bpm = 96, root = 523.25, lead = .Triangle, lead_decay = 0.5, bass = .Sine, bass_decay = 0.8,
+		melody = {0, R, 4, R, 6, R, 7, R, 11, R, R, 9, 7, R, R, R, 4, R, 6, R, 7, R, 9, R, 7, R, R, R, 2, R, 4, R},
+		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -22, R, R, R, -15, R, R, R, -22, R, R, R, -15, R, R, R}},
+	{bpm = 104, root = 523.25, lead = .Saw, lead_decay = 0.1, lead_lp = 1500, bass = .Square, bass_decay = 0.1, hat = true,
+		melody = {0, R, R, 3, R, 5, R, R, 7, R, 5, 3, R, 0, R, R, 10, R, R, 7, R, 5, R, 3, 5, R, R, R, R, R, -2, R},
+		bass_line = {-24, R, -12, R, R, -24, R, -21, -19, R, -7, R, R, -19, R, -17, -24, R, -12, R, R, -24, R, -21, -22, R, -10, R, -19, R, -17, R}},
+}
+
+// The tune for zone z (the Meadow's is sound.song1's pick).
+song_for :: proc(sy: ^Synth, z: Zone) -> ^Song {
+	if z == .Meadow {
+		i := clamp(int(sy.tuning.song1 + 0.5), 0, len(MEADOW_SONGS) - 1)
+		if i > 0 do return &MEADOW_SONGS[i]
+	}
+	return &TUNES[z]
+}
+
 Music :: struct {
 	playing:    Zone, // (.Any: none)
 	clock:      f32, // s into the tune
@@ -78,7 +110,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m^ = {playing = want, step = -1}
 	}
 	if m.playing == .Any do return 0
-	tune := &TUNES[m.playing]
+	tune := song_for(sy, m.playing)
 	step_len := 60 / tune.bpm / 4
 	m.clock += dt
 	if s := int(m.clock / step_len) % 32; s != m.step {

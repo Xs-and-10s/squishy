@@ -45,6 +45,7 @@ water_tick :: proc(s: ^State, dt: f32) {
 		else if abs(b.vel.x) > 4 do buzz(s, .Water_In, abs(b.vel.x) / 20) // (sideways, into an air pocket's wall of water)
 	}
 	b.in_water = in_water
+	for &f in s.room.flows[:s.room.flow_n] do f.blow = max(f.blow - dt, 0)
 	// A swipe that keeps going strokes again (gestures.chain_pt).
 	s.recognizer.chain_swipes = in_water
 	b.shock_cd = max(b.shock_cd - dt, 0)
@@ -157,6 +158,13 @@ shock :: proc(s: ^State) -> bool {
 		}
 	}
 	shock_blocks(s, r)
+	// Shocked from inside, a vortex blows out instead of pulling in, for a
+	// moment: the way out once it has you (Mark).
+	for &f in s.room.flows[:s.room.flow_n] {
+		if f.kind != .Vortex do continue
+		c := Vec2{f.area.x + f.area.w * 0.5, f.area.y + f.area.h * 0.5}
+		if linalg.length(b.pos - c) < f.area.w * 0.5 do f.blow = wt.vortex_blow
+	}
 	s.stats.kicks[.Shock] += 1
 	log_event(s, Kick_Kind.Shock, b.pos, {})
 	look_impact(&s.look, {0, -1}, 8, s.tuning.look)
@@ -430,7 +438,8 @@ Flow :: struct {
 	vel:    Vec2, // Current / Fountain: the water's (spray's) velocity
 	spin:   f32,  // Vortex: u/s round at the core's edge (clockwise on screen)
 	core:   f32,  // Vortex: u: the core's radius
-	inflow: f32,  // Vortex: u/s drawn toward the middle
+	inflow: f32,  // Vortex: u/s drawn toward the middle...
+	blow:   f32,  // ...except for this many s after a Shock inside it: it pushes out instead (water.vortex_blow)
 	// Whirlpool: core = the spout's half-width; seconds per swing at the
 	// top and bottom; u/s pulled down at the top and bottom.
 	swing_top, swing_bottom: f32,
@@ -493,6 +502,7 @@ vortex_vel :: proc(f: Flow, p: Vec2) -> Vec2 {
 	k := dist < core ? dist / core : (rim - dist) / (rim - core)
 	u := d / dist
 	tangent := Vec2{-u.y, u.x} // y down: clockwise on screen
+	if f.blow > 0 do return tangent * f.spin * k * 0.5 + u * f.inflow * 1.3 * min(dist / core + 0.5, 1) // blowing out (a Shock)
 	return tangent * f.spin * k - u * f.inflow * min(dist / core, 1) * min(k * 3, 1)
 }
 
@@ -575,13 +585,15 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 					life := 2.2 + spark_rand(i * 5) * 1.2
 					ph := math.mod(t / life + spark_rand(i * 3 + 1), 1)
 					rad := rim * (0.95 - 0.85 * ph)
+					if f.blow > 0 do rad = rim * (0.1 + 0.85 * ph) // (blowing out)
 					ang := spark_rand(i * 11) * math.TAU + t * f.spin / max(rad, 0.4) * 0.6
 					q := world_to_px(s, c + Vec2{math.cos(ang), math.sin(ang)} * rad)
 					a := 0.8 * math.sin(ph * math.PI)
 					disc_fill(r, q, max(0.06 * k, s.pixel.block * 0.5), {0.85, 0.95, 1, a})
 				}
 				// The core: a dark eye, pulsing.
-				soft_ellipse(r, world_to_px(s, c), {f.core * k, 0}, {0, f.core * k}, {0.02, 0.06, 0.15, 0.45 + 0.1 * math.sin(t * 6)}, {0.02, 0.06, 0.15, 0})
+				eye := f.blow > 0 ? [4]f32{0.85, 0.97, 1, 0.6 * min(f.blow * 2, 1)} : [4]f32{0.02, 0.06, 0.15, 0.45 + 0.1 * math.sin(t * 6)}
+				soft_ellipse(r, world_to_px(s, c), {f.core * k * (f.blow > 0 ? 1.6 : 1), 0}, {0, f.core * k * (f.blow > 0 ? 1.6 : 1)}, eye, {eye.r, eye.g, eye.b, 0})
 			}
 		}
 	}

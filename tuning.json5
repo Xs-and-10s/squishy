@@ -72,6 +72,7 @@
                           // 0.75 picked by Mark. The CRU debug button cycles 0, 0.25 .. 1
     music: 0.5,           // the zone tunes (music.odin) this loud (0 = off); they fade out over
                           // each checkpoint between zones, and the next zone's fades in
+    song1: 0,             // the Meadow's (and title's) tune: 0 the first, 1 Sunrise run, 2 Dew, 3 Goo groove (SNG button)
   },
 
   // Touch gestures (docs/controls.md).
@@ -522,6 +523,7 @@
     whirl_grip_bottom: 12, // ...and this fast at the spout (no way out); swing and pull speeds are per whirlpool
     whirl_track: 3,       // 1/s: pulls you back onto the swing's line
     whirl_margin: 0.6,    // u: how far past the funnel's side before it lets go
+    vortex_blow: 1.2,     // s a vortex blows out instead of pulling in after a Shock inside it (the way out once it has you)
     whirl_depth_cue: 0.15, // on the back of the swing Squishy looks this much smaller (and darker)
   },
 }

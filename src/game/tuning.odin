@@ -144,6 +144,7 @@ Sound_Tuning :: struct {
 	water_muffle: f32, // Hz: underwater the mix is low-passed to this
 	crush:        f32, // 0..1: bit-crush the mix (fewer levels and samples), for a pixel look
 	music:        f32, // the zone tunes (music.odin) this loud (0 = off)
+	song1:        f32, // which candidate the Meadow's (and title's) tune is: 0 the first, 1 Sunrise run, 2 Dew, 3 Goo groove (SNG button)
 }
 
 // The haptic vocabulary (haptics.odin).
@@ -244,6 +245,7 @@ Water_Tuning :: struct {
 	whirl_grip_bottom: f32, // ...and this fast at the spout (no way out)
 	whirl_track:       f32, // 1/s: pulls you back onto the swing's line
 	whirl_margin:      f32, // u: past the funnel's side before it lets go
+	vortex_blow:  f32, // s a vortex blows out instead of pulling in after a Shock inside it
 	whirl_depth_cue:   f32, // on the back of the swing Squishy looks this much smaller (and darker)
 }
 
@@ -504,7 +506,7 @@ DEFAULT_TUNING :: Tuning {
 	debug_overlay    = false,
 	haptics          = true,
 	sounds           = true,
-	sound            = {volume = 0.8, roll = 0.5, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.75, music = 0.5},
+	sound            = {volume = 0.8, roll = 0.5, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.75, music = 0.5, song1 = 0},
 	haptic           = {strength = 1, roll = 0.18, roll_speed = 4, roll_tick = 1.4, heartbeat = 0.4, heartbeat_every = 0.45, tick = 0.3},
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
@@ -560,7 +562,7 @@ DEFAULT_TUNING :: Tuning {
 		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
 		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
 		fountain_grip = 8, fountain_center = 6,
-		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, whirl_depth_cue = 0.15,
+		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, vortex_blow = 1.2, whirl_depth_cue = 0.15,
 	},
 	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8},
 	movers = {

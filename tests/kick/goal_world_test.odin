@@ -1,5 +1,6 @@
 package kick_test
 
+import "core:math/linalg"
 import "core:testing"
 
 import game "../../src/game"
@@ -84,4 +85,30 @@ phone_roll_into_water_splashes :: proc(t: ^testing.T) {
 	testing.expect(t, hit, "rolled in, with a splash")
 	for _ in 0 ..< 10 do thumb_frame(s)
 	if s.ball.in_water do testing.expect(t, game.water_wave_amp(s) > 0, "waves under the water")
+}
+
+// A vortex (pull 6) traps you: resting in it, it draws you to its eye and
+// holds you there. A thumb Shock inside blows you out for a moment.
+@(test)
+phone_vortex_traps_then_shock_blows_out :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	lake_with(s, "vortex garden")
+	vi := -1
+	for f, i in s.room.flows[:s.room.flow_n] do if f.kind == .Vortex && vi < 0 do vi = i
+	if !testing.expect(t, vi >= 0, "a vortex") do return
+	f := s.room.flows[vi]
+	c := game.Vec2{f.area.x + f.area.w * 0.5, f.area.y + f.area.h * 0.5}
+	s.ball.pos, s.ball.vel, s.ball.grounded = c + {f.area.w * 0.3, 0}, {}, false
+	for _ in 0 ..< 120 do thumb_frame(s)
+	d := linalg.length(s.ball.pos - c)
+	testing.expectf(t, d < f.core * 1.5, "drawn to the eye (%v u off)", d)
+	for _ in 0 ..< 3 do thumb_frame(s)
+	col := thumb_down(s, 1, ball_pt(s))
+	thumb_up(&col)
+	testing.expect_value(t, s.stats.kicks[.Shock], 1)
+	testing.expect(t, s.room.flows[vi].blow > 0, "it blows out")
+	for _ in 0 ..< 50 do thumb_frame(s)
+	d2 := linalg.length(s.ball.pos - c)
+	testing.expectf(t, d2 > d + 1.5, "pushed out (%v -> %v)", d, d2)
 }

@@ -418,10 +418,11 @@ CHUNKS := [?]Chunk {
 		lake_room(c)
 		cb_ground(c, 10, 17, 22)
 		cb_solid(c, {30, -40, 2, 58}) // (down to y 18)
-		// (Mark: far stronger than at first, 6 / 1.2 / 1.2: he swam straight through.)
-		cb_flow(c, {kind = .Vortex, area = {3, 4, 8, 8}, spin = 10, core = 1.5, inflow = 3})
-		cb_flow(c, {kind = .Vortex, area = {14, 9, 8, 8}, spin = 10, core = 1.5, inflow = 3})
-		cb_flow(c, {kind = .Vortex, area = {21, 15, 7, 7}, spin = 10, core = 1.5, inflow = 3})
+		// (Mark: far stronger than at first, 6 / 1.2 / 1.2: he swam straight
+		// through. Pull 6: it can trap you; a Shock inside blows you out.)
+		cb_flow(c, {kind = .Vortex, area = {3, 4, 8, 8}, spin = 10, core = 1.5, inflow = 6})
+		cb_flow(c, {kind = .Vortex, area = {14, 9, 8, 8}, spin = 10, core = 1.5, inflow = 6})
+		cb_flow(c, {kind = .Vortex, area = {21, 15, 7, 7}, spin = 10, core = 1.5, inflow = 6})
 		cb_fish(c, 36, 22)
 	}},
 	// A whirlpool swings you down to its spout, under the rock wall it
@@ -787,7 +788,10 @@ goal_ring_center :: proc(s: ^State, i: int) -> Vec2 {
 goal_ring_width :: proc(s: ^State, i := 0) -> f32 {
 	arrive := GOAL_ARRIVE
 	phase := -GOAL_TURN * (arrive[i] - arrive[0])
-	return 0.95 * abs(math.cos(f32(s.world_time) * GOAL_TURN + phase)) + 0.12
+	// (Cubed: it lingers edge-on, open about half the time, and snaps
+	// through its face; Mark: a plain turn was blocked most of the time.)
+	c := abs(math.cos(f32(s.world_time) * GOAL_TURN + phase))
+	return 0.95 * c * c * c + 0.12
 }
 
 level_tick :: proc(s: ^State, dt: f32) {
@@ -874,12 +878,9 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 	}
 }
 
-GOAL_FLAG_LEAD :: 9 // u before the takeoff mark the checkered strip starts (the run-up: a warning to time the jump)
-GOAL_FLAG_TAIL :: 4 // u past the last Lollipop it ends
-
 // What's painted on the goal's ground (drawn after the rock, which is
 // drawn again over the water): the race flag, a black and white checkered
-// strip from the run-up to past the last Lollipop, and the takeoff mark, a
+// strip along the whole goal platform, and the takeoff mark, a
 // lit strip where the triple's jump leaves (at critical speed).
 draw_goal_ground :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
@@ -891,8 +892,8 @@ draw_goal_ground :: proc(r: ^sdl.Renderer, s: ^State) {
 		fill_rect(r, mark, {0.8 * k, max(0.12 * k, thin_line(s))}, {1, 0.75, 0.9, 0.55 + 0.25 * math.sin(f32(s.frame_time) * 4)})
 	}
 	if !s.tuning.juice.on || !s.tuning.juice.flag do return
-	x0 := lv.ring_feet[0].x - arc[0].x - GOAL_FLAG_LEAD
-	x1 := lv.ring_feet[GOAL_RINGS - 1].x + GOAL_FLAG_TAIL
+	x0 := lv.ring_feet[0].x - arc[0].x - GOAL_TAKEOFF // the whole goal platform (Mark)
+	x1 := x0 + GOAL_W
 	y := lv.ring_feet[0].y
 	SQ :: 0.5 // u: a square
 	n := int((x1 - x0) / SQ)

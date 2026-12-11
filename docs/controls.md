@@ -751,8 +751,8 @@ Under `juice`, off with JUI.
 - **Fanfare:** each Lollipop gone through plays a trumpet ta-ta-ta-TAAA, a
   third higher for each in the run; the triple adds a trill on top.
 - **Lollipop slow-mo:** `goal_slow` 0.6 s at `goal_slow_scale` 0.3.
-- **Race flag** (`flag`): a black and white checkered strip on the ground from
-  `GOAL_FLAG_LEAD` 9 u before the takeoff mark to 4 u past the last Lollipop.
+- **Race flag** (`flag`): a black and white checkered strip on the ground
+  along the whole goal platform.
   (The takeoff mark is drawn over the rock again: the Lake's redrawn rock had
   hidden it.)
 - **Splash:** `splash` 10 drops thrown out of the water at whichever side he
