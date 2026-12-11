@@ -28,6 +28,16 @@ import sdl "vendor:sdl3"
 CHUNK_EDGE :: 3 // u of flat ground at both ends of every chunk
 MAX_LEVEL_CHUNKS :: 32
 
+// The zones (the plan: Meadow, Cliffs, Lake, Storm works). A chunk for
+// .Any fits every zone.
+Zone :: enum u8 {
+	Any,
+	Meadow,
+	Cliffs,
+	Lake,
+	Storm,
+}
+
 Chunk_Kind :: enum u8 {
 	Start,
 	Plain, // the zone's chunks
@@ -48,6 +58,7 @@ Chunk_Builder :: struct {
 Chunk :: struct {
 	name:      string,
 	kind:      Chunk_Kind,
+	zone:      Zone,
 	diff:      int, // 1 (easy) .. 5
 	w:         f32,
 	rise:      f32, // the exit floor's y (local; negative = higher than the entry)
@@ -98,6 +109,8 @@ cb_ground :: proc(c: ^Chunk_Builder, x0, x1, top: f32) {
 }
 
 cb_solid :: proc(c: ^Chunk_Builder, r: Rect) {add_solid(&c.s.room, cb_rect(c, r))}
+cb_block :: proc(c: ^Chunk_Builder, kind: Block_Kind, r: Rect, hits := 0) {add_block(&c.s.room, kind, cb_rect(c, r), hits)}
+cb_breakables :: proc(c: ^Chunk_Builder, r: Rect) {add_breakables(&c.s.room, cb_rect(c, r))}
 cb_semi :: proc(c: ^Chunk_Builder, r: Rect) {add_semi(&c.s.room, cb_rect(c, r))}
 
 // Floor spikes from x0, n tiles of 1 u, on the floor at y.
@@ -185,6 +198,54 @@ CHUNKS := [?]Chunk {
 		cb_enemy(c, 11, -2.5, 9.4, 12.6)
 		cb_spikes(c, 13, 3, 0)
 	}},
+
+	// Zone 1, the Meadow ------------------------------------------------
+	// A wall of breakable blocks: kick it, ram it, or jump it.
+	{name = "breakable wall", kind = .Plain, zone = .Meadow, diff = 1, w = 20, flippable = true, climb = 3, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 20, 0)
+		cb_breakables(c, {10, -3, 1, 3})
+	}},
+	// Two Smoothies pacing a walk: stomp one and hop onto the next.
+	{name = "smoothie pair", kind = .Plain, zone = .Meadow, diff = 2, w = 24, flippable = true, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 24, 0)
+		cb_enemy(c, 9, 0, 7, 11.5)
+		cb_enemy(c, 15.5, 0, 13.5, 18)
+	}},
+	// A Smoothie up on a mesa.
+	{name = "smoothie mesa", kind = .Plain, zone = .Meadow, diff = 2, w = 22, flippable = true, climb = 2.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 22, 0)
+		cb_ground(c, 8, 14, -2.5)
+		cb_enemy(c, 11, -2.5, 8.6, 13.4)
+	}},
+	// A spring at the foot of a cliff too tall to jump: let it throw you up.
+	{name = "spring ledge", kind = .Plain, zone = .Meadow, diff = 2, w = 20, rise = -8, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 13, 0)
+		cb_block(c, .Spring, {10, -0.5, 2, 0.5})
+		cb_ground(c, 13, 20, -8)
+	}},
+	// Clouds over a pit: keep moving, they poof if you stay.
+	{name = "cloud steps", kind = .Plain, zone = .Meadow, diff = 2, w = 24, climb = 2.5, gap = 2, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_block(c, .Cloud, {6.5, -1.5, 2.5, 0.5})
+		cb_block(c, .Cloud, {10.75, -2.5, 2.5, 0.5})
+		cb_block(c, .Cloud, {15, -1.5, 2.5, 0.5})
+		cb_ground(c, 19, 24, 0)
+	}},
+	// Semisolids up to a higher meadow.
+	{name = "semi climb", kind = .Plain, zone = .Meadow, diff = 2, w = 22, rise = -5, flippable = true, climb = 2.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 16, 0)
+		cb_semi(c, {7, -2.5, 4, 0.35})
+		cb_semi(c, {11, -5, 4, 0.35})
+		cb_ground(c, 16, 22, -5)
+	}},
+	// Cracked stone across a pit: it shakes and falls as you cross.
+	{name = "crumble bridge", kind = .Plain, zone = .Meadow, diff = 3, w = 24, gap = 2, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_block(c, .Crumble, {6, 0, 3, 0.5})
+		cb_block(c, .Crumble, {10.5, 0, 3, 0.5})
+		cb_block(c, .Crumble, {15, 0, 3, 0.5})
+		cb_ground(c, 19, 24, 0)
+	}},
 }
 
 chunk_index :: proc(name: string) -> int {
@@ -226,6 +287,7 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 	place(&out, &n, chunk_index("start"), false, &x, &y)
 	last := -1
 	prev_diff := 0
+	zone := Zone.Meadow // (one zone for now; the plan's four come with their chunks)
 	for half in 0 ..< 2 {
 		for k in 0 ..< LEVEL_PLAIN_PER_HALF {
 			// The curve: from 1 up toward 3 across each half (the second
@@ -241,6 +303,7 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			m := 0
 			for c, i in CHUNKS {
 				if c.kind != .Plain || i == last || c.diff > want || c.diff < want - 1 do continue
+				if c.zone != .Any && c.zone != zone do continue
 				flip := c.flippable && rng_int(&g, 2) == 1
 				r := flip ? -c.rise : c.rise
 				if abs(y + r) > LEVEL_FLOOR_SPAN {

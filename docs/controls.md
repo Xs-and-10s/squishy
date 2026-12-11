@@ -731,6 +731,11 @@ and on the goal banner.
   the goal. Difficulty climbs across each half, a hard chunk is always
   followed by an easier one, the same chunk never comes twice running, and
   the floor stays within 14 u of the start's.
+- Chunks belong to a zone (`Zone`: Meadow, Cliffs, Lake, Storm) or to any.
+  The level is all Meadow for now; the others come with their chunks.
+  Meadow chunks: a breakable wall, a Smoothie pair, a Smoothie on a mesa,
+  a spring at the foot of a cliff, cloud steps over a pit, a semisolid
+  climb, and a crumbling bridge.
 - Ground reaches down to the level's bottom; falling past it (a pit)
   splats you back to the last checkpoint.
 - Landing on a Smoothie from a jump or a fall defeats it and pops you off
