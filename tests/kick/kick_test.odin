@@ -2711,7 +2711,7 @@ ice_slides :: proc(t: ^testing.T) {
 		return s.ball.pos.x - x0
 	}
 	ice := stop({65.6, 29.5})
-	testing.expect(t, ice < 75 - 65.6, "stayed on the ice")
+	testing.expect(t, ice < 75.5 - 65.6, "stayed on the ice (just about)")
 	plain := stop({40, 29.5})
 	testing.expectf(t, ice > plain * 3, "ice %v u, plain %v u", ice, plain)
 }

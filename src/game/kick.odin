@@ -129,6 +129,7 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 			rect = s.room.live[k]
 			block = s.room.live_block[k]
 			if top_only(s, block) && (facing.y >= 0 || b.pos.y >= rect.y || b.drop_t > 0) do continue
+			if s.room.blocks[max(block, 0)].kind == .One_Way && passes(s, block, b.pos, {}, false) do continue
 		} else {
 			// A semisolid's top is a floor, from above (and not while
 			// dropping through).

@@ -49,6 +49,8 @@ Mover :: struct {
 	at:     f32,  // Ride: 0 (home) to 1 (there)
 	wait:   f32,  // Ride: s you've been on it (to set off), or off it (to head home)
 	was:    bool, // Ride: you were on it last tick
+	chan:   Channel, // runs only while this channel is on (logic.odin; None: always)
+	clock:  f32,  // Shuttle/Loop: its own running time (stops while its channel is off)
 }
 
 Seesaw :: struct {
@@ -160,7 +162,8 @@ movers_tick :: proc(s: ^State, dt: f32) {
 				if ridden && m.at >= 1 do m.wait = 0 // there: waits while you're on it
 				mover_place(&k, 0)
 			} else {
-				mover_place(&k, t)
+				if channel_on(s, m.chan) do m.clock += dt
+				mover_place(&k, m.clock)
 			}
 		case .Raft:
 			// Floats with raft_float of it under the surface, bobbing; sinks
@@ -253,9 +256,10 @@ update_ride :: proc(s: ^State, contacts: []Contact) {
 	mt := &s.tuning.movers
 	old_vel := ride_vel(s)
 	was := b.ride != 0 || b.ride_saw != 0
-	b.ride, b.ride_saw = 0, 0
+	b.ride, b.ride_saw, b.on_top = 0, 0, false
 	for c in contacts {
 		if c.normal.y >= -0.6 do continue
+		if top_only(s, c.block) do b.on_top = true
 		if c.saw >= 0 {
 			b.ride_saw = c.saw + 1
 			if b.thump {
@@ -329,7 +333,7 @@ seesaw_floor :: proc(s: ^State, best: ^Surface) {
 // Standing on a top-only block or a seesaw (S drops through).
 on_top_only :: proc(s: ^State) -> bool {
 	b := &s.ball
-	return b.grounded && (b.ride_saw > 0 || (b.ride > 0 && top_only(s, b.ride - 1)))
+	return b.grounded && (b.ride_saw > 0 || b.on_top)
 }
 
 MOVER_COL :: [4]f32{0.85, 0.7, 0.3, 1}

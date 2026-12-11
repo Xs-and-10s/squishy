@@ -248,8 +248,8 @@ seesaw_tips_under_you :: proc(t: ^testing.T) {
 	testing.expectf(t, slam < -2, "slammed down on the left (%v)", slam)
 }
 
-// [lab 2] With a real thumb: the LAB button goes to the first lab, and
-// from there to the moving-platform lab.
+// [lab 2, 3] With a real thumb: the LAB button goes to the first lab, and
+// from there to the moving-platform lab, then the logic lab.
 @(test)
 phone_lab_button_cycles :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
@@ -263,6 +263,8 @@ phone_lab_button_cycles :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(s.ball.pos.x - s.room.lab.x) < 0.5, "first lab (%v)", s.ball.pos)
 	tap(s, q)
 	testing.expectf(t, abs(s.ball.pos.x - s.room.lab2.x) < 0.5, "moving-platform lab (%v)", s.ball.pos)
+	tap(s, q)
+	testing.expectf(t, abs(s.ball.pos.x - s.room.lab3.x) < 0.5, "logic lab (%v)", s.ball.pos)
 	tap(s, q)
 	testing.expectf(t, abs(s.ball.pos.x - s.room.lab.x) < 0.5, "and back (%v)", s.ball.pos)
 }

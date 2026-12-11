@@ -34,6 +34,7 @@ project, headless screenshot tool) is copied from `lostlink`.
 | `src/game/enemy.odin`     | Dummy enemies: pace, take hits, respawn; one is spiked.                 |
 | `src/game/blocks.odin`    | Platforms with a behavior: breakable, ice, crumbling, clouds, springs, bumpers. |
 | `src/game/movers.odin`    | Moving platforms: shuttles, Ferris wheel, ride platforms, belts, rafts, seesaws. |
+| `src/game/logic.odin`     | Level logic: switch boxes, toggle blocks, buttons, thump plates, ghost blocks, one-way walls, the boss gate. |
 | `src/game/room.odin`      | The test room's geometry (edit to reshape it).                          |
 | `src/game/metaball.odin`  | The goo: satellite blobs on springs, squash/stretch/disc shape, field texture. |
 | `src/game/draw.odin`      | Everything else on screen, and the debug overlay.                       |

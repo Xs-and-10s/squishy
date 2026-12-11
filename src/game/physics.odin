@@ -549,7 +549,7 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 				rect = s.room.live[k]
 				block = s.room.live_block[k]
 				// A cloud is top-only, like a semisolid.
-				if top_only(s, block) && (drop || pos.y >= rect.y || vel.y < 0) do continue
+				if passes(s, block, pos^, vel^, drop) do continue // top only, one way (logic.odin)
 			} else {
 				rect = s.room.semis[k - n_solid]
 				if drop || pos.y >= rect.y || vel.y < 0 do continue
@@ -584,7 +584,10 @@ collide_circle :: proc(s: ^State, pos, vel: ^Vec2, r: f32, out: []Contact, bounc
 			if vn < 0 {
 				impact = -vn
 				corner := abs(normal.x) > 0.05 && abs(normal.y) > 0.05
-				if absorb && corner {
+				// A low step's edge under you (a plate): roll up over it.
+				// (Rolling into it, not dropping onto it.)
+				step := normal.y < 0 && pos.y + r - q.y <= s.tuning.assist.step_up && abs(vel.x) > 2 * abs(vel.y)
+				if absorb && corner && !step {
 					before := vel^
 					vel^ -= vn * normal
 					for i in 0 ..< 2 {

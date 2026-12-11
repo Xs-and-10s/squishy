@@ -51,6 +51,14 @@ Block_Kind :: enum {
 	Mover, // movers.odin: top only, moves (shuttle, loop, ride)
 	Belt,  // a conveyor: solid, its top carries you
 	Raft,  // top only, floats on water
+	// Level logic (logic.odin).
+	Switch,  // the "^" box: hit it, its channel flips
+	Toggle,  // there while its channel is want
+	Button,  // floor plate: its channel on for a while
+	Plate,   // thump plate: its channel on for good
+	Ghost,   // there and gone in a rhythm
+	One_Way, // a wall you pass one way
+	Gate,    // the boss gate: opens from the front, shuts behind you
 }
 
 Block :: struct {
@@ -69,6 +77,14 @@ Block :: struct {
 	sink:    f32,  // Raft: u it's sunk under you
 	delta:   Vec2, // this tick's move (what's on it moves the same)...
 	vel:     Vec2, // ...and that as a velocity
+	// Level logic (logic.odin).
+	chan:    Channel, // Switch/Button/Plate: drives it; Toggle: listens to it
+	want:    bool,    // Toggle: there while the channel is this
+	on_frac: f32,     // Ghost: how much of its cycle (mover.period, offset mover.phase) it's there
+	pass:    f32,     // One_Way: the way you pass (+1 east, -1 west)
+	gate:    Gate_State,
+	at:      f32,     // Gate: 0 shut to 1 open
+	hold:    f32,     // Button: s it keeps its channel on (0 = logic.button_time)
 }
 
 Bumper :: struct {
@@ -138,6 +154,9 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 	c := Vec2{k.rect.x + k.rect.w * 0.5, k.rect.y + k.rect.h * 0.5}
 	#partial switch k.kind {
 	case .Breakable:
+	case .Switch:
+		hit_switch(s, k)
+		return false
 	case .Ice:
 		if k.hits <= 0 do return false
 		k.cracks += 1
@@ -162,7 +181,7 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 hittable :: proc(k: Block, side: Vec2) -> bool {
 	if k.gone do return false
 	#partial switch k.kind {
-	case .Breakable: return true
+	case .Breakable, .Switch: return true
 	case .Ice:       return k.hits > 0 && side.x == 0 // floating ice: only N/S
 	}
 	return false
@@ -200,7 +219,7 @@ blocks_tick :: proc(s: ^State, dt: f32) {
 		case .Storm:
 			k.t = max(k.t - dt, 0) // rain left
 			k.gone_t += dt         // (rain's age, for drawing)
-		case .Breakable, .Ice, .Mover, .Belt, .Raft: // (movers.odin)
+		case .Breakable, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Button, .Plate, .Ghost, .One_Way, .Gate: // (movers.odin, logic.odin)
 		}
 	}
 	for &u in s.room.bumpers[:s.room.bumper_n] do u.t += dt
@@ -269,7 +288,13 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 		k := &s.room.blocks[c.block]
 		if k.gone do continue // broken just now
 		switch k.kind {
-		case .Breakable, .Mover, .Belt, .Raft:
+		case .Switch:
+			if c.normal.y > 0.6 && before.y < -1 do hit_switch(s, k) // bonked from below
+		case .Breakable, .Mover, .Belt, .Raft, .Toggle, .Ghost, .One_Way:
+		case .Button, .Plate:
+			if c.normal.y < -0.6 do press_plate(s, k)
+		case .Gate:
+			touch_gate(s, k, c)
 		case .Crumble, .Cloud:
 			if c.normal.y < -0.6 && k.t == 0 {
 				k.t = 0.0001 // starts shaking
@@ -355,7 +380,8 @@ kick_block :: proc(s: ^State, dir: Vec2) -> bool {
 		b.vel.x = -dir.x * kt.enemy_recoil * 0.5
 	}
 	if !b.grounded && kt.enemy_refresh do refresh_air_moves(s)
-	finish_kick(s, .Break, {k.x + k.w * 0.5, k.y + k.h * 0.5}, -dir, dir)
+	kind := s.room.blocks[hit].kind == .Switch ? Kick_Kind.Switch : Kick_Kind.Break
+	finish_kick(s, kind, {k.x + k.w * 0.5, k.y + k.h * 0.5}, -dir, dir)
 	return true
 }
 
@@ -542,6 +568,7 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 				thick_line(r, {x, p.y + k * 0.28}, {x + k * 0.3, p.y + k * 0.16}, line, {1, 1, 1, 0.7})
 			}
 		case .Mover, .Belt, .Raft: // draw_movers
+		case .Switch, .Toggle, .Button, .Plate, .Ghost, .One_Way, .Gate: // draw_logic
 		}
 	}
 	for u in s.room.bumpers[:s.room.bumper_n] {

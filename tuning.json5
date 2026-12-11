@@ -226,6 +226,7 @@
     apex_gravity: 0.5,    // ...gravity times this: a little hang time (1 = off)
     corner_nudge: 0.3,    // u: rising into a ledge's underside corner by this little, slip round it (0 = off)
     corner_absorb: true,  // corners squish and keep only the speed along them: no bounce, no fling
+    step_up: 0.3,         // u: a step this low (a plate's edge) isn't a corner to squish on: you roll up over it
     ledge_pop: 0.5,       // u: hit a platform's side with your center this close below its top,
                           // moving toward it, and you roll up onto it (0 = off)
     ledge_pop_knock: 8,   // a plain enemy standing there gets shoved back this fast...
@@ -351,6 +352,14 @@
     seesaw_damp: 3,       // ...how quickly its swing dies down...
     seesaw_max: 22,       // ...degrees it tips at most...
     seesaw_thump: 4,      // ...and rad/s a thump at its end slams it with
+  },
+  // Level logic (logic.odin): switches, buttons, thump plates, ghost blocks, gates.
+  logic: {
+    switch_cd: 0.3,       // s after a switch box flips before another hit flips it again
+    button_time: 12,      // s a button keeps its channel on (a button can have its own: add_plate's hold)...
+    button_warn: 1.5,     // ...its blocks flickering for the last this many s
+    ghost_warn: 0.4,      // s a ghost block flickers before it goes
+    gate_open: 0.5,       // s a boss gate takes to open (and to shut)
   },
   health: {
     hits: 2,              // hits you can take; the last sends you to the checkpoint

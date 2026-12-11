@@ -92,6 +92,7 @@ Ball :: struct {
 	whirl_phase:  f32,  // ...where in the swing (sin = side, cos < 0 = the back half)
 	ride:         int,  // standing on a moving block (mover, belt, raft): its index + 1 (0 = none)...
 	ride_saw:     int,  // ...or a seesaw: its index + 1
+	on_top:       bool, // standing on a top-only block (S drops through)
 }
 
 Kick_Kind :: enum u8 {
@@ -121,6 +122,7 @@ Kick_Kind :: enum u8 {
 	Spring,       // bounced off a spring
 	Spring_Boost, // ...with an up-swipe: higher
 	Bumper,       // knocked away by a bumper
+	Switch,       // a kick flipped a switch box
 }
 
 // What a swipe was: where its finger started, which way, how far, and which
@@ -257,6 +259,7 @@ tick :: proc(s: ^State, dt: f32) {
 	s.world_time += f64(dt * w)
 	hang_wait_tick(s)
 	blocks_tick(s, dt * w)
+	logic_tick(s, dt * w)
 	movers_tick(s, dt * w)
 	if !s.life.dying do ball_tick(s, dt)
 	enemies_tick(s, dt * w)

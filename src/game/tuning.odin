@@ -67,6 +67,7 @@ Tuning :: struct {
 	water:    Water_Tuning,
 	blocks:   Block_Tuning,
 	movers:   Mover_Tuning,
+	logic:    Logic_Tuning,
 }
 
 // Platforms with a behavior (blocks.odin).
@@ -106,6 +107,15 @@ Mover_Tuning :: struct {
 	seesaw_damp:    f32, // ...how quickly its swing dies down...
 	seesaw_max:     f32, // ...degrees it tips at most...
 	seesaw_thump:   f32, // ...and rad/s a thump at its end slams it with
+}
+
+// Level logic (logic.odin).
+Logic_Tuning :: struct {
+	switch_cd:   f32, // s after a switch box flips before another hit flips it again
+	button_time: f32, // s a button keeps its channel on (a button can have its own: add_plate's hold)...
+	button_warn: f32, // ...its blocks flickering for the last this many s
+	ghost_warn:  f32, // s a ghost block flickers before it goes
+	gate_open:   f32, // s a boss gate takes to open (and to shut)
 }
 
 // Swimming (water.odin).
@@ -167,6 +177,7 @@ Assist_Tuning :: struct {
 	apex_gravity:     f32, // ...gravity times this (a little hang time; 1 = off)
 	corner_nudge:     f32, // u: rising into a ledge's corner by at most this, slip round it (0 = off)
 	corner_absorb:    bool, // corners squish and keep only the speed along them, never bounce or fling
+	step_up:          f32,  // u: a step this low (a plate's edge) isn't a corner to squish on: you roll up over it
 	ledge_pop:        f32, // u: hitting a platform's side with your center at most this below its top
 	                       // (moving toward it) rolls you up onto it (0 = off)
 	ledge_pop_knock:  f32, // a plain enemy at the top gets shoved back this fast...
@@ -426,7 +437,7 @@ DEFAULT_TUNING :: Tuning {
 	assist = {
 		jump_buffer = 0.15, kick_buffer = 0.12,
 		apex_band = 3, apex_gravity = 0.5,
-		corner_nudge = 0.3, corner_absorb = true,
+		corner_nudge = 0.3, corner_absorb = true, step_up = 0.3,
 		ledge_pop = 0.5, ledge_pop_knock = 8, ledge_pop_damage = false, ledge_hold = 0.2, ledge_roll = 3,
 	},
 	water = {
@@ -444,6 +455,7 @@ DEFAULT_TUNING :: Tuning {
 		raft_float = 0.4, raft_sink = 0.35, raft_sink_rate = 1.2, raft_bob = 0.08, raft_bob_period = 2.2, raft_drift = 0.8,
 		seesaw_weight = 6, seesaw_spring = 3, seesaw_damp = 3, seesaw_max = 22, seesaw_thump = 4,
 	},
+	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
 		splat_time = 0.9, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,

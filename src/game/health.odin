@@ -97,6 +97,7 @@ respawn :: proc(s: ^State) {
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	restore_crumbled(s)
 	reset_movers(s)
+	reset_logic(s)
 	note_input(s, "respawn")
 }
 

@@ -30,6 +30,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_solids(r, s)
 	draw_blocks(r, s)
 	draw_movers(r, s)
+	draw_logic(r, s)
 	draw_spikes(r, s)
 	draw_checkpoints(r, s)
 	draw_enemies(r, s)
@@ -289,6 +290,7 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Spring:         return "spring"
 		case .Spring_Boost:   return "spring: BOOST"
 		case .Bumper:         return "bumper"
+		case .Switch:         return "KICK: switch"
 		case .None:          return ""
 		}
 	case gestures.Kind:

@@ -1,0 +1,376 @@
+package game
+
+import "core:math"
+import "core:math/linalg"
+
+import sdl "vendor:sdl3"
+
+/*
+Level logic (the third batch of platform types): switches and what they
+toggle, ghost blocks, one-way walls and the boss gate.
+
+Channels are level-local: each switch drives one (Red, Green, Purple), and
+toggle blocks and movers listen to one.
+
+- Switch box (the "^" block: hit it from below): bonk it from below with a jump, or hit it
+  like a breakable (a kick at it, N from below, S standing on it, a dash
+  or thump into it), and its channel
+  flips ON/OFF; the box shows which (red ON, blue OFF). Red blocks are
+  there while it's ON, blue ones while it's OFF (the others are dashed
+  outlines). It stays as you left it, also when you respawn.
+- Button (a floor plate): step onto it and its channel is on for
+  logic.button_time s, or its own time (standing on it doesn't keep it on; step off and on
+  again to restart it); the blocks it brings flicker for the last
+  logic.button_warn s, then go. Off again when you respawn.
+- Thump plate: a heavy plate only a thump presses. Its channel is on for
+  good (until you respawn): here it opens a door.
+- A toggled block that comes back where you are waits until you're out of
+  it (no shoving you out of the way).
+- A mover can listen to a channel too: it only runs while that's on.
+- Ghost blocks: there for on_frac of each cycle, gone for the rest, in a
+  steady rhythm (each block its own offset: a wave across). They flicker
+  for logic.ghost_warn s before they go, and fade in as they come.
+- One-way wall: you pass through it one way (the arrows), it's a wall the
+  other way (you can wall-jump on that side).
+- Boss gate (Mega Man X): touch it from the front (west) and it slides up
+  (logic.gate_open s); once you're through, it shuts behind you and stays
+  shut (until you respawn before it).
+*/
+
+Channel :: enum u8 {
+	None,
+	Red,
+	Green,
+	Purple,
+}
+
+Gate_State :: enum u8 {
+	Closed,
+	Opening, // and open
+	Closing,
+	Locked,
+}
+
+// Is the channel on right now?
+channel_on :: proc(s: ^State, c: Channel) -> bool {
+	if c == .None do return true
+	return s.room.channel[c]
+}
+
+add_switch :: proc(r: ^Room, rect: Rect, c: Channel) {
+	add_block(r, .Switch, rect)
+	if r.block_n > 0 do r.blocks[r.block_n - 1].chan, r.blocks[r.block_n - 1].t = c, 99
+}
+
+// A row (or column) of 1 u toggle tiles filling rect: there while channel
+// c is want.
+add_toggles :: proc(r: ^Room, rect: Rect, c: Channel, want: bool) {
+	for y := rect.y; y < rect.y + rect.h - 0.01; y += 1 {
+		for x := rect.x; x < rect.x + rect.w - 0.01; x += 1 {
+			add_block(r, .Toggle, {x, y, min(1, rect.x + rect.w - x), min(1, rect.y + rect.h - y)})
+			if r.block_n > 0 {
+				k := &r.blocks[r.block_n - 1]
+				k.chan, k.want = c, want
+				k.gone = want // every channel starts off
+			}
+		}
+	}
+}
+
+// hold: a button's time on, s (0 = logic.button_time).
+add_plate :: proc(r: ^Room, kind: Block_Kind, rect: Rect, c: Channel, hold: f32 = 0) {
+	add_block(r, kind, rect)
+	if r.block_n > 0 {
+		k := &r.blocks[r.block_n - 1]
+		k.chan, k.home, k.hold = c, rect, hold
+	}
+}
+
+add_ghost :: proc(r: ^Room, rect: Rect, cycle, on_frac, offset: f32) {
+	add_block(r, .Ghost, rect)
+	if r.block_n > 0 {
+		k := &r.blocks[r.block_n - 1]
+		k.mover.period, k.mover.phase, k.on_frac = cycle, offset, on_frac
+	}
+}
+
+// dir: the way you can pass (+1 east, -1 west).
+add_one_way :: proc(r: ^Room, rect: Rect, dir: f32) {
+	add_block(r, .One_Way, rect)
+	if r.block_n > 0 do r.blocks[r.block_n - 1].pass = dir
+}
+
+add_gate :: proc(r: ^Room, rect: Rect) {
+	add_block(r, .Gate, rect)
+	if r.block_n > 0 do r.blocks[r.block_n - 1].home = rect
+}
+
+// Does the ball (at pos, moving vel) pass through this block right now?
+// Top-only blocks from below or rising; one-way walls from their open side.
+passes :: proc(s: ^State, block: int, pos, vel: Vec2, drop: bool) -> bool {
+	if block < 0 do return false
+	k := &s.room.blocks[block]
+	if top_only(s, block) do return drop || pos.y >= k.rect.y || vel.y < 0
+	if k.kind == .One_Way {
+		// Solid only to a ball wholly on its closed side.
+		if k.pass > 0 do return pos.x < k.rect.x + k.rect.w
+		return pos.x > k.rect.x
+	}
+	return false
+}
+
+// A switch box hit (hit_block): its channel flips.
+hit_switch :: proc(s: ^State, k: ^Block) {
+	if k.t < s.tuning.logic.switch_cd do return // one hit, one flip
+	k.t = 0
+	s.room.channel[k.chan] = !s.room.channel[k.chan]
+	look_impact(&s.look, {0, -1}, 10, s.tuning.look)
+	haptic(s, 0.7, 1)
+	note_input(s, "switch: %v %s", k.chan, s.room.channel[k.chan] ? "ON" : "OFF")
+}
+
+// A plate under the ball (block_contacts): a button presses at a touch, a
+// thump plate only under a thump.
+press_plate :: proc(s: ^State, k: ^Block) {
+	lt := &s.tuning.logic
+	switch k.kind {
+	case .Button:
+		// Pressed by stepping onto it (standing there doesn't keep it on).
+		fresh := k.gone_t > 0.1
+		k.gone_t = 0
+		if !fresh do return
+		s.room.channel[k.chan] = true
+		s.room.channel_len[k.chan] = k.hold > 0 ? k.hold : lt.button_time
+		s.room.channel_t[k.chan] = s.room.channel_len[k.chan]
+		k.t = 0
+		haptic(s, 0.5, 0.8)
+		note_input(s, "button: %v on", k.chan)
+	case .Plate:
+		if !s.ball.thump || s.room.channel[k.chan] do return
+		s.room.channel[k.chan] = true
+		s.room.channel_t[k.chan] = 0 // for good
+		k.t = 0
+		look_impact(&s.look, {0, -1}, 30, s.tuning.look)
+		haptic(s, 1, 1)
+		note_input(s, "thump plate: %v on", k.chan)
+	case .Breakable, .Crumble, .Cloud, .Storm, .Spring, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Ghost, .One_Way, .Gate:
+	}
+}
+
+// After a respawn: buttons and thump plates off, gates shut (switch boxes
+// stay as you left them).
+reset_logic :: proc(s: ^State) {
+	r := &s.room
+	r.channel[.Green], r.channel[.Purple] = false, false
+	r.channel_t = {}
+	for &k in r.blocks[:r.block_n] do if k.kind == .Gate {
+		k.gate, k.at, k.rect = .Closed, 0, k.home
+	}
+	logic_tick(s, 0)
+}
+
+// Timers, toggles, ghosts and gates, one (world) tick.
+logic_tick :: proc(s: ^State, dt: f32) {
+	r := &s.room
+	lt := &s.tuning.logic
+	t := f32(s.world_time)
+	b := &s.ball
+	rad := ball_radius(s)
+	for c in Channel do if r.channel_t[c] > 0 {
+		r.channel_t[c] -= dt
+		if r.channel_t[c] <= 0 {
+			r.channel_t[c] = 0
+			r.channel[c] = false
+		}
+	}
+	changed := false
+	for &k in r.blocks[:r.block_n] {
+		#partial switch k.kind {
+		case .Switch, .Button, .Plate:
+			k.t += dt
+			k.gone_t += dt // (Button: s since you were on it)
+		case .Toggle:
+			k.gone_t += dt // (its fade in)
+			want := r.channel[k.chan] == k.want
+			if want == !k.gone do continue
+			if want && circle_hits_rect(b.pos, rad, k.rect) do continue // waits till you're out
+			k.gone = !want
+			k.gone_t = 0
+			changed = true
+		case .Ghost:
+			k.gone_t += dt
+			want := ghost_frac(k, t) < k.on_frac
+			if want == !k.gone do continue
+			if want && circle_hits_rect(b.pos, rad, k.rect) do continue
+			k.gone = !want
+			k.gone_t = 0
+			changed = true
+		case .Gate:
+			before := k.rect
+			switch k.gate {
+			case .Closed, .Locked:
+			case .Opening:
+				k.at = min(k.at + dt / max(lt.gate_open, 0.01), 1)
+				if k.at >= 1 && b.pos.x > k.home.x + k.home.w + rad + 0.1 do k.gate = .Closing
+			case .Closing:
+				k.at = max(k.at - dt / max(lt.gate_open, 0.01), 0)
+				if k.at <= 0 do k.gate = .Locked
+			}
+			k.rect.y = k.home.y - k.home.h * k.at
+			k.rect.h = k.home.h * (1 - k.at) + 0.001
+			if k.rect != before do changed = true
+		}
+	}
+	if changed do refresh_live(r)
+}
+
+// A ball touching a gate from the front opens it.
+touch_gate :: proc(s: ^State, k: ^Block, c: Contact) {
+	if k.gate != .Closed || c.normal.x > -0.6 do return
+	k.gate = .Opening
+	haptic(s, 0.6, 0.4)
+	note_input(s, "gate: opens")
+}
+
+CHANNEL_COL := [Channel][4]f32{
+	.None   = {0.8, 0.8, 0.8, 1},
+	.Red    = {0.9, 0.25, 0.3, 1},
+	.Green  = {0.3, 0.85, 0.45, 1},
+	.Purple = {0.65, 0.4, 0.95, 1},
+}
+OFF_BLUE :: [4]f32{0.3, 0.5, 0.95, 1}
+
+// The colour of a toggle block (red ones listen for ON; their partners,
+// there while it's OFF, are blue).
+toggle_col :: proc(k: Block) -> [4]f32 {
+	if k.chan == .Red && !k.want do return OFF_BLUE
+	return CHANNEL_COL[k.chan]
+}
+
+draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
+	k := px_per_u(s)
+	line := max(k * 0.04, 1.5)
+	t := f32(s.world_time)
+	lt := &s.tuning.logic
+	for b in s.room.blocks[:s.room.block_n] {
+		p := world_to_px(s, {b.rect.x, b.rect.y})
+		size := Vec2{b.rect.w, b.rect.h} * k
+		#partial switch b.kind {
+		case .Switch:
+			on := s.room.channel[b.chan]
+			col := on ? CHANNEL_COL[b.chan] : OFF_BLUE
+			bump := clamp(1 - b.t / 0.15, 0, 1) * k * 0.15
+			p.y -= bump
+			fill_rect(r, p, size, col)
+			fill_rect(r, p, {size.x, k * 0.1}, {1, 1, 1, 0.5})
+			fill_rect(r, p + {0, size.y - k * 0.1}, {size.x, k * 0.1}, {0, 0, 0, 0.3})
+			// "^": hit it from below.
+			tip := p + {size.x * 0.5, size.y * 0.22}
+			thick_line(r, tip + {-size.x * 0.3, size.y * 0.42}, tip, size.x * 0.16, {1, 1, 1, 1})
+			thick_line(r, tip, tip + {size.x * 0.3, size.y * 0.42}, size.x * 0.16, {1, 1, 1, 1})
+			disc_fill(r, tip, size.x * 0.08, {1, 1, 1, 1})
+		case .Toggle:
+			col := toggle_col(b)
+			if b.gone {
+				dashed_rect(r, p, size, {col.r, col.g, col.b, 0.45}, line)
+				continue
+			}
+			a: f32 = 1
+			// A button's blocks flicker before they go.
+			left := s.room.channel_t[b.chan]
+			if b.chan == .Green && left > 0 && left < lt.button_warn && math.mod(t * 10, 1) < 0.4 do a = 0.35
+			fade := clamp(b.gone_t / 0.15, 0, 1)
+			fill_rect(r, p, size, {col.r * 0.8, col.g * 0.8, col.b * 0.8, a * fade})
+			fill_rect(r, p, {size.x, k * 0.1}, {1, 1, 1, 0.45 * a * fade})
+			fill_rect(r, p + {k * 0.12, k * 0.12}, size - k * 0.24, {col.r, col.g, col.b, a * fade})
+		case .Button, .Plate:
+			on := s.room.channel[b.chan]
+			col := CHANNEL_COL[b.chan]
+			h := on ? size.y * 0.4 : size.y
+			base := p + {0, size.y - h}
+			if b.kind == .Plate {
+				// Heavy steel with a down arrow: thump it.
+				fill_rect(r, base - {k * 0.1, 0}, {size.x + k * 0.2, h}, {0.55, 0.57, 0.62, 1})
+				fill_rect(r, base, {size.x, max(k * 0.12, 4)}, col)
+				if !on {
+					c := p + {size.x * 0.5, -k * 0.7}
+					thick_line(r, c + {0, -k * 0.35}, c, line * 1.5, {col.r, col.g, col.b, 0.7})
+					thick_line(r, c, c + {-k * 0.2, -k * 0.2}, line * 1.5, {col.r, col.g, col.b, 0.7})
+					thick_line(r, c, c + {k * 0.2, -k * 0.2}, line * 1.5, {col.r, col.g, col.b, 0.7})
+				}
+			} else {
+				fill_rect(r, base, {size.x, h}, col)
+				fill_rect(r, base, {size.x, max(k * 0.05, 1.5)}, {1, 1, 1, 0.6})
+				// The time left, as a bar shrinking over it.
+				if left := s.room.channel_t[b.chan]; left > 0 {
+					fill_rect(r, p + {0, -k * 0.3}, {size.x * left / max(s.room.channel_len[b.chan], 0.01), k * 0.1}, {col.r, col.g, col.b, 0.8})
+				}
+			}
+		case .Ghost:
+			col := [4]f32{0.75, 0.95, 1, 1}
+			if b.gone {
+				dashed_rect(r, p, size, {col.r, col.g, col.b, 0.25}, line)
+				continue
+			}
+			a := clamp(b.gone_t / 0.25, 0, 1) // fades in
+			left := (b.on_frac - ghost_frac(b, t)) * b.mover.period
+			if left < lt.ghost_warn && math.mod(t * 12, 1) < 0.5 do a *= 0.3 // about to go
+			fill_rect(r, p, size, {col.r, col.g, col.b, 0.55 * a})
+			fill_rect(r, p, {size.x, k * 0.1}, {1, 1, 1, 0.8 * a})
+			dashed_rect(r, p, size, {1, 1, 1, 0.7 * a}, line)
+		case .One_Way:
+			// Glassy, with chevrons running the way you can go.
+			fill_rect(r, p, size, {0.5, 0.8, 0.9, 0.18})
+			fill_rect(r, b.pass > 0 ? p + {size.x - line, 0} : p, {line, size.y}, {0.6, 0.9, 1, 0.8})
+			SP :: 1.2
+			off := math.mod(t * 1.5, SP)
+			for y := off; y < b.rect.h; y += SP {
+				c := world_to_px(s, {b.rect.x + b.rect.w * 0.5, b.rect.y + y})
+				d := b.pass * k * 0.25
+				thick_line(r, c + {-d * 0.6, -k * 0.25}, c + {d * 0.6, 0}, line, {0.6, 0.9, 1, 0.7})
+				thick_line(r, c + {d * 0.6, 0}, c + {-d * 0.6, k * 0.25}, line, {0.6, 0.9, 1, 0.7})
+			}
+		case .Gate:
+			// Its light, on the wall over it: green while you're free to go
+			// through, red once it's locked behind you.
+			led := world_to_px(s, {b.home.x + b.home.w * 0.5, b.home.y - 0.7})
+			lc := b.gate == .Locked ? [4]f32{1, 0.25, 0.2, 1} : [4]f32{0.3, 1, 0.45, 1}
+			pulse := 0.8 + 0.2 * math.sin(t * 4)
+			disc_fill(r, led, k * 0.5, {lc.r, lc.g, lc.b, 0.18 * pulse})
+			disc_fill(r, led, k * 0.28, {lc.r, lc.g, lc.b, 0.35 * pulse})
+			disc_fill(r, led, k * 0.15, lc)
+			disc_fill(r, led - {k * 0.04, k * 0.04}, k * 0.05, {1, 1, 1, 0.8})
+			if b.at >= 0.999 do continue
+			// A shutter: dark steel slats, yellow-black edge at the bottom.
+			fill_rect(r, p, size, {0.3, 0.32, 0.38, 1})
+			for y := f32(0.5); y < b.rect.h; y += 0.6 {
+				fill_rect(r, world_to_px(s, {b.rect.x, b.rect.y + b.rect.h - y}), {size.x, max(k * 0.05, 1.5)}, {0.18, 0.19, 0.23, 1})
+			}
+			edge := world_to_px(s, {b.rect.x, b.rect.y + b.rect.h - 0.25})
+			for x := f32(0); x < b.rect.w; x += 0.5 {
+				col := int(x * 2) % 2 == 0 ? [4]f32{0.95, 0.8, 0.2, 1} : [4]f32{0.1, 0.1, 0.1, 1}
+				fill_rect(r, edge + {x * k, 0}, {min(0.5, b.rect.w - x) * k, k * 0.25}, col)
+			}
+		}
+	}
+}
+
+// Where a ghost block is in its cycle, 0 to 1 (there below on_frac).
+ghost_frac :: proc(k: Block, t: f32) -> f32 {
+	f := math.mod(t / max(k.mover.period, 0.1) + k.mover.phase, 1)
+	return f < 0 ? f + 1 : f
+}
+
+dashed_rect :: proc(r: ^sdl.Renderer, p, size: Vec2, col: [4]f32, w: f32) {
+	dash := max(size.x, size.y) / 6
+	for x := f32(0); x < size.x; x += dash * 2 {
+		fill_rect(r, p + {x, 0}, {min(dash, size.x - x), w}, col)
+		fill_rect(r, p + {x, size.y - w}, {min(dash, size.x - x), w}, col)
+	}
+	for y := f32(0); y < size.y; y += dash * 2 {
+		fill_rect(r, p + {0, y}, {w, min(dash, size.y - y)}, col)
+		fill_rect(r, p + {size.x - w, y}, {w, min(dash, size.y - y)}, col)
+	}
+}
+
+_ :: linalg
