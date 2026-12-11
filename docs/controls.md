@@ -727,6 +727,22 @@ All under `juice` too, and off with JUI.
   `fish_float` 0.8 u/s until it thaws. Every `bubbles` 2.5 s it breathes out a
   few bubbles that wiggle side to side as they rise and pop at the surface.
 
+## Kicks and speed (juice pass 2, part 3)
+
+Under `juice`, off with JUI.
+
+- **Exaggerated kicks:** a kick that strikes something (an enemy, a wall, the
+  ceiling, a block, a switch) shoots the goo foot out at once, past the
+  target's near edge and `kick_into` 0.5 radii into it, with a leg of goo so
+  it stays one body. The hit's freeze holds it there. Drawing only.
+- **Kick star:** a little of the Hang Tap's star where such a kick lands
+  (`kick_star` 0.22 u for `kick_star_time` 0.14 s).
+- **Speed trail:** past `trail_speed` 13 u/s, `trail` 5 fading after-images,
+  `trail_gap` 0.03 s apart.
+- **Chain tones** (`chain`): in one airtime, each air attack that hits an
+  enemy (stomp, air kick, thump, dash, double-jump ram) plays a note a step
+  up the major scale from C5. Landing starts over; the Shock doesn't count.
+
 ## Live tuning (TUN)
 
 The debug overlay's TUN button opens a live tuning panel for the movement

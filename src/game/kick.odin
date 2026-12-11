@@ -541,7 +541,16 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 		look_kick(&s.look, push, 1, s.tuning.look)
 	case:
 		look_kick(&s.look, dir, 1, s.tuning.look)
+		// Exaggerated (juice): the foot reaches past what it kicks, into it.
+		if into := kick_reach_into(s, kind, point, dir); into > 0 {
+			if to := linalg.normalize0(point - b.pos); to != {} do s.look.foot_dir = to
+			s.look.foot_into = into
+			// It's out at once (the hit's freeze holds it there, in the
+			// enemy), then pulls back as usual.
+			s.look.foot_t = s.tuning.look.kick_foot_time * 0.3
+		}
 	}
+	kick_flair(s, kind, point) // (and a little star where it lands)
 	#partial switch kind {
 	case .Enemy:                                  buzz(s, .Enemy_Hit)
 	case .Ground, .Jump_Fallback, .Surface_Hop:   buzz(s, .Jump)

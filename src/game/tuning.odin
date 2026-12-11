@@ -194,6 +194,13 @@ Juice_Tuning :: struct {
 	fish_float:   f32,  // u/s a frozen Nibbly floats up, belly-up (0 = stays put, upright)
 	bubbles:      f32,  // s between Nibbly's breaths of bubbles (0 = none)
 	zap:          f32,  // s a shocked Nibbly is electrocuted (shakes, x-ray bones) before it rolls belly-up (0 = none)
+	kick_into:    f32,  // radii a kick's goo foot reaches past what it kicks, into it (flair.odin; 0 = the plain foot)
+	kick_star:    f32,  // u: the little star where a kick lands...
+	kick_star_time: f32, // ...for this many s
+	trail_speed:  f32,  // u/s past which Squishy leaves after-images...
+	trail:        f32,  // ...this many (0 = none)...
+	trail_gap:    f32,  // ...this many s apart
+	chain:        bool, // air attacks in one airtime play rising tones (SMW-like)
 }
 
 // Swimming (water.odin).
@@ -563,6 +570,7 @@ DEFAULT_TUNING :: Tuning {
 		shake_hit = 0.12, shake_kill = 0.2, shake_hurt = 0.3, shake_thump = 0.25, shake_hazard = 0.1, shake_time = 0.25, shake_hz = 18,
 		flash = 0.3, flash_time = 0.06, squash = 0.05, squash_time = 0.2, ring = 1.6, ring_time = 0.15,
 		bits = 6, pop_bits = 14, corpses = true, corpse_flat = 0.12, fish_float = 0.8, bubbles = 2.5, zap = 0.7,
+		kick_into = 0.5, kick_star = 0.22, kick_star_time = 0.14, trail_speed = 13, trail = 5, trail_gap = 0.03, chain = true,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,

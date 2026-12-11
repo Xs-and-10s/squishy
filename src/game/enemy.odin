@@ -124,6 +124,7 @@ hit_enemy :: proc(s: ^State, i: int, dir: Vec2) {
 		s.stats.defeated += 1
 	}
 	impact(s, e.hp <= 0 ? .Kill : .Hit, e.pos, dir)
+	chain_hit(s) // an air attack: the chain's next tone (flair.odin)
 	if e.hp <= 0 do enemy_pop(s, e^, dir) // the fruit pops (deaths.odin)
 	else do hit_bits(s, e^, dir)
 }

@@ -183,6 +183,7 @@ State :: struct {
 	life:        Life,   // health, checkpoint, the splat (health.odin)
 	impact:      Impact, // hit-stop, shake, flash (juice.odin)
 	remains:     Remains, // hit bits, popped juice, corpses, bubbles (deaths.odin)
+	flair:       Flair,   // kick stars, speed trails, chain tones (flair.odin)
 	shards:      [SHARD_N]Shard, // bits of broken blocks (blocks.odin)
 	shard_next:  int,
 
@@ -259,7 +260,7 @@ update :: proc(s: ^State, dt: f64) {
 			break
 		}
 	}
-	look_update(s, f32(dt) * world_scale(s))
+	look_update(s, max(f32(dt) * world_scale(s), 1e-5)) // (a hit's freeze: the goo holds, but a kick's foot still shows)
 	tune_tick(s, f32(dt))
 	if s.run.mode == .Title {
 		demo_tick(s, f32(dt)) // Squishy's moves (demo.odin)
@@ -279,6 +280,7 @@ world_scale :: proc(s: ^State) -> f32 {
 tick :: proc(s: ^State, dt: f32) {
 	s.tick += 1
 	s.ball.move = move_intent(s)
+	flair_tick(s, dt)
 	// A hit's freeze (hit-stop): the world waits; the effects run on.
 	if impact_tick(s, dt) {
 		sound_tick(s)

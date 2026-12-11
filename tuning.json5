@@ -450,6 +450,13 @@
     fish_float: 0.8,      // u/s a frozen Nibbly floats up, belly-up (0 = stays put, upright)
     bubbles: 2.5,         // s between Nibbly's breaths of bubbles (0 = none)
     zap: 0.7,             // s a shocked Nibbly is electrocuted (shakes, x-ray bones) before it rolls belly-up (0 = none)
+    kick_into: 0.5,       // radii a kick's goo foot reaches past what it kicks, into it (flair.odin; 0 = the plain foot)
+    kick_star: 0.22,      // u: the little star where a kick lands...
+    kick_star_time: 0.14, // ...for this many s
+    trail_speed: 13,      // u/s past which Squishy leaves after-images...
+    trail: 5,             // ...this many (0 = none)...
+    trail_gap: 0.03,      // ...this many s apart
+    chain: true,          // air attacks in one airtime play rising tones (SMW-like)
   },
   health: {
     hits: 2,              // hits you can take; the last sends you to the checkpoint
