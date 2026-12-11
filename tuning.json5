@@ -68,8 +68,8 @@
     slow_muffle: 1400,    // Hz: in slow motion the mix is low-passed to this...
     slow_pitch: 0.85,     // ...and new sounds play at this pitch
     water_muffle: 900,    // Hz: underwater the mix is low-passed to this
-    crush: 0.5,           // 0..1: bit-crush the mix (fewer levels and samples), for the pixel look:
-                          // 0.5 = 8-bit levels at 16 kHz. The CRU debug button cycles 0, 0.25 .. 1
+    crush: 0.75,          // 0..1: bit-crush the mix (fewer levels and samples), for the pixel look:
+                          // 0.75 picked by Mark. The CRU debug button cycles 0, 0.25 .. 1
   },
 
   // Touch gestures (docs/controls.md).
@@ -341,7 +341,7 @@
     morph: 14,            // ball <-> disc morph speed
     snap_time: 0.035,     // s: a snap (ledge pop, corner nudge) is drawn easing over: up with this
                           // time constant, sideways twice it (rises over the corner, not through it)
-    pixel: 4,             // the pixelated look: block size in points (like tinymonopole; 0 = smooth;
+    pixel: 3,             // the pixelated look: block size in points (like tinymonopole; 0 = smooth;
                           // the PIX debug button cycles 0, 2, 3, 4, 6)
   },
 

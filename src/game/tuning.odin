@@ -449,7 +449,7 @@ DEFAULT_TUNING :: Tuning {
 	debug_overlay    = true,
 	haptics          = true,
 	sounds           = true,
-	sound            = {volume = 0.8, roll = 1, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.5},
+	sound            = {volume = 0.8, roll = 1, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.75},
 	haptic           = {strength = 1, roll = 0.18, roll_speed = 4, roll_tick = 1.4, heartbeat = 0.4, heartbeat_every = 0.45, tick = 0.3},
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
@@ -489,7 +489,7 @@ DEFAULT_TUNING :: Tuning {
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
 		stretch = 0.012, stretch_max = 0.25,
-		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035, pixel = 4,
+		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035, pixel = 3,
 	},
 	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true, super_jump = true},
 	assist = {

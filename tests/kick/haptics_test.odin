@@ -146,3 +146,26 @@ button_countdown_ticks :: proc(t: ^testing.T) {
 	late := ticks_in(s, 1)
 	testing.expectf(t, late >= 3, "faster at the end (%v in 1 s)", late)
 }
+
+// [shock feel] Charging the shock underwater with a real thumb: a buzzing
+// sound bed that grows with the charge and a steady haptic rumble; the
+// release is a long buzzing discharge (more than a tap).
+@(test)
+phone_shock_buzzes :: proc(t: ^testing.T) {
+	s := phone({20, 29.5})
+	defer free(s)
+	s.ball.pos, s.ball.vel, s.ball.grounded = {-19, 26}, {}, false
+	for _ in 0 ..< 3 do thumb_frame(s)
+	_ = game.take_haptics(s)
+	held := thumb_down(s, 1, ball_pt(s))
+	rumbles := 0
+	for _ in 0 ..< 20 {
+		thumb_frame(s)
+		for h in game.take_haptics(s) do if h.dur > 0 do rumbles += 1
+	}
+	testing.expectf(t, s.bed.shock > 0.99, "the buzz bed, full (%v)", s.bed.shock)
+	testing.expectf(t, rumbles >= 3, "a steady rumble while charging (%v)", rumbles)
+	thumb_up(&held)
+	testing.expect_value(t, s.bed.shock, 0)
+	testing.expectf(t, len(pattern(.Shock)) >= 6, "the discharge rumbles on (%v)", len(pattern(.Shock)))
+}

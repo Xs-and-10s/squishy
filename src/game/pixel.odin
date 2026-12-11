@@ -126,3 +126,9 @@ pixel_digits :: proc(r: ^sdl.Renderer, center: Vec2, str: string, cell: f32, col
 		}
 	}
 }
+
+// A thin outline's width in px: at least a whole block while pixelated, so
+// it never falls between the target's texels and vanishes.
+thin_line :: proc(s: ^State) -> f32 {
+	return max(px_per_u(s) * 0.04, 1.5, s.pixel.block)
+}

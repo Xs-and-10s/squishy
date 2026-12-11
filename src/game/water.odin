@@ -164,45 +164,94 @@ shock_build :: proc(s: ^State) -> f32 {
 	return clamp((held - wt.shock_show) / max(wt.shock_ramp, 0.01), 0, 1)
 }
 
+// A cheap hash to 0..1 (for flickering sparks that look random).
+spark_rand :: proc(n: int) -> f32 {
+	x := u32(n) * 2654435761
+	x ~= x >> 15
+	x *= 2246822519
+	x ~= x >> 13
+	return f32(x & 0xffff) / 65535
+}
+
+// A jagged bolt from a to b: segs pieces, each knee knocked sideways.
+bolt :: proc(r: ^sdl.Renderer, a, b: Vec2, segs, seed: int, jag, width: f32, col: [4]f32) {
+	d := b - a
+	side := linalg.normalize0(Vec2{-d.y, d.x}) * linalg.length(d) * jag
+	prev := a
+	for j in 1 ..= segs {
+		t := f32(j) / f32(segs)
+		off: f32 = j == segs ? 0 : spark_rand(seed * 31 + j) * 2 - 1
+		p := a + d * t + side * off
+		thick_line(r, prev, p, width, col)
+		prev = p
+	}
+}
+
 draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
 	b := &s.ball
 	wt := &s.tuning.water
+	ppu := px_per_u(s)
+	line := max(ppu * 0.04, s.pixel.block > 0 ? s.pixel.block : 1.5) // at least a block wide
+	ELECTRIC :: [4]f32{0.8, 0.97, 1, 1}
 	if k := shock_build(s); k > 0 && !s.life.dying {
-		// Building: crackling arcs round Squishy, brighter and busier.
-		ppu := px_per_u(s)
+		// Storing it: Squishy fills with light, sparks jump about inside
+		// him, and arcs crawl round his skin, all busier as it builds.
 		c := world_to_px(s, b.pos)
-		rad := ball_radius(s) * ppu * (1.25 + 0.15 * k)
+		br := ball_radius(s) * ppu
+		flick := int(s.frame_time * 24) // sparks re-jump 24 times a second
+		soft_ellipse(r, c, {br * (0.35 + 0.55 * k), 0}, {0, br * (0.35 + 0.55 * k)}, {0.85, 0.98, 1, 0.25 + 0.5 * k}, {0.6, 0.9, 1, 0})
+		for i in 0 ..< 2 + int(k * 5) {
+			seed := flick * 17 + i
+			a0 := spark_rand(seed) * math.TAU
+			p := c + Vec2{math.cos(a0), math.sin(a0)} * br * 0.75 * spark_rand(seed + 5)
+			a1 := a0 + math.PI * (0.6 + 0.8 * spark_rand(seed + 9))
+			q := c + Vec2{math.cos(a1), math.sin(a1)} * br * 0.7 * spark_rand(seed + 13)
+			bolt(r, p, q, 3, seed, 0.25, line, {1, 1, 1, 0.5 + 0.5 * k})
+		}
+		rad := br * (1.2 + 0.15 * k)
 		ft := f32(s.frame_time)
-		arcs := 3 + int(k * 4)
-		for i in 0 ..< arcs {
-			a0 := f32(i) / f32(arcs) * math.TAU + ft * 7 + math.sin(ft * 31 + f32(i) * 2.3)
+		for i in 0 ..< 3 + int(k * 4) {
+			a0 := f32(i) / f32(3 + int(k * 4)) * math.TAU + ft * 7 + math.sin(ft * 31 + f32(i) * 2.3)
 			prev := c + Vec2{math.cos(a0), math.sin(a0)} * rad
 			for j in 1 ..= 4 {
 				a := a0 + f32(j) * 0.22
 				jag := 1 + (j % 2 == 0 ? 0.12 : -0.08) * (0.6 + 0.4 * math.sin(ft * 53 + f32(i * 7 + j)))
 				p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
-				thick_line(r, prev, p, max(ppu * 0.035, 1.5), {0.8, 0.97, 1, 0.35 + 0.6 * k})
+				thick_line(r, prev, p, line, {0.8, 0.97, 1, 0.35 + 0.6 * k})
 				prev = p
 			}
 		}
-		soft_ellipse(r, c, {rad * 1.1, 0}, {0, rad * 1.1}, {0.6, 0.9, 1, 0.18 * k}, {0.6, 0.9, 1, 0})
 	}
 	T :: 0.3
 	if b.shock_fx < 0 || b.shock_fx > T || s.life.dying do return
+	// Releasing it: a flash, lightning out to the reach (and into every
+	// enemy it reaches), then a zigzag ring spreading out.
 	k := b.shock_fx / T
-	ppu := px_per_u(s)
-	rad := (ball_radius(s) + wt.shock_radius * (0.3 + 0.7 * k)) * ppu
 	c := world_to_px(s, b.pos)
+	reach := (ball_radius(s) + wt.shock_radius) * ppu
+	fade := 1 - k
+	if k < 0.35 do soft_ellipse(r, c, {reach * 0.8, 0}, {0, reach * 0.8}, {0.9, 1, 1, 0.45 * (1 - k / 0.35)}, {0.6, 0.9, 1, 0})
+	flick := int(s.frame_time * 30)
+	for i in 0 ..< 8 {
+		a := (f32(i) + spark_rand(i * 7 + flick) * 0.6) / 8 * math.TAU
+		tip := c + Vec2{math.cos(a), math.sin(a)} * reach * (0.75 + 0.25 * spark_rand(i + flick * 3))
+		bolt(r, c, tip, 5, i + flick * 11, 0.18, line, {ELECTRIC.r, ELECTRIC.g, ELECTRIC.b, fade})
+	}
+	for e, i in s.enemies {
+		if !e.alive && e.respawn < s.tuning.enemy.respawn - T do continue
+		if linalg.length(e.pos - b.pos) - s.tuning.enemy.radius > wt.shock_radius + ball_radius(s) do continue
+		bolt(r, c, world_to_px(s, e.pos), 6, i * 5 + flick, 0.15, line * 1.5, {1, 1, 0.85, fade})
+	}
+	rad := (ball_radius(s) + wt.shock_radius * (0.3 + 0.7 * k)) * ppu
 	N :: 28
 	prev: Vec2
 	for i in 0 ..= N {
 		a := f32(i) / N * math.TAU
 		jag: f32 = (i % 2 == 0) ? 1.08 : 0.92 // a zigzag ring: electric
 		p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
-		if i > 0 do thick_line(r, prev, p, max(ppu * 0.06, 2), {0.75, 0.95, 1, 0.9 * (1 - k)})
+		if i > 0 do thick_line(r, prev, p, line * 1.3, {0.75, 0.95, 1, 0.9 * fade})
 		prev = p
 	}
-	soft_ellipse(r, c, {rad * 0.9, 0}, {0, rad * 0.9}, {0.6, 0.9, 1, 0}, {0.6, 0.9, 1, 0.25 * (1 - k)})
 }
 
 // The jellyfish bell: sinking flattens it a little (a target for the
