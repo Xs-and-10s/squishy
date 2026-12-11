@@ -54,6 +54,8 @@ Ball :: struct {
 	hang_t:       f32, // s of hang left (hang tap)
 	used_hang:    bool,
 	hang_finger:  u64, // the touch that began the hang
+	hang_wait_finger: u64, // a touch on the column's widened edge, waiting to rest into a hang...
+	hang_wait_t0: f64,     // ...since then
 	charge_finger: u64, // a finger held on Squishy's column on the ground (dash charge)
 	charge_t:     f32,
 	dash_t:       f32, // s of dash left (no gravity)
@@ -251,6 +253,7 @@ tick :: proc(s: ^State, dt: f32) {
 	// not just Squishy's. Touch timing stays in real time.
 	w := world_scale(s)
 	s.world_time += f64(dt * w)
+	hang_wait_tick(s)
 	blocks_tick(s, dt * w)
 	if !s.life.dying do ball_tick(s, dt)
 	enemies_tick(s, dt * w)

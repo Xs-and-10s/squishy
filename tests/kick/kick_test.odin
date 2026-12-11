@@ -3066,3 +3066,53 @@ ledge_rest_or_roll :: proc(t: ^testing.T) {
 	run(r, 0.6)
 	testing.expectf(t, r.ball.pos.y > 25.5, "rolled off (%v)", r.ball.pos)
 }
+
+// [control pass] Rolling fast through the air, an NE/NW swipe whose thumb
+// lands near Squishy but not on him (the column's widened edge at speed)
+// is a plain double jump: no hang, no slow motion, no burst. On Squishy
+// himself the one-motion Hang Tap move still works; on the edge, resting
+// first (or a tap) still starts a hang.
+@(test)
+phone_air_ne_near_squishy_is_double_jump :: proc(t: ^testing.T) {
+	fast :: proc() -> ^game.State {
+		s := phone({34, 29.5})
+		s.ball.pos, s.ball.vel, s.ball.coyote_t = {30, 16}, {11, -2}, 0
+		for _ in 0 ..< 3 do thumb_frame(s)
+		return s
+	}
+	for dx in ([?]f32{45, -35}) {
+		s := fast()
+		defer free(s)
+		testing.expectf(t, game.in_neutral(s, ball_pt(s) + {dx, 150}), "dx %v: in the widened column", dx)
+		th := thumb_down(s, 1, ball_pt(s) + {dx, 150})
+		testing.expectf(t, s.ball.hang_t == 0, "dx %v: no hang on touch-down", dx)
+		thumb_stroke(&th, {70, -70}, 0)
+		thumb_up(&th)
+		testing.expectf(t, s.stats.kicks[.Double_Jump] == 1 && s.stats.kicks[.Hang_Oblique_Jump] == 0, "dx %v: plain double jump (%v)", dx, last_kick(s))
+		testing.expectf(t, s.ball.burst_t == 0 && s.ball.hang_t == 0, "dx %v: no burst, no slow-mo", dx)
+	}
+	// On Squishy: the one-motion Hang Tap move.
+	c := fast()
+	defer free(c)
+	on := thumb_down(c, 1, ball_pt(c) + {0, 60})
+	testing.expect(t, c.ball.hang_t > 0, "on Squishy: hang at once")
+	thumb_stroke(&on, {70, -70}, 2)
+	thumb_up(&on)
+	testing.expectf(t, c.stats.kicks[.Hang_Oblique_Jump] == 1, "on Squishy: hang move (%v)", last_kick(c))
+	// On the edge, resting a moment: the hang starts, then it's a hang move.
+	e := fast()
+	defer free(e)
+	r := thumb_down(e, 1, ball_pt(e) + {45, 150})
+	for _ in 0 ..< 8 do thumb_frame(e)
+	testing.expect(t, e.ball.hang_t > 0, "edge rest: hang")
+	thumb_stroke(&r, {70, -70}, 0)
+	thumb_up(&r)
+	testing.expectf(t, e.stats.kicks[.Hang_Oblique_Jump] == 1, "edge rest: hang move (%v)", last_kick(e))
+	// On the edge, a tap: the hang.
+	p := fast()
+	defer free(p)
+	tp := thumb_down(p, 1, ball_pt(p) + {45, 150})
+	thumb_up(&tp)
+	for _ in 0 ..< 2 do thumb_frame(p)
+	testing.expect(t, p.ball.hang_t > 0, "edge tap: hang")
+}
