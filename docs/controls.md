@@ -510,7 +510,11 @@ feel is `water.fountain_*`):
   Steer out of it (hold a direction) onto the one either side; fall back in
   and it lifts you again. Where it breaks the surface the water domes up
   and boils with foam, drops shoot up the column, and a frothy crest tops
-  it, spilling drops out over the sides (looks only).
+  it, spilling drops out over the sides (looks only). The dome is
+  see-through like the water and drawn over Squishy, so he rides up inside
+  it. Wind and fountain zones have no tinted backdrop by default (only
+  their particles show them); the overlay's **BG** button (left of RNG)
+  flips `look.zone_tint`.
 - **Whirlpool** in the west end: a funnel from the surface down to a spout
   in a shelf. It swings you side to side (its spin seen from the side; on
   the back half Squishy looks smaller and darker), wide and slow at the top,

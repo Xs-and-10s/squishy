@@ -343,6 +343,8 @@
                           // time constant, sideways twice it (rises over the corner, not through it)
     pixel: 3,             // the pixelated look: block size in points (like tinymonopole; 0 = smooth;
                           // the PIX debug button cycles 0, 2, 3, 4, 6)
+    zone_tint: 0,         // 1: wind and fountain zones get a tinted backdrop; 0: only their particles
+                          // show them (Mark's idea, to try; the BG debug button flips it)
   },
 
   // Getting hurt: a hit wounds you (smaller, dimmer goo), the last hit

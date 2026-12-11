@@ -250,6 +250,7 @@ Debug_Button :: enum {
 	Pixel,   // cycle the pixelated look's block size (pixel.odin; 0 = smooth)
 	Crush,   // cycle the synth's bit-crusher (sound.crush; 0 = clean)
 	Ring,    // cycle the shock's release ring (water.shock_ring: spreading, edge, none)
+	Tint,    // flip the wind/fountain zones' tinted backdrop (look.zone_tint)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -266,6 +267,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
 	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
+	if b == .Tint do return {w - s.safe[2] - 5 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of RNG
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
@@ -287,6 +289,11 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		buzz(s, .Spring) // a sound to hear it on
 		return
 	}
+	if b == .Tint {
+		s.tuning.look.zone_tint = s.tuning.look.zone_tint > 0 ? 0 : 1
+		note_input(s, "debug: zone tint %v", s.tuning.look.zone_tint)
+		return
+	}
 	if b == .Ring {
 		// 1 (a shockwave spreading out), 2 (at the reach's edge), 0 (none).
 		g := &s.tuning.water.shock_ring
@@ -297,7 +304,7 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune, .Pixel, .Crush, .Ring:
+	case .Tune, .Pixel, .Crush, .Ring, .Tint:
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}

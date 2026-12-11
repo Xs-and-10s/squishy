@@ -287,19 +287,31 @@ draw_fountain_jet :: proc(r: ^sdl.Renderer, s: ^State, f: Flow) {
 	bob := 0.15 * math.sin(t * 9) + 0.07 * math.sin(t * 23)
 	dh := 0.8 + bob
 	hw := a.w * 0.5
-	ROWS :: 12
-	ov := max(s.pixel.block, 2) // overlap the strips so no seams show
+	// Drawn after Squishy and see-through like the water itself, so when he
+	// rides up through it he's inside the bulge, not behind or in front.
+	ROWS :: 16
+	verts: [ROWS * 3]sdl.Vertex
+	wc := sdl.FColor{0.2, 0.5, 0.9, 0.28} // the water's top colour (draw_water)
+	foot := world_to_px(s, {cx, base})
 	prev: Vec2
 	for j in 0 ..= ROWS {
 		u := f32(j) / ROWS * 2 - 1 // -1..1 across
-		y := base - dh * (1 - u * u)
-		x := cx + u * hw
-		q := world_to_px(s, {x, y})
+		q := world_to_px(s, {cx + u * hw, base - dh * (1 - u * u)})
 		if j > 0 {
-			fill_rect(r, {prev.x - ov, min(prev.y, q.y)}, {q.x - prev.x + 2 * ov, world_to_px(s, {x, base}).y - min(prev.y, q.y) + 1}, {0.16, 0.34, 0.6, 1})
-			thick_line(r, prev, q, thin_line(s) * 1.5, {0.8, 0.95, 1, 0.9})
+			verts[(j - 1) * 3 + 0] = {position = to_fp(foot), color = wc}
+			verts[(j - 1) * 3 + 1] = {position = to_fp(prev), color = wc}
+			verts[(j - 1) * 3 + 2] = {position = to_fp(q), color = wc}
 		}
 		prev = q
+	}
+	sdl.SetRenderDrawBlendMode(r, {.BLEND})
+	sdl.RenderGeometry(r, nil, &verts[0], ROWS * 3, nil, 0)
+	for j in 1 ..= ROWS {
+		u0 := f32(j - 1) / ROWS * 2 - 1
+		u1 := f32(j) / ROWS * 2 - 1
+		p0 := world_to_px(s, {cx + u0 * hw, base - dh * (1 - u0 * u0)})
+		p1 := world_to_px(s, {cx + u1 * hw, base - dh * (1 - u1 * u1)})
+		thick_line(r, p0, p1, thin_line(s) * 1.5, {0.8, 0.95, 1, 0.9})
 	}
 	// Foam: white blobs churning on the dome.
 	for i in 0 ..< 12 {
@@ -478,7 +490,7 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 			span := up ? a.h : a.w
 			n := int(max(a.w * a.h / (f.kind == .Fountain ? 2 : 6), 8))
 			col := f.kind == .Fountain ? [4]f32{0.85, 0.95, 1, 0.45} : [4]f32{0.7, 0.9, 1, 0.3}
-			if f.kind == .Fountain do fill_rect(r, world_to_px(s, {a.x, a.y}), Vec2{a.w, a.h} * k, {0.6, 0.85, 1, 0.07})
+			if f.kind == .Fountain && s.tuning.look.zone_tint > 0 do fill_rect(r, world_to_px(s, {a.x, a.y}), Vec2{a.w, a.h} * k, {0.6, 0.85, 1, 0.07})
 			for i in 0 ..< n {
 				fi := f32(i)
 				along := math.mod(t * spd * (0.7 + math.mod(fi * 0.31, 0.6)) + fi * 3.1, span)

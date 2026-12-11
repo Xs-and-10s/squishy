@@ -423,6 +423,7 @@ Look_Tuning :: struct {
 	morph:           f32, // 1/s: ball <-> disc morph speed
 	snap_time:       f32, // s: a snap (ledge pop, corner nudge) is drawn easing over: up with this time constant, sideways twice it
 	pixel:           f32, // the pixelated look: block size in points (pixel.odin; 0 = smooth)
+	zone_tint:       f32, // 1: wind and fountain zones get a tinted backdrop; 0: only their particles show them (the BG debug button)
 }
 
 DEFAULT_TUNING :: Tuning {
@@ -491,7 +492,7 @@ DEFAULT_TUNING :: Tuning {
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
 		stretch = 0.012, stretch_max = 0.25,
-		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035, pixel = 3,
+		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035, pixel = 3, zone_tint = 0,
 	},
 	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true, super_jump = true},
 	assist = {

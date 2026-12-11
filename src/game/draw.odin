@@ -198,7 +198,7 @@ draw_winds :: proc(r: ^sdl.Renderer, s: ^State) {
 		p := world_to_px(s, {a.x, a.y})
 		up := abs(z.vel.y) >= abs(z.vel.x)
 		tint := up ? [4]f32{0.5, 0.9, 0.8, 0.06} : [4]f32{0.6, 0.8, 1, 0.05}
-		fill_rect(r, p, Vec2{a.w, a.h} * k, tint)
+		if s.tuning.look.zone_tint > 0 do fill_rect(r, p, Vec2{a.w, a.h} * k, tint)
 		// Streaks moving with the air, on the world's clock (they slow in
 		// a hang tap too).
 		spd := linalg.length(z.vel)
@@ -217,7 +217,8 @@ draw_winds :: proc(r: ^sdl.Renderer, s: ^State) {
 				q = {z.vel.x > 0 ? a.x + along : a.x + a.w - along, a.y + across}
 			}
 			p0 := world_to_px(s, q)
-			thick_line(r, p0, p0 - d * 0.8 * k, max(k * 0.05, 1.5), {0.6, 1, 0.9, 0.25})
+			// Without the backdrop the streaks alone show the wind, so a bit bolder.
+			thick_line(r, p0, p0 - d * 0.8 * k, max(k * 0.05, thin_line(s)), {0.6, 1, 0.9, s.tuning.look.zone_tint > 0 ? 0.25 : 0.4})
 		}
 	}
 }
@@ -390,7 +391,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

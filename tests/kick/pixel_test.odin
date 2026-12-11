@@ -34,6 +34,20 @@ phone_pixel_button :: proc(t: ^testing.T) {
 	testing.expect(t, s.camera == cam, "smooth: untouched")
 }
 
+// [zone backdrop] Wind and fountain zones show only their particles by
+// default; the BG debug button flips the tinted backdrop on and off.
+@(test)
+phone_tint_button :: proc(t: ^testing.T) {
+	s := phone({50, 29.5})
+	defer free(s)
+	testing.expect_value(t, s.tuning.look.zone_tint, 0)
+	q := game.debug_button_rect(s, .Tint)
+	for want in ([]f32{1, 0}) {
+		tap_at(s, 9, {q.x + q.w / 2, q.y + q.h / 2})
+		testing.expect_value(t, s.tuning.look.zone_tint, want)
+	}
+}
+
 // [shock ring] The shock's release ring starts as a spreading shockwave;
 // the RNG debug button cycles it to the edge ring, none, and back.
 @(test)
