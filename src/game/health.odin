@@ -97,6 +97,12 @@ health_tick :: proc(s: ^State, dt: f32) {
 		return
 	}
 
+	// A pit: below the level's bottom.
+	if level_fell(s) {
+		splat(s)
+		return
+	}
+
 	// The wound's size: a spring, so healing grows him back with a wobble.
 	want: f32 = l.wounds > 0 ? 1 - ht.wound_scale : 0
 	l.shrink_v += ((want - l.shrink) * 220 - l.shrink_v * 14) * dt

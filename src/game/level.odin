@@ -1,0 +1,416 @@
+/*
+The vertical slice's level: a finite run built by a seeded generator from
+hand-made chunks (the plan: "Squishy vertical slice plan").
+
+A chunk is a small room written here in Odin, in its own coordinates: x
+from 0 to its width, y down with 0 = the floor where you come in (so the
+floor where you leave is at `rise`: negative = higher). Every chunk starts
+and ends with at least CHUNK_EDGE u of ground, so chunks join wherever they
+meet. A chunk may be flipped left to right (a step up becomes a step down).
+
+The generator (level_plan) picks chunks for a seed: the start, then the
+zone's chunks on a difficulty curve (rising toward the checkpoint, a hard
+one always followed by an easier one, never the same one twice running), a
+checkpoint, more chunks, then the goal. The same seed always builds the
+same level. Ground reaches down to the level's bottom; fall past it (a
+pit) and you splat.
+
+The LVL debug button builds a level from a new seed (and again, a new one).
+RST rebuilds the same seed; LAB, H2O and WRP go back to the sandbox.
+*/
+package game
+
+import "core:fmt"
+import "core:math"
+import "core:math/linalg"
+import sdl "vendor:sdl3"
+
+CHUNK_EDGE :: 3 // u of flat ground at both ends of every chunk
+MAX_LEVEL_CHUNKS :: 32
+
+Chunk_Kind :: enum u8 {
+	Start,
+	Plain, // the zone's chunks
+	Checkpoint, // a breather with a post
+	Goal,
+}
+
+// Building a chunk: where it goes and which way round.
+Chunk_Builder :: struct {
+	s:      ^State,
+	o:      Vec2, // the world point of the chunk's local (0, 0)
+	w:      f32,
+	rise:   f32, // the chunk's own rise (unflipped)
+	flip:   bool,
+	bottom: f32, // world y of the level's bottom: ground reaches down to it
+}
+
+Chunk :: struct {
+	name:      string,
+	kind:      Chunk_Kind,
+	diff:      int, // 1 (easy) .. 5
+	w:         f32,
+	rise:      f32, // the exit floor's y (local; negative = higher than the entry)
+	flippable: bool,
+	climb:     f32, // u: the biggest step up it asks for (checked against the jump)
+	gap:       f32, // u: the widest gap it asks you to jump (checked against the run)
+	build:     proc(c: ^Chunk_Builder),
+}
+
+Placed_Chunk :: struct {
+	chunk: int, // into CHUNKS
+	x, y:  f32, // world: its left edge, and its entry floor
+	flip:  bool,
+}
+
+Level :: struct {
+	on:      bool,
+	seed:    u32,
+	placed:  [MAX_LEVEL_CHUNKS]Placed_Chunk,
+	n:       int,
+	goal:    Vec2, // the goal ring's foot
+	done:    bool, // reached the goal
+	time:    f32,  // s of the run (stops at the goal)
+	fixed:   bool, // placed by hand (tests: one chunk between a start and a goal), not from the seed
+}
+
+// Local to world, flip included.
+cb_point :: proc(c: ^Chunk_Builder, p: Vec2) -> Vec2 {
+	x, y := p.x, p.y
+	if c.flip do x, y = c.w - x, y - c.rise
+	return c.o + {x, y}
+}
+
+cb_rect :: proc(c: ^Chunk_Builder, r: Rect) -> Rect {
+	a := cb_point(c, {r.x, r.y})
+	if c.flip do a.x -= r.w
+	return {a.x, a.y, r.w, r.h}
+}
+
+// Ground from x0 to x1 (local) with its top at y, reaching down to the
+// level's bottom.
+cb_ground :: proc(c: ^Chunk_Builder, x0, x1, top: f32) {
+	r := cb_rect(c, {x0, top, x1 - x0, 1})
+	r.h = c.bottom - r.y
+	add_solid(&c.s.room, r)
+}
+
+cb_solid :: proc(c: ^Chunk_Builder, r: Rect) {add_solid(&c.s.room, cb_rect(c, r))}
+cb_semi :: proc(c: ^Chunk_Builder, r: Rect) {add_semi(&c.s.room, cb_rect(c, r))}
+
+// Floor spikes from x0, n tiles of 1 u, on the floor at y.
+cb_spikes :: proc(c: ^Chunk_Builder, x0: f32, n: int, floor: f32) {
+	add_spikes(&c.s.room, cb_rect(c, {x0, floor - 0.45, f32(n), 0.45}), {0, -1})
+}
+
+// A walker (Smoothie, or Spiky) standing on the floor at y, pacing x0..x1.
+cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false) {
+	p := cb_point(c, {x, floor - 0.55})
+	a, b := cb_point(c, {x0, floor}).x, cb_point(c, {x1, floor}).x
+	spawn_enemy(c.s, {pos = p, x0 = min(a, b), x1 = max(a, b), spiked = spiked})
+}
+
+// The chunks --------------------------------------------------------------
+
+CHUNKS := [?]Chunk {
+	{name = "start", kind = .Start, w = 14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 14, 0)
+		c.s.room.start = cb_point(c, {3, -0.5})
+	}},
+	{name = "checkpoint", kind = .Checkpoint, w = 14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 14, 0)
+		add_checkpoint(&c.s.room, cb_point(c, {7, 0}))
+	}},
+	{name = "goal", kind = .Goal, w = 18, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 18, 0)
+		c.s.level.goal = cb_point(c, {11, 0})
+	}},
+	// A walk with a Smoothie pacing it.
+	{name = "smoothie walk", kind = .Plain, diff = 1, w = 20, flippable = true, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 20, 0)
+		cb_enemy(c, 12, 0, 7, 16)
+	}},
+	// A hill: up a step and down again.
+	{name = "hill", kind = .Plain, diff = 1, w = 24, climb = 2, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 8, 0)
+		cb_ground(c, 8, 16, -2)
+		cb_ground(c, 16, 24, 0)
+	}},
+	// One step up (flipped: one step down).
+	{name = "step", kind = .Plain, diff = 1, w = 18, rise = -3, flippable = true, climb = 3, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 8, 0)
+		cb_ground(c, 8, 18, -3)
+	}},
+	// A small gap.
+	{name = "small pit", kind = .Plain, diff = 1, w = 20, gap = 3, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 8, 0)
+		cb_ground(c, 11, 20, 0)
+	}},
+	// A big step: a full jump.
+	{name = "big step", kind = .Plain, diff = 2, w = 18, rise = -4.5, flippable = true, climb = 4.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 9, 0)
+		cb_ground(c, 9, 18, -4.5)
+	}},
+	// A wide gap: a running jump.
+	{name = "wide pit", kind = .Plain, diff = 2, w = 22, gap = 6, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 8, 0)
+		cb_ground(c, 14, 22, 0)
+	}},
+	// A strip of floor spikes to hop.
+	{name = "spike strip", kind = .Plain, diff = 2, w = 20, flippable = true, gap = 3, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 20, 0)
+		cb_spikes(c, 8, 3, 0)
+	}},
+	// Floating steps up over a pit.
+	{name = "floating stairs", kind = .Plain, diff = 3, w = 24, rise = -6, flippable = true, climb = 2.5, gap = 2, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_solid(c, {6, -2.5, 4, 1})
+		cb_solid(c, {12, -5, 4, 1})
+		cb_ground(c, 18, 24, -6)
+	}},
+	// Semisolid stepping stones over a wide pit.
+	{name = "semi bridge", kind = .Plain, diff = 3, w = 26, climb = 2.5, gap = 2.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 6, 0)
+		cb_semi(c, {7.5, -2.5, 4, 0.35})
+		cb_semi(c, {13.5, -2.5, 4, 0.35})
+		cb_ground(c, 20, 26, 0)
+	}},
+	// A Smoothie on a block between two spike strips.
+	{name = "spike moat", kind = .Plain, diff = 3, w = 22, flippable = true, climb = 2.5, gap = 3, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 22, 0)
+		cb_spikes(c, 6, 3, 0)
+		cb_ground(c, 9, 13, -2.5)
+		cb_enemy(c, 11, -2.5, 9.4, 12.6)
+		cb_spikes(c, 13, 3, 0)
+	}},
+}
+
+chunk_index :: proc(name: string) -> int {
+	for c, i in CHUNKS do if c.name == name do return i
+	return -1
+}
+
+// The generator ------------------------------------------------------------
+
+// A small fast PRNG (xorshift32), so a seed means the same level everywhere.
+Rng :: struct {
+	x: u32,
+}
+
+rng_next :: proc(g: ^Rng) -> u32 {
+	if g.x == 0 do g.x = 0x9E3779B9
+	g.x ~= g.x << 13
+	g.x ~= g.x >> 17
+	g.x ~= g.x << 5
+	return g.x
+}
+
+rng_int :: proc(g: ^Rng, n: int) -> int {return int(rng_next(g) % u32(max(n, 1)))}
+
+LEVEL_PLAIN_PER_HALF :: 4 // zone chunks before the checkpoint, and again after it
+LEVEL_FLOOR_SPAN :: 14 // u the floor may wander up or down from the start's
+
+// The chunks for a seed, placed: the start at x 0 with its floor at y 0.
+level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
+	g := Rng{seed ~ 0xA5A5_1234}
+	x, y: f32
+	place :: proc(out: ^[MAX_LEVEL_CHUNKS]Placed_Chunk, n: ^int, i: int, flip: bool, x, y: ^f32) {
+		c := CHUNKS[i]
+		out[n^] = {i, x^, y^, flip}
+		n^ += 1
+		x^ += c.w
+		y^ += flip ? -c.rise : c.rise
+	}
+	place(&out, &n, chunk_index("start"), false, &x, &y)
+	last := -1
+	prev_diff := 0
+	for half in 0 ..< 2 {
+		for k in 0 ..< LEVEL_PLAIN_PER_HALF {
+			// The curve: from 1 up toward 3 across each half (the second
+			// half a step harder), but never two hard ones running.
+			step := f32(k) / f32(LEVEL_PLAIN_PER_HALF - 1)
+			want := 1 + int(math.round(step * 2)) + half
+			if prev_diff >= 3 do want = min(want, 2)
+			want = clamp(want, 1, 3)
+			// The candidates: the right difficulty (or one easier), not the
+			// last one, and not taking the floor out of its span.
+			cands: [len(CHUNKS)]int
+			cand_flip: [len(CHUNKS)]bool
+			m := 0
+			for c, i in CHUNKS {
+				if c.kind != .Plain || i == last || c.diff > want || c.diff < want - 1 do continue
+				flip := c.flippable && rng_int(&g, 2) == 1
+				r := flip ? -c.rise : c.rise
+				if abs(y + r) > LEVEL_FLOOR_SPAN {
+					if !c.flippable do continue
+					flip = !flip // the other way round keeps it in bounds
+				}
+				cands[m], cand_flip[m] = i, flip
+				m += 1
+			}
+			if m == 0 do continue
+			j := rng_int(&g, m)
+			place(&out, &n, cands[j], cand_flip[j], &x, &y)
+			last, prev_diff = cands[j], CHUNKS[cands[j]].diff
+		}
+		place(&out, &n, chunk_index(half == 0 ? "checkpoint" : "goal"), false, &x, &y)
+		prev_diff = 0
+	}
+	return
+}
+
+build_level :: proc(s: ^State) {
+	r := &s.room
+	lv := &s.level
+	r^ = {}
+	if !lv.fixed do lv.placed, lv.n = level_plan(lv.seed)
+	lv.done, lv.time = false, 0
+	// The level's box: from above the highest floor to below the lowest.
+	lo_y, hi_y: f32
+	end_x: f32
+	for p in lv.placed[:lv.n] {
+		c := CHUNKS[p.chunk]
+		exit := p.y + (p.flip ? -c.rise : c.rise)
+		lo_y = min(lo_y, p.y, exit)
+		hi_y = max(hi_y, p.y, exit)
+		end_x = p.x + c.w
+	}
+	r.lo = {-2, lo_y - 26}
+	bottom := hi_y + 12
+	r.size = {end_x + 4, bottom - r.lo.y}
+	// Walls at both ends.
+	add_solid(r, {-2, r.lo.y, 2, r.size.y})
+	add_solid(r, {end_x, r.lo.y, 2, r.size.y})
+	for p in lv.placed[:lv.n] {
+		c := CHUNKS[p.chunk]
+		cb := Chunk_Builder{s = s, o = {p.x, p.y}, w = c.w, rise = c.rise, flip = p.flip, bottom = bottom}
+		c.build(&cb)
+	}
+	r.warp, r.water_spawn, r.lab, r.lab2, r.lab3 = r.start, r.start, r.start, r.start, r.start
+	merge_ground(r)
+	refresh_live(r)
+}
+
+// Ground pieces side by side at the same height become one (no seam to
+// see, or to catch a roll).
+merge_ground :: proc(r: ^Room) {
+	for merged := true; merged; {
+		merged = false
+		outer: for i in 0 ..< r.solid_n {
+			for j in 0 ..< r.solid_n {
+				a, b := r.solids[i], r.solids[j]
+				if i == j || abs(a.y - b.y) > 1e-3 || abs(a.h - b.h) > 1e-3 || abs(a.x + a.w - b.x) > 1e-3 do continue
+				r.solids[i].w += b.w
+				r.solids[j] = r.solids[r.solid_n - 1]
+				r.solid_n -= 1
+				merged = true
+				break outer
+			}
+		}
+	}
+}
+
+// A new seed from the old one and the clock.
+level_new_seed :: proc(s: ^State) -> u32 {
+	g := Rng{s.level.seed ~ u32(s.tick * 2654435761) ~ u32(s.frame_time * 1000)}
+	v := rng_next(&g) % 100000 // short enough to read off the screen and type back
+	return v == 0 ? 1 : v
+}
+
+// Into the level (or a new one), from the LVL button.
+start_level :: proc(s: ^State, seed: u32) {
+	stats := s.stats
+	s.enemies = {}
+	s.level.on, s.level.seed = true, seed
+	build_room(s)
+	s.life = {}
+	reset_ball(s)
+	s.stats = stats
+	note_input(s, "level: seed %v (%v chunks)", seed, s.level.n)
+}
+
+// A level of the given chunks in a row (tests), from the start.
+start_level_with :: proc(s: ^State, chunks: []int, flips: []bool) {
+	lv := &s.level
+	lv.n = 0
+	x, y: f32
+	for i, k in chunks {
+		c := CHUNKS[i]
+		lv.placed[lv.n] = {i, x, y, flips[k]}
+		lv.n += 1
+		x += c.w
+		y += flips[k] ? -c.rise : c.rise
+	}
+	lv.fixed = true
+	start_level(s, 0)
+	lv.fixed = false
+}
+
+// Back to the sandbox, for LAB, H2O and WRP.
+leave_level :: proc(s: ^State) {
+	if !s.level.on do return
+	s.level.on = false
+	s.enemies = {}
+	build_room(s)
+	s.life = {}
+}
+
+GOAL_REACH :: 0.9 // u from the ring's middle
+GOAL_H :: 2.6 // u: the ring floats this high over its foot
+
+level_tick :: proc(s: ^State, dt: f32) {
+	lv := &s.level
+	if !lv.on || lv.done do return
+	lv.time += dt
+	if s.life.dying do return
+	ring := lv.goal - {0, GOAL_H}
+	// Anywhere up its column counts: over the ring, through it, past the stem.
+	if abs(s.ball.pos.x - ring.x) < GOAL_REACH && s.ball.pos.y > ring.y - 8 && s.ball.pos.y < lv.goal.y {
+		lv.done = true
+		buzz(s, .Checkpoint)
+		note_input(s, "level: GOAL in %.1f s", lv.time)
+	}
+}
+
+// A pit: below the level's bottom is a splat.
+level_fell :: proc(s: ^State) -> bool {
+	return s.level.on && s.ball.pos.y > s.room.lo.y + s.room.size.y + 1
+}
+
+// The goal: a tall stem with a ring floating over it that slowly turns
+// (drawn as an ellipse that narrows and widens). Lit once reached.
+draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
+	lv := &s.level
+	if !lv.on do return
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	foot := world_to_px(s, lv.goal)
+	ring := world_to_px(s, lv.goal - {0, GOAL_H})
+	col := lv.done ? [4]f32{1, 0.95, 0.55, 1} : [4]f32{0.55, 0.95, 1, 0.95}
+	thick_line(r, foot, ring + {0, 1.0 * k}, 0.14 * k, {0.6, 0.65, 0.75, 0.8})
+	soft_ellipse(r, ring, {1.4 * k, 0}, {0, 1.4 * k}, {col.r, col.g, col.b, 0.25}, {col.r, col.g, col.b, 0})
+	wx := 0.95 * abs(math.cos(t * 1.6)) + 0.12
+	N :: 32
+	prev: Vec2
+	for i in 0 ..= N {
+		a := f32(i) / N * math.TAU
+		p := ring + Vec2{math.cos(a) * wx, math.sin(a)} * k
+		if i > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
+		prev = p
+	}
+}
+
+// The run's line in the overlay, and the banner at the goal (crisp, over
+// the pixelated scene).
+draw_level_banner :: proc(r: ^sdl.Renderer, s: ^State) {
+	lv := &s.level
+	if !lv.on || !lv.done do return
+	msg := fmt.ctprintf("GOAL  %.1f s   seed %v   (LVL: a new level)", lv.time, lv.seed)
+	ts := text_scale(s) * 8
+	w := f32(len(string(msg))) * ts
+	y := s.screen.y * 0.3
+	fill_rect(r, {s.screen.x * 0.5 - w * 0.5 - ts, y - ts}, {w + 2 * ts, 3 * ts}, {0, 0, 0, 0.55})
+	text(r, s, s.screen.x * 0.5 - w * 0.5, y, msg, {1, 0.95, 0.55, 1})
+}
+
+_ :: linalg

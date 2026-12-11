@@ -16,11 +16,11 @@ Rect :: struct {
 	x, y, w, h: f32,
 }
 
-MAX_SOLIDS :: 64
+MAX_SOLIDS :: 256
 MAX_WINDS :: 4
 MAX_CHECKPOINTS :: 12
-MAX_SPIKES :: 12
-MAX_SEMIS :: 8
+MAX_SPIKES :: 64
+MAX_SEMIS :: 48
 MAX_WATERS :: 6
 MAX_FLOWS :: 10
 MAX_BLOCKS :: 128
@@ -81,6 +81,10 @@ Room :: struct {
 }
 
 build_room :: proc(s: ^State) {
+	if s.level.on {
+		build_level(s)
+		return
+	}
 	r := &s.room
 	r^ = {}
 	r.lo = {-64, 0}

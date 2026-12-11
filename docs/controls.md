@@ -712,3 +712,31 @@ The overlay's **PIX** button (under WRP) cycles the block size: 4, 6, 0
 The synth's bit-crusher goes with it: `sound.crush` 0.75 (Mark's pick). The
 overlay's **CRU** button (under H2O) cycles it 1, 0 (clean), 0.25, 0.5,
 0.75, with a sound so you hear the change.
+
+## The generated level (LVL)
+
+The vertical slice's level is built by a seeded generator from hand-made
+chunks (`src/game/level.odin`). The overlay's **LVL** button (right of LAB)
+builds a level from a new seed and drops Squishy at its start; press it
+again for another. **RST** rebuilds the same seed; **LAB**, **H2O** and
+**WRP** go back to the sandbox. The seed shows in the overlay's input log
+and on the goal banner.
+
+- A chunk is a small room written in Odin, in its own coordinates (x from
+  0 to its width, y = 0 the floor you come in on). It lists its width, its
+  rise (where the floor leaves), its difficulty (1 to 5), whether it can be
+  flipped left to right, and the biggest step and gap it asks for. Every
+  chunk starts and ends with at least 3 u of ground, so any two join.
+- A level is: the start, four zone chunks, a checkpoint, four more, and
+  the goal. Difficulty climbs across each half, a hard chunk is always
+  followed by an easier one, the same chunk never comes twice running, and
+  the floor stays within 14 u of the start's.
+- Ground reaches down to the level's bottom; falling past it (a pit)
+  splats you back to the last checkpoint.
+- The goal is a stem with a turning ring over it. Pass anywhere through its
+  column to finish; the banner shows your time and the seed.
+- Checks (tests/kick/level_test.odin): 300 seeds are built and checked for
+  seams, the floor span, spawns in the open, the goal, and array sizes;
+  every chunk's steps and gaps are checked against the measured jump and
+  run; and a bot that just holds right and jumps at what's ahead beats
+  every difficulty 1 and 2 chunk, both ways round.

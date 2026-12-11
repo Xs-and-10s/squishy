@@ -12,7 +12,7 @@ package game
 import "core:math"
 import "core:math/linalg"
 
-MAX_ENEMIES :: 6
+MAX_ENEMIES :: 32
 
 Enemy :: struct {
 	alive:      bool,

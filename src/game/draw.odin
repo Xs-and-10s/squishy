@@ -38,6 +38,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_logic(r, s)
 	draw_spikes(r, s)
 	draw_checkpoints(r, s)
+	draw_goal(r, s)
 	draw_enemies(r, s)
 	if !s.life.dying {
 		draw_hang_glow(r, s)
@@ -54,6 +55,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	if pixelated do pixel_end(s, r)
 	s.camera = cam
 	draw_health(r, s)
+	draw_level_banner(r, s)
 	if s.tuning.debug_overlay do draw_overlay(r, s)
 	if s.tuning.debug_overlay do draw_tune(r, s)
 	sdl.RenderPresent(r)
@@ -155,7 +157,7 @@ draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 	// (camera_edge_margin): it's all solid.
 	far := s.room.lo + s.room.size
 	bottom := world_to_px(s, far).y
-	if bottom < s.screen.y do fill_rect(r, {0, bottom}, {s.screen.x, s.screen.y - bottom}, SOLID)
+	if bottom < s.screen.y && !s.level.on do fill_rect(r, {0, bottom}, {s.screen.x, s.screen.y - bottom}, SOLID)
 	left := world_to_px(s, s.room.lo).x
 	if left > 0 do fill_rect(r, {0, 0}, {left, s.screen.y}, SOLID)
 	right := world_to_px(s, far).x
@@ -391,7 +393,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

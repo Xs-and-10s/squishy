@@ -208,6 +208,7 @@ State :: struct {
 	audio_bluetooth: bool,
 	tune:        Tune, // the live tuning panel (tune.odin)
 	pixel:       Pixel_Target, // the pixelated look's low-res target (pixel.odin)
+	level:       Level, // the vertical slice's generated level (level.odin); off = the sandbox
 	stats:       struct {
 		kicks:     [Kick_Kind]int,
 		defeated:  int,
@@ -271,6 +272,7 @@ tick :: proc(s: ^State, dt: f32) {
 	enemies_tick(s, dt * w)
 	weights_tick(s, dt * w)
 	health_tick(s, dt)
+	level_tick(s, dt)
 	if !s.life.dying do haptics_tick(s, dt)
 	if !s.life.dying do camera_tick(s, dt)
 	sound_tick(s)
