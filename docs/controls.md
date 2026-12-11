@@ -766,10 +766,12 @@ and on the goal banner.
   followed by an easier one, the same chunk never comes twice running, and
   the floor stays within 14 u of the start's.
 - Chunks belong to a zone (`Zone`: Meadow, Cliffs, Lake, Storm) or to any.
-  A level runs the zones in order (`LEVEL_ZONES`: the Meadow, then the
-  Cliffs for now): each zone is 4 chunks and ends at a checkpoint (the
-  last one at the goal), each a step harder than the last. A zone's own
-  chunks are 3x likelier than the generic ones (`ZONE_WEIGHT`).
+  A level runs the zones in order (`LEVEL_ZONES`: the Meadow, the
+  Cliffs, then the Lake for now): each zone is 4 chunks and ends at a
+  checkpoint (the last one at the goal), each a step harder than the
+  last. A zone's own chunks are 3x likelier than the generic ones
+  (`ZONE_WEIGHT`), and a zone has at most one generic chunk
+  (`LEVEL_GENERIC_MAX`).
   Meadow chunks: a breakable wall, a Smoothie pair, a Smoothie on a mesa,
   a spring at the foot of a cliff, cloud steps over a pit, a semisolid
   climb, a crumbling bridge, and a wall climb (a cliff with a pillar
@@ -787,6 +789,21 @@ and on the goal banner.
   springs up two cliffs), spring gap (a spring throws you over a pit),
   cloud ladder, updraft cliff (13 u: go disc in the updraft and steer
   out over the top), wall chimney (wall jumps, no aids), crumble steps.
+- **The Lake** is swimming: pools between the banks, swum across and
+  hopped out of. Lake chunks: lake dip, fish pond, undertow (a current
+  along the bottom pushes you back: stay up in the still water; flipped,
+  it carries you), fountain step (an upwelling and its fountain throw you
+  up to a high bank), guarded fountain (the same, with a fish), deep dive
+  (a wall hangs into the water, too tall to jump: dive under it), fish
+  pair (two fish: one Shock won't freeze both).
+- **The fish** (the Lake's enemy, name to come) lives in one pool. While
+  Squishy is in its water it swims after him (`enemy.fish_speed` 3.5 u/s;
+  holding a direction swims 5, so you can outswim it), turning slowly
+  (`fish_turn`) so a quick dodge makes it overshoot. It can't be defeated
+  (Mark's call): nothing hurts it, and touching it hurts you. The Shock
+  freezes it for `fish_stun` (7 s): pale, still, its eye an x, sparks on
+  it, flickering as it thaws. Frozen, it's harmless: swim past. Out of
+  its water it drifts home (`fish_home`). Kicks never target one.
 - Ground reaches down to the level's bottom; falling past it (a pit)
   splats you back to the last checkpoint.
 - Landing on a Smoothie from a jump or a fall defeats it and pops you off

@@ -586,7 +586,7 @@ find_enemy :: proc(s: ^State, dir: Vec2) -> int {
 	cos_cone := math.cos(kt.cone * math.RAD_PER_DEG)
 	best, best_gap := -1, f32(math.F32_MAX)
 	for &e, i in s.enemies {
-		if !e.alive do continue
+		if !e.alive || e.fish do continue // (kicks don't reach a fish)
 		v := e.pos - b.pos
 		d := linalg.length(v)
 		if d < 1e-5 do continue

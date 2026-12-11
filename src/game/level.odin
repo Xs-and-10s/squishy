@@ -135,6 +135,23 @@ cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false) {
 	spawn_enemy(c.s, {pos = p, x0 = min(a, b), x1 = max(a, b), spiked = spiked})
 }
 
+// Water (its top is the surface).
+cb_water :: proc(c: ^Chunk_Builder, r: Rect) {add_water(&c.s.room, cb_rect(c, r))}
+
+// Moving water: its area placed like a rect, its sideways speed mirrored
+// when the chunk is flipped.
+cb_flow :: proc(c: ^Chunk_Builder, f: Flow) {
+	g := f
+	g.area = cb_rect(c, f.area)
+	if c.flip do g.vel.x = -g.vel.x
+	add_flow(&c.s.room, g)
+}
+
+// A Lake fish at home at (x, y) (local), in the water there.
+cb_fish :: proc(c: ^Chunk_Builder, x, y: f32) {
+	spawn_enemy(c.s, {pos = cb_point(c, {x, y}), fish = true})
+}
+
 // The chunks --------------------------------------------------------------
 
 CHUNKS := [?]Chunk {
@@ -321,6 +338,70 @@ CHUNKS := [?]Chunk {
 		cb_block(c, .Crumble, {11.5, -5, 3, 0.5})
 		cb_ground(c, 17, 24, -7.5)
 	}},
+
+	// Zone 3, the Lake: swim it (strokes, hops out at the far bank) -----
+	// A pool across the way: swim over and hop out.
+	{name = "lake dip", kind = .Plain, zone = .Lake, diff = 2, w = 22, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 6, 0)
+		cb_ground(c, 6, 16, 3.5)
+		cb_ground(c, 16, 22, 0)
+		cb_water(c, {6, 0.5, 10, 3})
+	}},
+	// A fish in the pond: outswim it, or Shock it and swim past while it's frozen.
+	{name = "fish pond", kind = .Plain, zone = .Lake, diff = 2, w = 26, flippable = true, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 6, 0)
+		cb_ground(c, 6, 20, 5)
+		cb_ground(c, 20, 26, 0)
+		cb_water(c, {6, 0.5, 14, 4.5})
+		cb_fish(c, 14, 3)
+	}},
+	// A current along the bottom: stay up in the still water at the top
+	// (flipped, it carries you).
+	{name = "undertow", kind = .Plain, zone = .Lake, diff = 2, w = 30, flippable = true, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 6, 0)
+		cb_ground(c, 6, 24, 5.5)
+		cb_ground(c, 24, 30, 0)
+		cb_water(c, {6, 0.5, 18, 5})
+		cb_flow(c, {kind = .Current, area = {6, 3, 18, 2.5}, vel = {-4, 0}})
+	}},
+	// An upwelling and its fountain throw you up to a high bank.
+	{name = "fountain step", kind = .Plain, zone = .Lake, diff = 2, w = 26, rise = -6, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 6, 0)
+		cb_ground(c, 6, 18, 5)
+		cb_ground(c, 18, 26, -6)
+		cb_water(c, {6, 0.5, 12, 4.5})
+		cb_flow(c, {kind = .Current, area = {14.5, 0.5, 3.5, 4.5}, vel = {0, -10}})
+		cb_flow(c, {kind = .Fountain, area = {14.5, -8, 3.5, 8.5}, vel = {0, -16}})
+	}},
+	// The fountain step with a fish circling the upwelling's foot.
+	{name = "guarded fountain", kind = .Plain, zone = .Lake, diff = 3, w = 26, rise = -6, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 6, 0)
+		cb_ground(c, 6, 18, 5)
+		cb_ground(c, 18, 26, -6)
+		cb_water(c, {6, 0.5, 12, 4.5})
+		cb_flow(c, {kind = .Current, area = {14.5, 0.5, 3.5, 4.5}, vel = {0, -10}})
+		cb_flow(c, {kind = .Fountain, area = {14.5, -8, 3.5, 8.5}, vel = {0, -16}})
+		cb_fish(c, 12, 3.5)
+	}},
+	// A wall hangs down into the lake, too tall to jump: dive under it.
+	// A fish waits on the far side.
+	{name = "deep dive", kind = .Plain, zone = .Lake, diff = 3, w = 26, flippable = true, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_ground(c, 5, 21, 7)
+		cb_ground(c, 21, 26, 0)
+		cb_water(c, {5, 0.5, 16, 6.5})
+		cb_solid(c, {12, -40, 1.5, 44}) // (down to y 4: a 3 u gap at the bottom)
+		cb_fish(c, 17, 4)
+	}},
+	// Two fish in a long pool: one Shock won't freeze both.
+	{name = "fish pair", kind = .Plain, zone = .Lake, diff = 3, w = 30, flippable = true, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_ground(c, 5, 25, 6)
+		cb_ground(c, 25, 30, 0)
+		cb_water(c, {5, 0.5, 20, 5.5})
+		cb_fish(c, 11, 2.5)
+		cb_fish(c, 19, 4)
+	}},
 }
 
 chunk_index :: proc(name: string) -> int {
@@ -347,8 +428,9 @@ rng_int :: proc(g: ^Rng, n: int) -> int {return int(rng_next(g) % u32(max(n, 1))
 
 LEVEL_PLAIN_PER_ZONE :: 4 // a zone's chunks, before its checkpoint (the last zone's: the goal)
 LEVEL_FLOOR_SPAN :: 20 // u the floor may wander up or down from the start's
-ZONE_WEIGHT :: 3 // a zone's own chunks are this much likelier than the generic ones
-LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs} // in order (the Lake and the Storm works come with their chunks)
+ZONE_WEIGHT :: 3 // a zone's own chunks are this much likelier than the generic ones...
+LEVEL_GENERIC_MAX :: 1 // ...and a zone has at most this many generic ones (so the Lake is mostly water)
+LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs, .Lake} // in order (the Storm works comes with its chunks)
 
 // The chunks for a seed, placed: the start at x 0 with its floor at y 0.
 level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
@@ -370,6 +452,7 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			place(&out, &n, i, false, &x, &y)
 			break
 		}
+		generic := 0
 		for k in 0 ..< LEVEL_PLAIN_PER_ZONE {
 			// The curve: from 1 up toward 3 across each zone (each zone a
 			// step harder than the last), but never two hard ones running.
@@ -388,6 +471,7 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			for c, i in CHUNKS {
 				if c.kind != .Plain || i == last || c.diff > want || c.diff < want - 1 do continue
 				if c.zone != .Any && c.zone != zone do continue
+				if c.zone == .Any && generic >= LEVEL_GENERIC_MAX do continue
 				flip := c.flippable && rng_int(&g, 2) == 1
 				r := flip ? -c.rise : c.rise
 				if abs(y + r) > LEVEL_FLOOR_SPAN {
@@ -403,6 +487,7 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			j := rng_int(&g, m)
 			place(&out, &n, cands[j], cand_flip[j], &x, &y)
 			last, prev_diff = cands[j], CHUNKS[cands[j]].diff
+			if CHUNKS[cands[j]].zone == .Any do generic += 1
 		}
 		place(&out, &n, chunk_index(zi == len(LEVEL_ZONES) - 1 ? "goal" : "checkpoint"), false, &x, &y)
 		prev_diff = 0

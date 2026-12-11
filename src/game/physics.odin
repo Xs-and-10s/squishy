@@ -277,7 +277,7 @@ ledge_pop :: proc(s: ^State) {
 			target := Vec2{edge + toward * 0.1, rect.y - r - 0.001}
 			if overlaps_any(s, target, r - 0.02) do continue
 			for &e, i in s.enemies {
-				if !e.alive || linalg.length(e.pos - target) > r + s.tuning.enemy.radius + 0.2 do continue
+				if !e.alive || e.fish || linalg.length(e.pos - target) > r + s.tuning.enemy.radius + 0.2 do continue
 				if e.spiked {
 					if e.contact_cd == 0 {
 						e.contact_cd = s.tuning.enemy.contact_cd

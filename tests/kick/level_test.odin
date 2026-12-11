@@ -1,6 +1,7 @@
 package kick_test
 
 import "core:testing"
+import "core:math/linalg"
 import game "../../src/game"
 
 // Is there ground with its top at y, under x (within a rect, not at its
@@ -61,8 +62,9 @@ level_many_seeds_check :: proc(t: ^testing.T) {
 		if !testing.expectf(t, lv.n >= 9, "seed %v: %v chunks", seed, lv.n) do return
 		first, last := game.CHUNKS[lv.placed[0].chunk], game.CHUNKS[lv.placed[lv.n - 1].chunk]
 		testing.expectf(t, first.kind == .Start && last.kind == .Goal, "seed %v: start to goal", seed)
-		testing.expectf(t, r.checkpoint_n == 1, "seed %v: one checkpoint (%v)", seed, r.checkpoint_n)
+		testing.expectf(t, r.checkpoint_n == len(game.LEVEL_ZONES) - 1, "seed %v: a checkpoint between zones (%v)", seed, r.checkpoint_n)
 		testing.expect(t, r.solid_n < game.MAX_SOLIDS && r.spike_n < game.MAX_SPIKES && r.semi_n < game.MAX_SEMIS, "room arrays")
+		testing.expect(t, r.water_n < game.MAX_WATERS && r.flow_n < game.MAX_FLOWS, "room water arrays")
 		for i in 0 ..< lv.n {
 			p := lv.placed[i]
 			c := game.CHUNKS[p.chunk]
@@ -80,6 +82,11 @@ level_many_seeds_check :: proc(t: ^testing.T) {
 		testing.expectf(t, !inside_solid(s, r.start), "seed %v: start in the open", seed)
 		for e in s.enemies {
 			if !e.alive do continue
+			if e.fish {
+				_, wet := game.water_at(s, e.pos)
+				testing.expectf(t, wet && !inside_solid(s, e.pos), "seed %v: fish at %v in open water", seed, e.pos)
+				continue
+			}
 			testing.expectf(t, !inside_solid(s, e.pos), "seed %v: enemy at %v in the open", seed, e.pos)
 			testing.expectf(t, inside_solid(s, e.pos + {0, 0.7}), "seed %v: enemy at %v on the ground", seed, e.pos)
 		}
@@ -152,11 +159,24 @@ level_pit_and_goal :: proc(t: ^testing.T) {
 // Gives up after secs. Returns whether it reached the goal.
 level_bot :: proc(s: ^game.State, secs: f32) -> bool {
 	r := &s.room
+	stroke_t: f32
 	for t := f32(0); t < secs; t += DT {
 		if s.level.done || s.ball.pos.x > s.level.goal.x do return true // (past the goal: the ring's timing isn't the bot's job)
 		b := &s.ball
 		s.key_move = 1
 		rad := s.tuning.ball.radius
+		if b.in_water {
+			// Swimming: hold right and stroke up and on (NE) now and then
+			// (at the surface that hops out); Shock a fish that comes near.
+			stroke_t += DT
+			if stroke_t > 0.35 {
+				stroke_t = 0
+				game.handle_gesture(s, {kind = .Swipe, dir = {0.7071, -0.7071}, len = 1000})
+			}
+			for e in s.enemies do if e.alive && e.fish && e.stun == 0 && linalg.length(e.pos - b.pos) < 2.5 do game.shock(s)
+			game.tick(s, DT)
+			continue
+		}
 		foot := b.pos.y + rad
 		// On the ground, or just over it (a landing bounce): a swipe kicks the ground.
 		near := b.grounded || (inside_solid(s, {b.pos.x, foot + 0.5}) && b.vel.y > -3)

@@ -239,6 +239,10 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 	for e in s.enemies {
 		if !e.alive do continue
 		p := world_to_px(s, e.pos)
+		if e.fish {
+			draw_fish(r, s, e, p, rad)
+			continue
+		}
 		col := e.spiked ? [4]f32{0.85, 0.25, 0.3, 1} : [4]f32{0.95, 0.6, 0.2, 1}
 		if e.flash > 0 do col = {1, 1, 1, 1}
 		if e.spiked {
@@ -265,6 +269,59 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 		for i in 0 ..< e.hp {
 			disc_fill(r, p + {(f32(i) - f32(e.hp - 1) * 0.5) * rad * 0.5, -rad * 1.7}, rad * 0.12, {1, 1, 1, 0.6})
 		}
+	}
+}
+
+// A Lake fish: a lime teardrop (it reads against the blue water and the
+// blue goo) with a forked tail that beats as it swims, a fin on its back
+// and a big eye. Frozen by the Shock: pale, still, with sparks crawling on
+// it and its eye an x, flickering as it's about to thaw.
+draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
+	frozen := e.stun > 0
+	t := f32(s.world_time)
+	col := [4]f32{0.72, 0.92, 0.22, 1}
+	if frozen do col = {0.82, 0.95, 0.9, 1}
+	if frozen && e.stun < 1.2 && int(s.frame_time * 10) % 2 == 0 do col = {0.72, 0.92, 0.22, 1} // thawing
+	if e.flash > 0 do col = {1, 1, 1, 1}
+	dark := sdl.FColor{col.r * 0.7, col.g * 0.7, col.b * 0.7, 1}
+	f := e.facing
+	beat := frozen ? 0 : math.sin(t * 9) * 0.35
+	// The tail: a forked fan behind it.
+	root := p + {-f * rad * 0.9, 0}
+	for side in ([2]f32{-1, 1}) {
+		tip := root + {-f * rad * 0.9, (side * 0.55 + beat) * rad}
+		v := [3]sdl.Vertex{
+			{position = {root.x, root.y - rad * 0.2}, color = dark},
+			{position = {root.x, root.y + rad * 0.2}, color = dark},
+			{position = {tip.x, tip.y}, color = dark},
+		}
+		sdl.RenderGeometry(r, nil, &v[0], 3, nil, 0)
+	}
+	// The fin on its back.
+	fin := [3]sdl.Vertex{
+		{position = {p.x - f * rad * 0.1, p.y - rad * 0.6}, color = dark},
+		{position = {p.x - f * rad * 0.7, p.y - rad * 0.45}, color = dark},
+		{position = {p.x - f * rad * 0.55, p.y - rad * 1.05}, color = dark},
+	}
+	sdl.RenderGeometry(r, nil, &fin[0], 3, nil, 0)
+	// The body: a round head and a narrower back.
+	disc_fill(r, p + {-f * rad * 0.45, 0}, rad * 0.62, col)
+	disc_fill(r, p + {f * rad * 0.1, 0}, rad * 0.78, col)
+	eye := p + {f * rad * 0.4, -rad * 0.18}
+	disc_fill(r, eye, rad * 0.24, {1, 1, 1, 1})
+	if frozen {
+		k := rad * 0.14
+		thick_line(r, eye - {k, k}, eye + {k, k}, max(rad * 0.08, thin_line(s)), {0.05, 0.05, 0.1, 1})
+		thick_line(r, eye + {-k, k}, eye + {k, -k}, max(rad * 0.08, thin_line(s)), {0.05, 0.05, 0.1, 1})
+		// Sparks crawling over it.
+		flick := int(s.frame_time * 20)
+		for i in 0 ..< 3 {
+			a := spark_rand(i * 13 + flick) * math.TAU
+			q := p + Vec2{math.cos(a), math.sin(a)} * rad * 0.9
+			bolt(r, p, q, 3, i * 7 + flick, 0.2, max(rad * 0.06, thin_line(s)), {0.8, 0.97, 1, 0.8})
+		}
+	} else {
+		disc_fill(r, eye + {f * rad * 0.07, 0}, rad * 0.11, {0.05, 0.05, 0.1, 1})
 	}
 }
 
