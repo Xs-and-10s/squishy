@@ -70,6 +70,8 @@
     water_muffle: 900,    // Hz: underwater the mix is low-passed to this
     crush: 0.75,          // 0..1: bit-crush the mix (fewer levels and samples), for the pixel look:
                           // 0.75 picked by Mark. The CRU debug button cycles 0, 0.25 .. 1
+    music: 0.5,           // the zone tunes (music.odin) this loud (0 = off); they fade out over
+                          // each checkpoint between zones, and the next zone's fades in
   },
 
   // Touch gestures (docs/controls.md).

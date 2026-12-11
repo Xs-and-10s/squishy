@@ -2,7 +2,10 @@
 Writes every event's sound, one after another, to a WAV file, to listen to
 the vocabulary without the game (16-bit mono, game.SYNTH_RATE).
 
-	odin run tools/sfx -- <out.wav> [crush]
+	odin run tools/sfx -- <out.wav> [crush] [music]
+
+With "music": the zone tunes instead, each for 9 s, changing tune as a
+level does (fading through silence).
 */
 package sfx
 
@@ -20,6 +23,19 @@ main :: proc() {
 	game.synth_init(sy, t)
 	gap := game.SYNTH_RATE * 9 / 10
 	samples: [dynamic]i16
+	if len(os.args) > 3 && os.args[3] == "music" {
+		sec := make([]f32, game.SYNTH_RATE)
+		for z in ([]game.Zone{.Meadow, .Cliffs, .Lake, .Storm}) {
+			fmt.printfln("%5.1f s  %v", f32(len(samples)) / game.SYNTH_RATE, z)
+			sy.bed = {tune = f32(z), music = 1}
+			for _ in 0 ..< 9 {
+				game.synth_render(sy, sec)
+				for x in sec do append(&samples, i16(clamp(x, -1, 1) * 32767))
+			}
+		}
+		write_wav(out, samples[:])
+		return
+	}
 	buf := make([]f32, gap)
 	for k in game.Buzz {
 		game.synth_event(sy, k)
@@ -41,6 +57,10 @@ main :: proc() {
 	game.synth_render(sy, buf)
 	for x in buf do append(&samples, i16(clamp(x, -1, 1) * 32767))
 
+	write_wav(out, samples[:])
+}
+
+write_wav :: proc(out: string, samples: []i16) {
 	data := len(samples) * 2
 	h: [dynamic]u8
 	put :: proc(h: ^[dynamic]u8, v: u32, n: int) {for i in 0 ..< n do append(h, u8(v >> uint(8 * i)))}

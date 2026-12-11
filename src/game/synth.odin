@@ -59,6 +59,8 @@ Sound_Bed :: struct {
 	rumble:   f32, // 1 while a gate moves
 	rain:     f32, // 0..1: rain (1 in it, less the farther away)
 	shock:    f32, // 0..1: the shock charging (a rising electric buzz)
+	music:    f32, // 0..1: the music's level (it fades slowly: music.odin)...
+	tune:     f32, // ...and which tune (a Zone; changes only once faded out)
 }
 
 Synth :: struct {
@@ -72,6 +74,7 @@ Synth :: struct {
 	drone_ph, drone_ph2, drone_ph3, drone_y, rumble_ph: f32,
 	shock_ph, shock_am, shock_y: f32,
 	rain_y, rain_y2, drop_env, drop_f, drop_ph: f32,
+	music:    Music,
 	// Master.
 	master_y: f32,
 	hold:     f32, // the crusher's held sample...
@@ -103,7 +106,6 @@ synth_voice :: proc(sy: ^Synth, v: Voice) {
 	sy.voices[free >= 0 ? free : oldest] = nv
 }
 
-@(private = "file")
 noise :: proc(sy: ^Synth) -> f32 {
 	x := sy.rng
 	x ~= x << 13
@@ -179,9 +181,13 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		n.rumble += (b.rumble - n.rumble) * ease
 		n.rain += (b.rain - n.rain) * ease
 		n.shock += (b.shock - n.shock) * min(ease * 4, 1) // (snappy: it stops when you let go)
+		// The music fades over ~1.5 s, and to silence first when the tune changes.
+		want_music := Zone(clamp(int(b.tune), 0, len(Zone) - 1)) == sy.music.playing ? b.music : 0
+		n.music += (want_music - n.music) * lp_k(0.35)
 
 		mix: f32
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)
+		if t.music > 0 && (n.music > 0.0005 || b.music > 0) do mix += music_sample(sy, dt) * n.music * t.music
 
 		// Rolling: soft grit, brighter the faster you go.
 		if n.roll > 0.001 {
