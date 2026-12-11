@@ -147,7 +147,7 @@ cb_flow :: proc(c: ^Chunk_Builder, f: Flow) {
 	add_flow(&c.s.room, g)
 }
 
-// A Lake fish at home at (x, y) (local), in the water there.
+// A Lake fish (Nibbly) at home at (x, y) (local), in the water there.
 cb_fish :: proc(c: ^Chunk_Builder, x, y: f32) {
 	spawn_enemy(c.s, {pos = cb_point(c, {x, y}), fish = true})
 }
@@ -347,7 +347,7 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 16, 22, 0)
 		cb_water(c, {6, 0.5, 10, 3})
 	}},
-	// A fish in the pond: outswim it, or Shock it and swim past while it's frozen.
+	// Nibbly in the pond: outswim it, or Shock it and swim past while it's frozen.
 	{name = "fish pond", kind = .Plain, zone = .Lake, diff = 2, w = 26, flippable = true, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 6, 0)
 		cb_ground(c, 6, 20, 5)
@@ -373,7 +373,7 @@ CHUNKS := [?]Chunk {
 		cb_flow(c, {kind = .Current, area = {14.5, 0.5, 3.5, 4.5}, vel = {0, -10}})
 		cb_flow(c, {kind = .Fountain, area = {14.5, -8, 3.5, 8.5}, vel = {0, -16}})
 	}},
-	// The fountain step with a fish circling the upwelling's foot.
+	// The fountain step with a Nibbly circling the upwelling's foot.
 	{name = "guarded fountain", kind = .Plain, zone = .Lake, diff = 3, w = 26, rise = -6, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 6, 0)
 		cb_ground(c, 6, 18, 5)
@@ -384,7 +384,7 @@ CHUNKS := [?]Chunk {
 		cb_fish(c, 12, 3.5)
 	}},
 	// A wall hangs down into the lake, too tall to jump: dive under it.
-	// A fish waits on the far side.
+	// A Nibbly waits on the far side.
 	{name = "deep dive", kind = .Plain, zone = .Lake, diff = 3, w = 26, flippable = true, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 5, 0)
 		cb_ground(c, 5, 21, 7)
@@ -393,7 +393,7 @@ CHUNKS := [?]Chunk {
 		cb_solid(c, {12, -40, 1.5, 44}) // (down to y 4: a 3 u gap at the bottom)
 		cb_fish(c, 17, 4)
 	}},
-	// Two fish in a long pool: one Shock won't freeze both.
+	// Two Nibblies in a long pool: one Shock won't freeze both.
 	{name = "fish pair", kind = .Plain, zone = .Lake, diff = 3, w = 30, flippable = true, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 5, 0)
 		cb_ground(c, 5, 25, 6)

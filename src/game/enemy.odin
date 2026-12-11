@@ -276,7 +276,7 @@ bump_off :: proc(s: ^State, n: Vec2) {
 }
 
 /*
-The Lake fish (Mark's third enemy): it lives in one pool of water and swims
+Nibbly, the Lake fish (Mark's third enemy): it lives in one pool of water and swims
 after Squishy while he's in that water, turning slowly (enemy.fish_turn),
 so a quick dodge makes it overshoot. It can't be defeated: nothing hurts
 it, and touching it hurts you. The Shock freezes it for enemy.fish_stun s

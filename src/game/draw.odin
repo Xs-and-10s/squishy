@@ -272,7 +272,7 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 	}
 }
 
-// A Lake fish: a lime teardrop (it reads against the blue water and the
+// Nibbly, the Lake fish: a lime teardrop (it reads against the blue water and the
 // blue goo) with a forked tail that beats as it swims, a fin on its back
 // and a big eye. Frozen by the Shock: pale, still, with sparks crawling on
 // it and its eye an x, flickering as it's about to thaw.

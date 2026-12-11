@@ -307,7 +307,7 @@
     stun: 0.5,
     respawn: 2.0,
     contact_cd: 0.4,
-    // The Lake fish: it swims after Squishy while he's in its water, can't
+    // Nibbly, the Lake fish: it swims after Squishy while he's in its water, can't
     // be defeated, and the Shock freezes it (escape while it's frozen).
     fish_speed: 3.5,      // u/s (holding a direction swims 5: you can outswim it)
     fish_turn: 2.5,       // 1/s: how quickly it turns toward you (low: it overshoots)

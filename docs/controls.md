@@ -793,10 +793,10 @@ and on the goal banner.
   hopped out of. Lake chunks: lake dip, fish pond, undertow (a current
   along the bottom pushes you back: stay up in the still water; flipped,
   it carries you), fountain step (an upwelling and its fountain throw you
-  up to a high bank), guarded fountain (the same, with a fish), deep dive
+  up to a high bank), guarded fountain (the same, with a Nibbly), deep dive
   (a wall hangs into the water, too tall to jump: dive under it), fish
-  pair (two fish: one Shock won't freeze both).
-- **The fish** (the Lake's enemy, name to come) lives in one pool. While
+  pair (two Nibblies: one Shock won't freeze both).
+- **Nibbly**, the Lake fish (the Lake's enemy; `Enemy.fish` in the code), lives in one pool. While
   Squishy is in its water it swims after him (`enemy.fish_speed` 3.5 u/s;
   holding a direction swims 5, so you can outswim it), turning slowly
   (`fish_turn`) so a quick dodge makes it overshoot. It can't be defeated
