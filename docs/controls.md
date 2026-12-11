@@ -712,6 +712,21 @@ page.
 - **Pierce:** a Hang Tap air dash plowing through an enemy adds a rumble
   (haptic and sound).
 
+## Enemy deaths (juice pass 2, part 2)
+
+All under `juice` too, and off with JUI.
+
+- **Hit bits:** a hit that doesn't defeat throws `bits` 6 bits the way it was hit.
+- **Fruit pop:** a defeat bursts `pop_bits` 14 drops of juice (orange, or red
+  for a Spiky) with a wet pop, and leaves the skin as a corpse. The corpse
+  falls, lands and flattens over `corpse_flat` 0.12 s, with x eyes; a Spiky's
+  spikes wilt.
+- **Corpses** (`corpses`) stay after the enemy comes back, but not after
+  Squishy respawns or the room is rebuilt. At most 8; the oldest goes first.
+- **Nibbly:** frozen by the Shock, it rolls belly-up and floats up at
+  `fish_float` 0.8 u/s until it thaws. Every `bubbles` 2.5 s it breathes out a
+  few bubbles that wiggle side to side as they rise and pop at the surface.
+
 ## Live tuning (TUN)
 
 The debug overlay's TUN button opens a live tuning panel for the movement

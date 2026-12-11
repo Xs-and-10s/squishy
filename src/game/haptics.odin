@@ -66,6 +66,7 @@ Buzz :: enum u8 {
 	Break_Ice,    // floating ice shatters
 	Rain_Start,   // a dark cloud starts raining
 	Pierce,       // a Hang Tap dash plows through an enemy (juice.odin)
+	Fruit_Pop,    // a defeated enemy pops like a fruit (deaths.odin)
 }
 
 // One tap or buzz, at strength.
@@ -194,6 +195,9 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 	case .Rain_Start:
 		// Far thunder.
 		haptic(s, 0.3, 0.05, 0.05, 0.4)
+	case .Fruit_Pop:
+		// A soft wet squelch, under the hit's crack.
+		haptic(s, 0.45, 0.3, 0.04, 0.06)
 	case .Pierce:
 		// Tearing through: a deep rumble under the hit, dying away.
 		haptic(s, 0.9, 0.25, 0.02, 0.16)

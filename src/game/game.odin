@@ -182,6 +182,7 @@ State :: struct {
 	cam:         Camera, // the camera's own state (camera.odin)
 	life:        Life,   // health, checkpoint, the splat (health.odin)
 	impact:      Impact, // hit-stop, shake, flash (juice.odin)
+	remains:     Remains, // hit bits, popped juice, corpses, bubbles (deaths.odin)
 	shards:      [SHARD_N]Shard, // bits of broken blocks (blocks.odin)
 	shard_next:  int,
 
@@ -294,6 +295,7 @@ tick :: proc(s: ^State, dt: f32) {
 	movers_tick(s, dt * w)
 	if !s.life.dying do ball_tick(s, dt * hit)
 	enemies_tick(s, dt * w)
+	remains_tick(s, dt * w)
 	weights_tick(s, dt * w)
 	health_tick(s, dt)
 	level_tick(s, dt)

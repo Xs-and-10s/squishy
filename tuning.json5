@@ -443,6 +443,12 @@
     squash_time: 0.2,     // ...over this many s
     ring: 1.6,            // u the knockback ring spreads to...
     ring_time: 0.15,      // ...in this many s, fading
+    bits: 6,              // bits a hit throws off an enemy (deaths.odin)
+    pop_bits: 14,         // drops of juice a defeated enemy bursts into...
+    corpses: true,        // ...leaving its skin, flattened (they outlast its respawn, not Squishy's)...
+    corpse_flat: 0.12,    // ...s it takes to flatten once it lands
+    fish_float: 0.8,      // u/s a frozen Nibbly floats up, belly-up (0 = stays put, upright)
+    bubbles: 2.5,         // s between Nibbly's breaths of bubbles (0 = none)
   },
   health: {
     hits: 2,              // hits you can take; the last sends you to the checkpoint

@@ -45,7 +45,9 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_goal(r, s)
 	draw_shrine_back(r, s)
 	draw_disc_pickup(r, s)
+	draw_corpses(r, s)
 	draw_enemies(r, s)
+	draw_bits(r, s)
 	draw_impact_rings(r, s)
 	if !s.life.dying {
 		draw_hang_glow(r, s)
@@ -257,7 +259,7 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 			draw_fish(r, s, e, p, rad)
 			continue
 		}
-		col := e.spiked ? [4]f32{0.85, 0.25, 0.3, 1} : [4]f32{0.95, 0.6, 0.2, 1}
+		col := enemy_color(e)
 		if e.flash > 0 do col = {1, 1, 1, 1}
 		if e.spiked {
 			for i in 0 ..< 8 {
@@ -300,10 +302,11 @@ draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
 	dark := sdl.FColor{col.r * 0.7, col.g * 0.7, col.b * 0.7, 1}
 	f := e.facing
 	beat := frozen ? 0 : math.sin(t * 9) * 0.35
+	fy := math.cos(e.roll * math.PI) // rolling belly-up when frozen (1 upright, -1 belly-up)
 	// The tail: a forked fan behind it.
 	root := p + {-f * rad * 0.9, 0}
 	for side in ([2]f32{-1, 1}) {
-		tip := root + {-f * rad * 0.9, (side * 0.55 + beat) * rad}
+		tip := root + {-f * rad * 0.9, (side * 0.55 + beat) * rad * fy}
 		v := [3]sdl.Vertex{
 			{position = {root.x, root.y - rad * 0.2}, color = dark},
 			{position = {root.x, root.y + rad * 0.2}, color = dark},
@@ -313,15 +316,15 @@ draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
 	}
 	// The fin on its back.
 	fin := [3]sdl.Vertex{
-		{position = {p.x - f * rad * 0.1, p.y - rad * 0.6}, color = dark},
-		{position = {p.x - f * rad * 0.7, p.y - rad * 0.45}, color = dark},
-		{position = {p.x - f * rad * 0.55, p.y - rad * 1.05}, color = dark},
+		{position = {p.x - f * rad * 0.1, p.y - rad * 0.6 * fy}, color = dark},
+		{position = {p.x - f * rad * 0.7, p.y - rad * 0.45 * fy}, color = dark},
+		{position = {p.x - f * rad * 0.55, p.y - rad * 1.05 * fy}, color = dark},
 	}
 	sdl.RenderGeometry(r, nil, &fin[0], 3, nil, 0)
 	// The body: a round head and a narrower back.
 	disc_fill(r, p + {-f * rad * 0.45, 0}, rad * 0.62, col)
 	disc_fill(r, p + {f * rad * 0.1, 0}, rad * 0.78, col)
-	eye := p + {f * rad * 0.4, -rad * 0.18}
+	eye := p + {f * rad * 0.4, -rad * 0.18 * fy}
 	disc_fill(r, eye, rad * 0.24, {1, 1, 1, 1})
 	if frozen {
 		k := rad * 0.14
