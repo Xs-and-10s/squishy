@@ -176,6 +176,11 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Square, f0 = 130, f1 = 55, dur = 0.45, gain = 0.3, lp = 2400, wobble = 0.35, wobble_hz = 60})
 		v(sy, {wave = .Saw, f0 = 65, f1 = 45, dur = 0.4, gain = 0.25, lp = 900, wobble = 0.2, wobble_hz = 30})
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.35, gain = 0.2, lp = 3000, attack = 0.02})
+		// ...and a sizzle trailing off (Mark): bright fizzing hiss in bursts.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.7, gain = 0.14, hp = 4500, attack = 0.03, curve = 1.5})
+		for k in 0 ..< 5 {
+			v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.06, gain = 0.12, hp = 3500, delay = 0.05 + 0.11 * f32(k), curve = 3})
+		}
 	case .Spring:
 		// A big boing.
 		v(sy, {wave = .Sine, f0 = 150, f1 = 900, dur = 0.26, gain = 0.45, wobble = 0.12, wobble_hz = 24})
