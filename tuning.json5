@@ -44,6 +44,16 @@
                           // moving Squishy lands)
   debug_overlay: true,    // finger rings, move line, gesture/kick log (F1 on desktop)
   haptics: true,          // iPhone only
+  // The haptic vocabulary (haptics.odin): every event its own pattern.
+  haptic: {
+    strength: 1,          // everything times this
+    roll: 0.18,           // rolling texture: a tick this strong at full speed...
+    roll_speed: 4,        // ...from this speed (u/s)...
+    roll_tick: 1.4,       // ...one every this many u rolled (none on ice)
+    heartbeat: 0.4,       // the Hang Tap's slow motion: a heartbeat this strong...
+    heartbeat_every: 0.45, // ...every this many s (real time)
+    tick: 0.3,            // a button's countdown: a tick this strong each second (4 a second at the end)
+  },
 
   // Touch gestures (docs/controls.md).
   gestures: {

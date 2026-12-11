@@ -167,11 +167,6 @@ Kind_Or_Kick :: union {
 	gestures.Kind,
 }
 
-Haptic :: struct {
-	intensity, sharpness: f32,
-}
-
-MAX_HAPTICS :: 8
 LOG_N :: 6
 
 State :: struct {
@@ -203,6 +198,7 @@ State :: struct {
 	last_tilt:   f32,
 	haptics:     [MAX_HAPTICS]Haptic,
 	haptic_n:    int,
+	haptic_state: Haptic_State, // the ongoing ones (haptics.odin)
 	stats:       struct {
 		kicks:     [Kick_Kind]int,
 		defeated:  int,
@@ -264,6 +260,7 @@ tick :: proc(s: ^State, dt: f32) {
 	if !s.life.dying do ball_tick(s, dt)
 	enemies_tick(s, dt * w)
 	health_tick(s, dt)
+	if !s.life.dying do haptics_tick(s, dt)
 	if !s.life.dying do camera_tick(s, dt)
 }
 
@@ -279,12 +276,6 @@ view_size :: proc(s: ^State) -> Vec2 {
 
 world_to_px :: proc(s: ^State, p: Vec2) -> Vec2 {
 	return (p - s.camera) * px_per_u(s) + s.screen * 0.5
-}
-
-haptic :: proc(s: ^State, intensity, sharpness: f32) {
-	if !s.tuning.haptics || s.haptic_n >= MAX_HAPTICS do return
-	s.haptics[s.haptic_n] = {intensity, sharpness}
-	s.haptic_n += 1
 }
 
 take_haptics :: proc(s: ^State) -> []Haptic {

@@ -436,7 +436,7 @@ start_hang :: proc(s: ^State) -> bool {
 	b.jump_base = 0
 	log_event(s, Kick_Kind.Hang, b.pos)
 	look_impact(&s.look, {0, -1}, 6, s.tuning.look)
-	haptic(s, 0.5, 0.9)
+	buzz(s, .Hang)
 	return true
 }
 
@@ -531,7 +531,20 @@ finish_kick :: proc(s: ^State, kind: Kick_Kind, point, normal, dir: Vec2) {
 	case:
 		look_kick(&s.look, dir, 1, s.tuning.look)
 	}
-	haptic(s, kind == .Enemy ? 1 : 0.7, kind == .Enemy ? 0.9 : 0.5)
+	#partial switch kind {
+	case .Enemy:                                  buzz(s, .Enemy_Hit)
+	case .Ground, .Jump_Fallback, .Surface_Hop:   buzz(s, .Jump)
+	case .Super_Jump:                             buzz(s, .Hang_Move)
+	case .Double_Jump:                            buzz(s, .Double_Jump)
+	case .Same_Wall_Jump, .Oppo_Wall_Jump:        buzz(s, .Wall_Jump)
+	case .Hang_High_Jump, .Hang_Oblique_Jump, .Thump: buzz(s, .Hang_Move)
+	case .Air_Dash, .Ground_Dash, .Hang_Dash:     buzz(s, .Dash)
+	case .Spring_Boost:                           buzz(s, .Spring)
+	case .Drop:                                   buzz(s, .Back_To_Ball)
+	case .Stroke:                                 haptic(s, 0.25, 0.5)
+	case .Break, .Switch:                         // (the block's own)
+	case:                                         buzz(s, .Kick)
+	}
 }
 
 // S (or SE/SW) standing on a semisolid platform: drop through it (SE/SW

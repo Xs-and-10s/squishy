@@ -34,7 +34,7 @@ water_tick :: proc(s: ^State, dt: f32) {
 		b.vel *= Vec2{wt.entry_keep_x, wt.entry_keep_y}
 		b.burst_t, b.hang_t = 0, 0 // no hang tap in water (the shock instead)
 		b.charge_finger, b.charge_t = 0, 0
-		if abs(b.vel.y) > 4 do haptic(s, 0.5, 0.2)
+		if abs(b.vel.y) > 4 do buzz(s, .Water_In, abs(b.vel.y) / 15)
 	}
 	b.in_water = in_water
 	// A swipe that keeps going strokes again (gestures.chain_pt).
@@ -43,7 +43,7 @@ water_tick :: proc(s: ^State, dt: f32) {
 	if !b.shock_shown && shock_build(s) > 0 {
 		// Stage 2 begins: a light tick, so you know it fires on the lift.
 		b.shock_shown = true
-		haptic(s, 0.3, 0.9)
+		buzz(s, .Shock_Ready)
 	}
 	if b.shock_fx >= 0 do b.shock_fx += dt
 	if in_water {
@@ -147,7 +147,7 @@ shock :: proc(s: ^State) -> bool {
 	s.stats.kicks[.Shock] += 1
 	log_event(s, Kick_Kind.Shock, b.pos, {})
 	look_impact(&s.look, {0, -1}, 8, s.tuning.look)
-	haptic(s, 1, 1)
+	buzz(s, .Shock)
 	return true
 }
 

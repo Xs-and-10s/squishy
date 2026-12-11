@@ -1,0 +1,241 @@
+package game
+
+import "core:math"
+
+/*
+The haptic vocabulary: every event has its own feel, a short pattern of
+taps (transients) and buzzes (continuous), so you can tell a jump from a
+kick from a landing with your eyes shut. Intensity and sharpness are Core
+Haptics' 0 to 1 (sharpness: 0 a dull thud, 1 a crisp click). haptic.strength
+scales them all.
+
+Ongoing ones (haptics_tick): a rolling texture of light ticks, one per
+haptic.roll_tick u rolled on stone at speed (none on ice: smooth); a
+heartbeat through the Hang Tap's slow motion; a button's countdown ticking
+(faster at the end); a gate's rumble while it moves.
+
+A frame's haptics go to the phone together, as one pattern (iOS:
+platform.m sq_haptic_events).
+*/
+
+Haptic :: struct {
+	intensity, sharpness: f32,
+	at:  f32, // s after now
+	dur: f32, // s: 0 = a tap (transient), else a buzz (continuous)
+}
+
+MAX_HAPTICS :: 48
+
+Buzz :: enum u8 {
+	Land,         // scaled by the impact
+	Jump,
+	Double_Jump,
+	Wall_Jump,
+	Kick,         // a kick at a wall or the ceiling
+	Enemy_Hit,    // a kick, dash or burst that hurts an enemy
+	Enemy_Bounce, // off a spiked one, or a plain one stood on
+	Ledge_Pop,
+	Skid,
+	Hang,         // the Hang Tap begins
+	Hang_Move,    // its burst
+	Dash,
+	Thump_Land,
+	Disc,
+	Duck,
+	Back_To_Ball,
+	Hurt,
+	Splat,
+	Checkpoint,
+	Water_In,
+	Shock_Ready,
+	Shock,
+	Spring,
+	Bumper,
+	Crack,
+	Break,
+	Crumble_Wake,
+	Switch,
+	Button,
+	Plate,
+	Gate_Opens,
+	Gate_Locks,
+	Timer_Tick,
+	Heartbeat,
+	Roll_Tick,
+}
+
+// One tap or buzz, at strength.
+haptic :: proc(s: ^State, intensity, sharpness: f32, at: f32 = 0, dur: f32 = 0) {
+	if !s.tuning.haptics || s.haptic_n >= MAX_HAPTICS do return
+	k := s.tuning.haptic.strength
+	s.haptics[s.haptic_n] = {clamp(intensity * k, 0, 1), clamp(sharpness, 0, 1), at, dur}
+	s.haptic_n += 1
+}
+
+// The pattern for an event. scale: how hard (a landing's impact, 0 to 1).
+buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
+	ht := &s.tuning.haptic
+	k := clamp(scale, 0, 1)
+	switch kind {
+	case .Land:
+		// A soft landing: one dull tap; a hard one adds a short buzz.
+		haptic(s, 0.25 + 0.65 * k, 0.35 - 0.2 * k)
+		if k > 0.5 do haptic(s, 0.5 * k, 0.1, 0.01, 0.05 * k)
+	case .Jump:
+		haptic(s, 0.35, 0.75)
+	case .Double_Jump:
+		haptic(s, 0.35, 0.8)
+		haptic(s, 0.5, 0.9, 0.05)
+	case .Wall_Jump:
+		// The goo grips, then springs off.
+		haptic(s, 0.4, 0.4)
+		haptic(s, 0.7, 0.85, 0.04)
+	case .Kick:
+		haptic(s, 0.6, 0.6)
+	case .Enemy_Hit:
+		haptic(s, 1, 0.9)
+		haptic(s, 0.6, 0.2, 0.01, 0.07)
+	case .Enemy_Bounce:
+		haptic(s, 0.7, 0.5)
+		haptic(s, 0.4, 0.7, 0.06)
+	case .Ledge_Pop:
+		haptic(s, 0.35, 0.6)
+	case .Skid:
+		haptic(s, 0.35, 0.15, 0, 0.08)
+	case .Hang:
+		// The world drops into slow motion: a deep, soft swell.
+		haptic(s, 0.45, 0.15, 0, 0.12)
+		haptic(s, 0.5, 0.7, 0.12)
+	case .Hang_Move:
+		haptic(s, 1, 1)
+		haptic(s, 0.55, 0.5, 0.01, 0.1)
+	case .Dash:
+		haptic(s, 0.8, 0.9)
+		haptic(s, 0.4, 0.6, 0.01, 0.08)
+	case .Thump_Land:
+		haptic(s, 1, 0.2)
+		haptic(s, 0.8, 0.05, 0.01, 0.18)
+	case .Disc:
+		haptic(s, 0.3, 0.5, 0, 0.06)
+		haptic(s, 0.45, 0.8, 0.07)
+	case .Duck:
+		haptic(s, 0.3, 0.3, 0, 0.05)
+	case .Back_To_Ball:
+		haptic(s, 0.35, 0.6)
+	case .Hurt:
+		haptic(s, 1, 0.8)
+		haptic(s, 0.7, 0.1, 0.02, 0.22)
+	case .Splat:
+		// Big and wet, dying away.
+		haptic(s, 1, 0.3)
+		for i in 0 ..< 4 do haptic(s, 0.8 - f32(i) * 0.18, 0.1, 0.02 + f32(i) * 0.12, 0.12)
+	case .Checkpoint:
+		haptic(s, 0.4, 0.7)
+		haptic(s, 0.6, 0.9, 0.09)
+	case .Water_In:
+		haptic(s, 0.5 * k + 0.2, 0.1, 0, 0.12)
+	case .Shock_Ready:
+		haptic(s, 0.3, 0.9)
+	case .Shock:
+		haptic(s, 1, 1)
+		haptic(s, 0.6, 1, 0.01, 0.12)
+	case .Spring:
+		// A plunger: rising taps, then the launch.
+		haptic(s, 0.4, 0.5)
+		haptic(s, 0.7, 0.7, 0.025)
+		haptic(s, 1, 0.9, 0.05)
+	case .Bumper:
+		haptic(s, 1, 1)
+	case .Crack:
+		haptic(s, 0.5, 1)
+		haptic(s, 0.3, 1, 0.03)
+	case .Break:
+		// A crunch: three fast, fading taps.
+		haptic(s, 0.9, 1)
+		haptic(s, 0.65, 0.9, 0.025)
+		haptic(s, 0.4, 0.8, 0.05)
+	case .Crumble_Wake:
+		haptic(s, 0.3, 0.3, 0, 0.1)
+	case .Switch:
+		haptic(s, 0.75, 1)
+		haptic(s, 0.4, 0.8, 0.05)
+	case .Button:
+		haptic(s, 0.5, 0.65)
+	case .Plate:
+		haptic(s, 1, 0.15)
+		haptic(s, 0.7, 0.6, 0.08)
+	case .Gate_Opens:
+		haptic(s, 0.5, 0.4)
+	case .Gate_Locks:
+		haptic(s, 0.9, 0.35)
+		haptic(s, 0.5, 0.2, 0.01, 0.1)
+	case .Timer_Tick:
+		haptic(s, ht.tick, 1)
+	case .Heartbeat:
+		haptic(s, ht.heartbeat, 0.15)
+		haptic(s, ht.heartbeat * 0.7, 0.15, 0.13)
+	case .Roll_Tick:
+		haptic(s, ht.roll * k, 0.55)
+	}
+}
+
+// The ongoing ones, each (real-time) tick.
+haptics_tick :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	ht := &s.tuning.haptic
+	h := &s.haptic_state
+	// Rolling on a hard floor at speed: a light tick every roll_tick u.
+	if b.grounded && b.form == .Ball && !b.on_ice && abs(b.vel.x) >= ht.roll_speed && ht.roll > 0 {
+		h.rolled += abs(b.vel.x) * dt * (b.hang_t > 0 ? s.tuning.kick.hang_scale : 1)
+		if h.rolled >= ht.roll_tick {
+			h.rolled -= ht.roll_tick
+			buzz(s, .Roll_Tick, abs(b.vel.x) / max(s.tuning.ball.roll_max, 1))
+		}
+	} else {
+		h.rolled = 0
+	}
+	// The Hang Tap's slow motion: a slow heartbeat.
+	if b.hang_t > 0 {
+		h.beat -= dt
+		if h.beat <= 0 {
+			h.beat = ht.heartbeat_every
+			buzz(s, .Heartbeat)
+		}
+	} else {
+		h.beat = ht.heartbeat_every * 0.5 // the first comes half a beat in
+	}
+	// A button's countdown: a tick a second, then faster at the end.
+	left := f32(0)
+	for c in Channel do if s.room.channel_t[c] > 0 do left = max(left, s.room.channel_t[c])
+	if left > 0 {
+		every: f32 = left < s.tuning.logic.button_warn ? 0.25 : 1
+		h.tick = min(h.tick, every) - dt // (into the last stretch: faster at once)
+		if h.tick <= 0 {
+			h.tick = every
+			buzz(s, .Timer_Tick)
+		}
+	} else {
+		h.tick = 1
+	}
+	// A gate on the move: a low rumble.
+	moving := false
+	for k in s.room.blocks[:s.room.block_n] do if k.kind == .Gate && (k.gate == .Opening && k.at < 1 || k.gate == .Closing) do moving = true
+	if moving {
+		h.rumble -= dt
+		if h.rumble <= 0 {
+			h.rumble = 0.1
+			haptic(s, 0.35, 0.05, 0, 0.1)
+		}
+	} else {
+		h.rumble = 0
+	}
+}
+
+Haptic_State :: struct {
+	rolled: f32, // u rolled since the last roll tick
+	beat:   f32, // s to the next heartbeat
+	tick:   f32, // s to the next timer tick
+	rumble: f32, // s to the next gate rumble
+}
+
+_ :: math

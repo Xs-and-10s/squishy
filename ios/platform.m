@@ -1,8 +1,9 @@
 // iPhone-only pieces the Odin side calls (see src/platform.odin). Everything
 // runs on the main thread: SDL's main callbacks run there on iOS.
 //
-// Haptics: Core Haptics transients, copied from lostlink (from Tiny Monopole's haptics.m)
-// (minus its continuous rumble). SDL3 has no phone vibration on iOS: its
+// Haptics: Core Haptics, from lostlink (from Tiny Monopole's haptics.m). Each
+// frame's taps (transients) and buzzes (continuous events) are played as one
+// pattern (sq_haptic_events). SDL3 has no phone vibration on iOS: its
 // haptic API there only drives game controllers.
 //
 // System gestures: iOS 13+ treats three-finger swipes and pinches as text
@@ -66,18 +67,35 @@ void sq_haptics_pause(bool p) {
     }
 }
 
-void sq_haptic(float intensity, float sharpness) {
-    if (engine == nil || paused) return;
+// Matches game.Haptic (src/game/haptics.odin).
+typedef struct {
+    float intensity, sharpness;
+    float at;  // s after now
+    float dur; // s; 0 = a transient tap
+} SqHaptic;
+
+void sq_haptic_events(const SqHaptic *hs, int n) {
+    if (engine == nil || paused || hs == NULL || n <= 0) return;
     start_engine();
     if (!running) return;
     NSError *err = nil;
-    CHHapticEventParameter *i = [[CHHapticEventParameter alloc]
-        initWithParameterID:CHHapticEventParameterIDHapticIntensity value:intensity];
-    CHHapticEventParameter *s = [[CHHapticEventParameter alloc]
-        initWithParameterID:CHHapticEventParameterIDHapticSharpness value:sharpness];
-    CHHapticEvent *ev = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticTransient
-        parameters:@[i, s] relativeTime:0];
-    CHHapticPattern *pattern = [[CHHapticPattern alloc] initWithEvents:@[ev] parameters:@[] error:&err];
+    NSMutableArray<CHHapticEvent *> *events = [NSMutableArray arrayWithCapacity:n];
+    for (int k = 0; k < n; k++) {
+        CHHapticEventParameter *i = [[CHHapticEventParameter alloc]
+            initWithParameterID:CHHapticEventParameterIDHapticIntensity value:hs[k].intensity];
+        CHHapticEventParameter *s = [[CHHapticEventParameter alloc]
+            initWithParameterID:CHHapticEventParameterIDHapticSharpness value:hs[k].sharpness];
+        CHHapticEvent *ev;
+        if (hs[k].dur > 0) {
+            ev = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
+                parameters:@[i, s] relativeTime:hs[k].at duration:hs[k].dur];
+        } else {
+            ev = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticTransient
+                parameters:@[i, s] relativeTime:hs[k].at];
+        }
+        [events addObject:ev];
+    }
+    CHHapticPattern *pattern = [[CHHapticPattern alloc] initWithEvents:events parameters:@[] error:&err];
     if (pattern == nil) return;
     id<CHHapticPatternPlayer> player = [engine createPlayerWithPattern:pattern error:&err];
     if (player == nil) return;

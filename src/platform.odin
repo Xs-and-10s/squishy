@@ -1,7 +1,7 @@
 /*
 Hands platform-specific work to the platform.
 
-iOS      ios/platform.m: Core Haptics for kicks, spins and impacts,
+iOS      ios/platform.m: Core Haptics (each frame's taps and buzzes as one pattern),
          opting out of iOS's three-finger text-editing gestures, and the
          device model and screen scale (real points per inch).
 Desktop  Nothing: haptics are dropped.
@@ -23,7 +23,7 @@ when IS_IOS {
 	foreign platform_lib {
 		sq_haptics_init             :: proc() ---
 		sq_haptics_pause            :: proc(paused: b8) ---
-		sq_haptic                   :: proc(intensity, sharpness: f32) ---
+		sq_haptic_events            :: proc(events: [^]game.Haptic, n: i32) ---
 		sq_disable_editing_gestures :: proc(window: rawptr) ---
 		sq_device_model             :: proc(buf: [^]u8, n: i32) ---
 		sq_native_scale             :: proc() -> f32 ---
@@ -55,12 +55,11 @@ platform_pause :: proc(paused: bool) {
 	else do _ = paused
 }
 
+// This frame's haptics, played together as one pattern.
 haptics_pump :: proc(g: ^game.State) {
-	for h in game.take_haptics(g) {
-		when IS_IOS {
-			sq_haptic(h.intensity, h.sharpness)
-		} else {
-			_ = h
-		}
+	hs := game.take_haptics(g)
+	if len(hs) == 0 do return
+	when IS_IOS {
+		sq_haptic_events(raw_data(hs), i32(len(hs)))
 	}
 }

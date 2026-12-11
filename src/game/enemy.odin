@@ -124,7 +124,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 			if !b.grounded && kt.enemy_refresh do refresh_air_moves(s)
 			log_event(s, Kick_Kind.Enemy, e.pos, -n)
 			look_impact(&s.look, n, 12, s.tuning.look)
-			haptic(s, 1, 0.9)
+			buzz(s, .Enemy_Hit)
 		}
 		return
 	}
@@ -136,7 +136,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		if !e.spiked || kt.thump_hits_spiked {
 			hit_enemy(s, idx, {0, 1})
 			log_event(s, Kick_Kind.Thump, e.pos, {0, 1})
-			haptic(s, 1, 1)
+			buzz(s, .Enemy_Hit)
 		}
 		b.vel = {0, -kt.attack_pop} // about a full jump
 		start_jump(s)
@@ -151,7 +151,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		b.vel.y = min(b.vel.y, -kt.double_jump_speed)
 		b.used_double, b.used_hang = false, false
 		log_event(s, Kick_Kind.Enemy, e.pos, {0, -1})
-		haptic(s, 1, 1)
+		buzz(s, .Enemy_Bounce)
 		return
 	}
 	dashing := b.dash_t > 0 && !b.grounded && kt.dash_hits
@@ -164,7 +164,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		start_jump(s)
 		if kt.enemy_refresh do refresh_air_moves(s)
 		log_event(s, Kick_Kind.Enemy, e.pos, b.dash_dir)
-		haptic(s, 1, 1)
+		buzz(s, .Enemy_Hit)
 		return
 	}
 	if !e.spiked && dashing {
@@ -173,7 +173,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		hit_enemy(s, idx, b.dash_dir)
 		if kt.plow_refreshes_hang do b.used_hang = false
 		log_event(s, Kick_Kind.Enemy, e.pos, b.dash_dir)
-		haptic(s, 1, 1)
+		buzz(s, .Enemy_Hit)
 		return
 	}
 	if !e.spiked && bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit {
@@ -181,7 +181,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		hit_enemy(s, idx, linalg.normalize0(b.vel))
 		b.vel *= 0.8
 		log_event(s, Kick_Kind.Enemy, e.pos, linalg.normalize0(b.vel))
-		haptic(s, 1, 1)
+		buzz(s, .Enemy_Hit)
 		return
 	}
 	bump_off(s, n)
@@ -192,7 +192,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 thump_land :: proc(s: ^State) {
 	kt := &s.tuning.kick
 	look_impact(&s.look, {0, -1}, 20, s.tuning.look)
-	haptic(s, 1, 0.3)
+	buzz(s, .Thump_Land)
 	if kt.thump_radius <= 0 do return
 	for &e, i in s.enemies {
 		if !e.alive || e.spiked && !kt.thump_hits_spiked do continue
