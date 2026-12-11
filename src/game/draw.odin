@@ -67,6 +67,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		// it, not the lake's walls).
 		draw_solids(r, s)
 	}
+	draw_goal_ground(r, s) // (over the rock)
 	draw_flows(r, s)
 	draw_zone_weather(r, s)
 	draw_shock(r, s)

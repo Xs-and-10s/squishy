@@ -1,5 +1,6 @@
 package game
 
+import "core:math"
 import "core:math/linalg"
 
 /*
@@ -249,6 +250,24 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Saw, f0 = 48, f1 = 36, dur = 1.1, gain = 0.15, lp = 220, attack = 0.2, delay = 0.1})
 	case .Roll_Tick:
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.015, gain = 0.05 + 0.05 * k, lp = 1600})
+	case .Fanfare:
+		// A trumpet trill (a low-passed saw with a little vibrato, and an
+		// octave-up square for the bell's bite): ta-ta-ta-TAAA up a major
+		// chord, a third higher for each Lollipop in the run.
+		n := max(int(scale * 3 + 0.5), 1)
+		root := 392 * math.pow(f32(2), f32(n - 1) * 4 / 12) // G4, then B4, D#5
+		notes := [4]f32{1, 1.26, 1.5, 2}
+		for m, i in notes {
+			last := i == 3
+			d := f32(i) * 0.075
+			dur: f32 = last ? 0.45 + 0.1 * f32(n) : 0.07
+			v(sy, {wave = .Saw, f0 = root * m, f1 = root * m, dur = dur, gain = 0.2, lp = 2400, attack = 0.012, delay = d, curve = last ? 1.2 : 2, wobble = last ? 0.012 : 0, wobble_hz = 6})
+			v(sy, {wave = .Square, f0 = root * m * 2, f1 = root * m * 2, dur = dur * 0.8, gain = 0.05, lp = 3500, attack = 0.01, delay = d})
+		}
+		if n >= 3 {
+			// The triple: a trill on top.
+			for i in 0 ..< 6 do v(sy, {wave = .Saw, f0 = root * (i % 2 == 0 ? 2.52 : 3), f1 = root * (i % 2 == 0 ? 2.52 : 3), dur = 0.06, gain = 0.1, lp = 3000, delay = 0.35 + f32(i) * 0.055})
+		}
 	case .Chain:
 		// The chain's note: a bright square blip and its sine, a step up
 		// the major scale per link (flair.odin chain_hz).

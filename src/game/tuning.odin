@@ -201,6 +201,12 @@ Juice_Tuning :: struct {
 	trail:        f32,  // ...this many (0 = none)...
 	trail_gap:    f32,  // ...this many s apart
 	chain:        bool, // air attacks in one airtime play rising tones (SMW-like)
+	goal_slow:    f32,  // s of slow motion going through a Lollipop...
+	goal_slow_scale: f32, // ...at this speed
+	glint:        f32,  // a Lollipop's glint as its open moment comes round (0 = none; level.odin)
+	flag:         bool, // a checkered race-flag strip on the ground from the run-up to past the Lollipops
+	splash:       f32,  // drops thrown going into or out of the water (water.odin)
+	water_wave:   f32,  // pt the picture waves side to side while Squishy is underwater (pixel look only)
 }
 
 // Swimming (water.odin).
@@ -238,6 +244,7 @@ Water_Tuning :: struct {
 	whirl_grip_bottom: f32, // ...and this fast at the spout (no way out)
 	whirl_track:       f32, // 1/s: pulls you back onto the swing's line
 	whirl_margin:      f32, // u: past the funnel's side before it lets go
+	vortex_blow:  f32, // s a vortex blows out instead of pulling in after a Shock inside it
 	whirl_depth_cue:   f32, // on the back of the swing Squishy looks this much smaller (and darker)
 }
 
@@ -554,7 +561,7 @@ DEFAULT_TUNING :: Tuning {
 		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
 		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
 		fountain_grip = 8, fountain_center = 6,
-		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, whirl_depth_cue = 0.15,
+		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, vortex_blow = 1.2, whirl_depth_cue = 0.15,
 	},
 	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8},
 	movers = {
@@ -571,6 +578,7 @@ DEFAULT_TUNING :: Tuning {
 		flash = 0.3, flash_time = 0.06, squash = 0.05, squash_time = 0.2, ring = 1.6, ring_time = 0.15,
 		bits = 6, pop_bits = 14, corpses = true, corpse_flat = 0.12, fish_float = 0.8, bubbles = 2.5, zap = 0.7,
 		kick_into = 0.5, kick_star = 0.22, kick_star_time = 0.14, trail_speed = 13, trail = 5, trail_gap = 0.03, chain = true,
+		goal_slow = 0.6, goal_slow_scale = 0.3, glint = 1, flag = true, splash = 10, water_wave = 1.5,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,

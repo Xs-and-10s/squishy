@@ -72,7 +72,7 @@ tune_pages :: proc() -> []Tune_Page {
 	@(static) walls: [8]Tune_Param
 	@(static) hang: [11]Tune_Param
 	@(static) other: [10]Tune_Param
-	@(static) juice: [30]Tune_Param
+	@(static) juice: [35]Tune_Param
 	run = {
 		B("roll_accel", 1), B("roll_max", 0.5), B("run_accel", 0.25), B("run_max", 0.5),
 		B("critical_speed", 0.5), B("brake", 5), B("skid", 0.1), B("ground_friction", 2),
@@ -113,6 +113,7 @@ tune_pages :: proc() -> []Tune_Page {
 		J("squash", 0.01), J("squash_time", 0.02, 0.02), J("ring", 0.2), J("ring_time", 0.02, 0.02),
 		J("bits", 1), J("pop_bits", 1), J("corpse_flat", 0.02, 0.01), J("fish_float", 0.1), J("bubbles", 0.25), J("zap", 0.05),
 		J("kick_into", 0.1), J("kick_star", 0.02), J("kick_star_time", 0.02, 0.02), J("trail_speed", 0.5), J("trail", 1), J("trail_gap", 0.005, 0.01),
+		J("goal_slow", 0.1), J("goal_slow_scale", 0.05, 0.05), J("glint", 0.25), J("splash", 1), J("water_wave", 0.5),
 	}
 	for f in Feel do feel[f] = {name = FEEL_NAMES[f], step = FEEL_STEPS[f], is_feel = true, feel = f}
 	pages = {

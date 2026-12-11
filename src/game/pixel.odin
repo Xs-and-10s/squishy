@@ -77,8 +77,30 @@ pixel_end :: proc(s: ^State, r: ^sdl.Renderer) {
 		o := world_to_px(s, s.ball.pos)
 		dst = {o.x - o.x * k.x, o.y - o.y * k.y, dst.w * k.x, dst.h * k.y}
 	}
-	sdl.RenderTexture(r, p.tex, nil, &dst)
+	// Underwater (juice.water_wave): the picture waves side to side, strip
+	// by strip, like a heat shimmer (both edges overlap, so none shows).
+	if a := water_wave_amp(s); a > 0 {
+		STRIPS :: 64
+		t := f32(s.frame_time)
+		sh := f32(p.h) / STRIPS
+		for i in 0 ..< STRIPS {
+			src := sdl.FRect{0, f32(i) * sh, f32(p.w), sh}
+			y := f32(i) / STRIPS
+			off := a * math.sin(y * 14 + t * 3.2) - a
+			d := sdl.FRect{dst.x + off * dst.w / (f32(p.w) * p.block), dst.y + dst.h * y, dst.w + 2 * a, dst.h / STRIPS + 1}
+			sdl.RenderTexture(r, p.tex, &src, &d)
+		}
+	} else {
+		sdl.RenderTexture(r, p.tex, nil, &dst)
+	}
 	p.scale = 1
+}
+
+// px the underwater wave moves the picture by now (0: dry, or off).
+water_wave_amp :: proc(s: ^State) -> f32 {
+	jt := &s.tuning.juice
+	if !jt.on || jt.water_wave <= 0 || !s.ball.in_water || s.life.dying do return 0
+	return jt.water_wave * max(s.px_per_pt, 1)
 }
 
 // The camera on the block grid (while pixelated), so the world moves whole

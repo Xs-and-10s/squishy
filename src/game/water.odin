@@ -27,7 +27,14 @@ pulse (the goo pushes out the back); sinking, the bell flattens a little.
 water_tick :: proc(s: ^State, dt: f32) {
 	b := &s.ball
 	wt := &s.tuning.water
-	_, in_water := water_at(s, b.pos)
+	wr, in_water := water_at(s, b.pos)
+	if in_water != b.in_water && !s.life.dying {
+		// The splash, in or out, at whichever side of the water he crossed
+		// (the top, mostly; the side, at an air pocket).
+		if !in_water do wr, _ = water_at(s, b.pos - b.vel * dt * 2)
+		water_splash(s, wr, b.pos, b.vel)
+		if !in_water && speed(b.vel) > 4 do buzz(s, .Water_In, speed(b.vel) / 40) // (a lighter one out)
+	}
 	if in_water && !b.in_water {
 		// The splash: the water takes most of the speed.
 		look_impact(&s.look, {0, -1}, abs(b.vel.y), s.tuning.look)
@@ -35,8 +42,10 @@ water_tick :: proc(s: ^State, dt: f32) {
 		b.burst_t, b.hang_t = 0, 0 // no hang tap in water (the shock instead)
 		b.charge_finger, b.charge_t = 0, 0
 		if abs(b.vel.y) > 4 do buzz(s, .Water_In, abs(b.vel.y) / 15)
+		else if abs(b.vel.x) > 4 do buzz(s, .Water_In, abs(b.vel.x) / 20) // (sideways, into an air pocket's wall of water)
 	}
 	b.in_water = in_water
+	for &f in s.room.flows[:s.room.flow_n] do f.blow = max(f.blow - dt, 0)
 	// A swipe that keeps going strokes again (gestures.chain_pt).
 	s.recognizer.chain_swipes = in_water
 	b.shock_cd = max(b.shock_cd - dt, 0)
@@ -149,6 +158,13 @@ shock :: proc(s: ^State) -> bool {
 		}
 	}
 	shock_blocks(s, r)
+	// Shocked from inside, a vortex blows out instead of pulling in, for a
+	// moment: the way out once it has you (Mark).
+	for &f in s.room.flows[:s.room.flow_n] {
+		if f.kind != .Vortex do continue
+		c := Vec2{f.area.x + f.area.w * 0.5, f.area.y + f.area.h * 0.5}
+		if linalg.length(b.pos - c) < f.area.w * 0.5 do f.blow = wt.vortex_blow
+	}
 	s.stats.kicks[.Shock] += 1
 	log_event(s, Kick_Kind.Shock, b.pos, {})
 	look_impact(&s.look, {0, -1}, 8, s.tuning.look)
@@ -422,11 +438,42 @@ Flow :: struct {
 	vel:    Vec2, // Current / Fountain: the water's (spray's) velocity
 	spin:   f32,  // Vortex: u/s round at the core's edge (clockwise on screen)
 	core:   f32,  // Vortex: u: the core's radius
-	inflow: f32,  // Vortex: u/s drawn toward the middle
+	inflow: f32,  // Vortex: u/s drawn toward the middle...
+	blow:   f32,  // ...except for this many s after a Shock inside it: it pushes out instead (water.vortex_blow)
 	// Whirlpool: core = the spout's half-width; seconds per swing at the
 	// top and bottom; u/s pulled down at the top and bottom.
 	swing_top, swing_bottom: f32,
 	pull_top, pull_bottom:   f32,
+}
+
+// A splash of drops (juice.splash) where Squishy crosses water w's edge
+// at p, thrown back out of the water: a crown, wider the faster he went.
+water_splash :: proc(s: ^State, w: Rect, p, vel: Vec2) {
+	jt := &s.tuning.juice
+	if !jt.on || jt.splash <= 0 || w.w <= 0 do return
+	// The nearest side of the water: its normal, pointing out of the water.
+	d := [4]f32{abs(p.y - w.y), abs(w.y + w.h - p.y), abs(p.x - w.x), abs(w.x + w.w - p.x)}
+	nrm := [4]Vec2{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+	best := 0
+	for i in 1 ..< 4 do if d[i] < d[best] do best = i
+	out := nrm[best]
+	at := p
+	switch best {
+	case 0: at.y = w.y
+	case 1: at.y = w.y + w.h
+	case 2: at.x = w.x
+	case 3: at.x = w.x + w.w
+	}
+	sp := clamp(speed(vel), 3, 18)
+	n := int(jt.splash * clamp(sp / 10, 0.5, 1.5))
+	side := Vec2{-out.y, out.x}
+	for i in 0 ..< n {
+		f := (f32(i) + 0.5) / f32(n) * 2 - 1 // -1 .. 1 across the crown
+		r := spark_rand(i * 7 + int(s.tick))
+		dir := linalg.normalize0(out * (1 - 0.6 * abs(f)) + side * f * 0.9)
+		v := dir * sp * (0.35 + 0.35 * r) + Vec2{vel.x, 0} * 0.15
+		add_bit(s, {kind = .Juice, pos = at + side * f * 0.4, vel = v, life = 0.45 + 0.25 * r, size = 0.06 + 0.05 * spark_rand(i + 3), col = {0.75, 0.9, 1, 0.85}})
+	}
 }
 
 // The water's velocity at p (u/s, y down). Zero outside the water.
@@ -455,6 +502,7 @@ vortex_vel :: proc(f: Flow, p: Vec2) -> Vec2 {
 	k := dist < core ? dist / core : (rim - dist) / (rim - core)
 	u := d / dist
 	tangent := Vec2{-u.y, u.x} // y down: clockwise on screen
+	if f.blow > 0 do return tangent * f.spin * k * 0.5 + u * f.inflow * 1.3 * min(dist / core + 0.5, 1) // blowing out (a Shock)
 	return tangent * f.spin * k - u * f.inflow * min(dist / core, 1) * min(k * 3, 1)
 }
 
@@ -526,9 +574,26 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 					rad := rim * (0.12 + 0.85 * fj)
 					ang := f32(arm) / ARMS * math.TAU + turn - fj * 2.4
 					q := world_to_px(s, c + Vec2{math.cos(ang), math.sin(ang)} * rad)
-					if j > 0 do thick_line(r, prev, q, line, {0.7, 0.9, 1, 0.35 * (1 - fj * 0.7)})
+					if j > 0 do thick_line(r, prev, q, line, {0.7, 0.9, 1, 0.5 * (1 - fj * 0.7)})
 					prev = q
 				}
+			}
+			// Bits of foam caught in it, spiralling in (faster near the
+			// core) and starting over at the rim.
+			if s.tuning.juice.on {
+				for i in 0 ..< 18 {
+					life := 2.2 + spark_rand(i * 5) * 1.2
+					ph := math.mod(t / life + spark_rand(i * 3 + 1), 1)
+					rad := rim * (0.95 - 0.85 * ph)
+					if f.blow > 0 do rad = rim * (0.1 + 0.85 * ph) // (blowing out)
+					ang := spark_rand(i * 11) * math.TAU + t * f.spin / max(rad, 0.4) * 0.6
+					q := world_to_px(s, c + Vec2{math.cos(ang), math.sin(ang)} * rad)
+					a := 0.8 * math.sin(ph * math.PI)
+					disc_fill(r, q, max(0.06 * k, s.pixel.block * 0.5), {0.85, 0.95, 1, a})
+				}
+				// The core: a dark eye, pulsing.
+				eye := f.blow > 0 ? [4]f32{0.85, 0.97, 1, 0.6 * min(f.blow * 2, 1)} : [4]f32{0.02, 0.06, 0.15, 0.45 + 0.1 * math.sin(t * 6)}
+				soft_ellipse(r, world_to_px(s, c), {f.core * k * (f.blow > 0 ? 1.6 : 1), 0}, {0, f.core * k * (f.blow > 0 ? 1.6 : 1)}, eye, {eye.r, eye.g, eye.b, 0})
 			}
 		}
 	}

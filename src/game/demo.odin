@@ -84,12 +84,12 @@ build_stage :: proc(s: ^State) {
 	r.lo = {-40, -30}
 	r.size = {80, 70}
 	r.start = DEMO_HOME
-	add_solid(r, {-8, 3, 6, 37})   // the pool's bed (first: the others draw over its sides)
-	add_solid(r, {-40, 0, 32, 40}) // west of the pool
+	add_solid(r, {-6.5, 3, 4.5, 37})   // the pool's bed (first: the others draw over its sides)
+	add_solid(r, {-40, 0, 33.5, 40}) // west of the pool
 	add_solid(r, {-2, 0, 42, 40})  // home
 	add_solid(r, {-40, -30, 2, 70})
 	add_solid(r, {38, -30, 2, 70})
-	add_water(r, {-8, 0, 6, 3})
+	add_water(r, {-6.5, 0, 4.5, 3})
 	refresh_live(r)
 }
 
@@ -101,7 +101,7 @@ stage_camera :: proc(s: ^State) -> Vec2 {
 	land := landscape(s)
 	f: f32 = land ? 0.72 : 0.47
 	x: f32 = land ? 0.5 - 0.3 : 0 // Squishy's home this far left of the middle (of the width)
-	return {(land ? 0 : -2) + x * s.screen.x / px_per_u(s), -(f - 0.5) * s.screen.y / px_per_u(s)}
+	return {x * s.screen.x / px_per_u(s), -(f - 0.5) * s.screen.y / px_per_u(s)} // (upright: Squishy centered, Mark)
 }
 
 demo_reset :: proc(s: ^State) {
