@@ -65,11 +65,14 @@ level_many_seeds_check :: proc(t: ^testing.T) {
 		testing.expectf(t, r.checkpoint_n == len(game.LEVEL_ZONES) - 1, "seed %v: a checkpoint between zones (%v)", seed, r.checkpoint_n)
 		testing.expect(t, r.solid_n < game.MAX_SOLIDS && r.spike_n < game.MAX_SPIKES && r.semi_n < game.MAX_SEMIS, "room arrays")
 		testing.expect(t, r.water_n < game.MAX_WATERS && r.flow_n < game.MAX_FLOWS, "room water arrays")
+		storm := false
 		for i in 0 ..< lv.n {
 			p := lv.placed[i]
 			c := game.CHUNKS[p.chunk]
 			exit := p.y + (p.flip ? -c.rise : c.rise)
 			span := f32(game.LEVEL_FLOOR_SPAN) + (c.zone == .Lake ? 6 : 0) // (the lake shore steps 6 down past it; the exit comes back up)
+			if c.zone == .Storm do storm = true
+			if storm do span = game.LEVEL_FLOOR_SPAN + 6 + game.STORM_CLIMB // (a climb, from its door to the goal)
 			testing.expectf(t, abs(exit) <= span, "seed %v: floor in its span (%v)", seed, exit)
 			// The seams: ground on both sides of each edge.
 			// (Lake water joins rooms too: water at the seam counts.)
@@ -212,7 +215,7 @@ level_bot_runs_each_easy_chunk :: proc(t: ^testing.T) {
 	defer free(s)
 	st, gl := game.chunk_index("start"), game.chunk_index("goal")
 	for c, i in game.CHUNKS {
-		if c.kind != .Plain || c.diff > 2 || c.wet do continue // (lake rooms: swim_bot_crosses_each_lake_room)
+		if c.kind != .Plain || c.diff > 2 || c.wet || c.zone == .Storm do continue // (lake rooms: swim_bot_crosses_each_lake_room; the Storm works: storm_test)
 		for flip in ([]bool{false, true}) {
 			if flip && !c.flippable do continue
 			game.start_level_with(s, {st, i, gl}, {false, flip, false})
