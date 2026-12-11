@@ -227,6 +227,9 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 			}
 			b.vel += -dir * kt.enemy_recoil
 			if !b.grounded && kt.enemy_pop > 0 do b.vel.y = min(b.vel.y, -kt.enemy_pop)
+			// The one exception: a downward air kick (S, SE, SW) pops you off
+			// it like a stomp (kick.stomp_pop), so a row can be hop-kicked.
+			if !b.grounded && dir.y > 0.5 do b.vel.y = min(b.vel.y, -kt.stomp_pop)
 		}
 		if !b.grounded && kt.enemy_refresh do refresh_air_moves(s)
 		finish_kick(s, .Enemy, s.enemies[enemy].pos, -dir, dir)

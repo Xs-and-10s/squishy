@@ -278,3 +278,18 @@ kicks_have_no_knockback :: proc(t: ^testing.T) {
 	testing.expect_value(t, last_kick(s2), game.Kick_Kind.Enemy)
 	testing.expectf(t, s2.ball.vel == v, "the flight as it was (%v, was %v)", s2.ball.vel, v)
 }
+
+// [kick knockback] ...except a downward air kick (S, SE, SW): it pops you
+// off the enemy like a stomp.
+@(test)
+down_air_kick_pops :: proc(t: ^testing.T) {
+	s := setup({14, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	s.ball.pos, s.ball.vel, s.ball.coyote_t, s.ball.grounded = {43, 27.6}, {3, 4}, 0, false
+	e.pos, e.home, e.vel, e.x0, e.x1 = {44, 29.45}, {44, 29.45}, {}, 44, 44
+	game.swipe(s, dir_deg(45)) // SE
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Enemy)
+	testing.expectf(t, s.ball.vel.y <= -s.tuning.kick.stomp_pop + 0.01, "popped up (%v)", s.ball.vel)
+	testing.expectf(t, abs(s.ball.vel.x - 3) < 0.01, "no knockback sideways (%v)", s.ball.vel)
+}

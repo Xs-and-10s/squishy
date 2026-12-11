@@ -740,7 +740,9 @@ and on the goal banner.
 - Kicks have no knockback for Squishy (`kick.enemy_recoil`, `enemy_pop` 0):
   the enemy flies, he doesn't. A ground kick while rolling at the enemy
   stops the roll; an air kick leaves his flight as it was (the air moves
-  still come back).
+  still come back). The exception: a downward air kick (S, SE, SW) pops
+  you off the enemy like a stomp (`kick.stomp_pop`), so a row can be
+  hop-kicked.
 - The goal (the "Lollipop") is a stem with a ring over it that turns. Go
   through the ring while it's edge-on (it looks like a line, give or take:
   `GOAL_EDGE_ON`) to finish; past it while it looks like a full circle and
