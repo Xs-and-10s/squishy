@@ -34,6 +34,20 @@ phone_pixel_button :: proc(t: ^testing.T) {
 	testing.expect(t, s.camera == cam, "smooth: untouched")
 }
 
+// [shock ring] The shock's release ring starts as a spreading shockwave;
+// the RNG debug button cycles it to the edge ring, none, and back.
+@(test)
+phone_ring_button :: proc(t: ^testing.T) {
+	s := phone({50, 29.5})
+	defer free(s)
+	testing.expect_value(t, s.tuning.water.shock_ring, 1)
+	q := game.debug_button_rect(s, .Ring)
+	for want in ([]f32{2, 0, 1}) {
+		tap_at(s, 9, {q.x + q.w / 2, q.y + q.h / 2})
+		testing.expect_value(t, s.tuning.water.shock_ring, want)
+	}
+}
+
 // [crusher] The bit-crusher is on at 0.75 (Mark's pick); the CRU debug
 // button cycles it 1, 0 (clean), 0.25, 0.5, 0.75.
 @(test)

@@ -249,6 +249,7 @@ Debug_Button :: enum {
 	Tune,    // open the live tuning panel (tune.odin)
 	Pixel,   // cycle the pixelated look's block size (pixel.odin; 0 = smooth)
 	Crush,   // cycle the synth's bit-crusher (sound.crush; 0 = clean)
+	Ring,    // cycle the shock's release ring (water.shock_ring: spreading, edge, none)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -264,6 +265,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
+	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
@@ -285,10 +287,17 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		buzz(s, .Spring) // a sound to hear it on
 		return
 	}
+	if b == .Ring {
+		// 1 (a shockwave spreading out), 2 (at the reach's edge), 0 (none).
+		g := &s.tuning.water.shock_ring
+		g^ = f32((int(g^) + 1) % 3)
+		note_input(s, "debug: shock ring %v", g^)
+		return
+	}
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune, .Pixel, .Crush:
+	case .Tune, .Pixel, .Crush, .Ring:
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}

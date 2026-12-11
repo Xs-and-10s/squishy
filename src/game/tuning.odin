@@ -183,6 +183,8 @@ Water_Tuning :: struct {
 	shock_ramp:   f32, // ...and s more to full
 	shock_stun:   f32, // s a spiked enemy is stunned
 	shock_push:   f32, // u/s a spiked enemy is shoved away
+	shock_ring:   f32, // the release ring: 0 none, 1 a shockwave spreading out (in shock_ring_time), 2 at the reach's edge
+	shock_ring_time: f32, // s the shockwave takes to spread to the reach
 	hop_depth:    f32, // u: an up-stroke with your center this close under the surface hops out...
 	hop_speed:    f32, // ...this fast (u/s up)
 	entry_keep_x: f32, // the splash: sideways speed kept entering the water...
@@ -501,7 +503,7 @@ DEFAULT_TUNING :: Tuning {
 	water = {
 		gravity = 0.22, sink_max = 3, drag = 2.2, swim_speed = 5, swim_accel = 18,
 		stroke_speed = 7, stroke_dart = 8, stroke_dive = 7, stroke_keep = 0.3, stroke_cd = 0.15, stroke_queue_max = 8,
-		shock_radius = 2.5, shock_cd = 0.8, shock_show = 0.1, shock_ramp = 0.15, shock_stun = 1.5, shock_push = 6,
+		shock_radius = 2.5, shock_cd = 0.8, shock_show = 0.1, shock_ramp = 0.15, shock_stun = 1.5, shock_push = 6, shock_ring = 1, shock_ring_time = 0.1,
 		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
 		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
 		fountain_grip = 8, fountain_center = 6,

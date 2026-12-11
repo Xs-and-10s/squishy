@@ -225,7 +225,9 @@ draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
 	T :: 0.3
 	if b.shock_fx < 0 || b.shock_fx > T || s.life.dying do return
 	// Releasing it: a flash and lightning out to the reach (and into every
-	// enemy it reaches). Mark dropped the zigzag ring (it read as a star).
+	// enemy it reaches), and a smooth ring (water.shock_ring): a shockwave
+	// spreading out quickly, or one at the reach's edge. (Mark dropped the
+	// zigzag ring: it read as a star.)
 	k := b.shock_fx / T
 	c := world_to_px(s, b.pos)
 	reach := (ball_radius(s) + wt.shock_radius) * ppu
@@ -241,6 +243,30 @@ draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
 		if !e.alive && e.respawn < s.tuning.enemy.respawn - T do continue
 		if linalg.length(e.pos - b.pos) - s.tuning.enemy.radius > wt.shock_radius + ball_radius(s) do continue
 		bolt(r, c, world_to_px(s, e.pos), 6, i * 5 + flick, 0.15, line * 1.5, {1, 1, 0.85, fade})
+	}
+	switch int(wt.shock_ring) {
+	case 1:
+		// A shockwave: out from his skin to the reach in shock_ring_time,
+		// easing out, then it fades over the rest.
+		u := clamp(b.shock_fx / max(wt.shock_ring_time, 0.01), 0, 1)
+		u = 1 - (1 - u) * (1 - u)
+		rad := (ball_radius(s) + wt.shock_radius * u) * ppu
+		circle_line(r, c, rad, line * (2 - u), {0.8, 0.97, 1, 0.95 * fade})
+	case 2:
+		// At the edge: the ring is there at once, marking the reach.
+		circle_line(r, c, reach, line * 1.5, {0.8, 0.97, 1, 0.95 * fade})
+	}
+}
+
+// A smooth circle outline, segment count from its size.
+circle_line :: proc(r: ^sdl.Renderer, c: Vec2, rad, w: f32, col: [4]f32) {
+	n := clamp(int(rad * 0.25), 24, 96)
+	prev := c + Vec2{rad, 0}
+	for i in 1 ..= n {
+		a := f32(i) / f32(n) * math.TAU
+		p := c + Vec2{math.cos(a), math.sin(a)} * rad
+		thick_line(r, prev, p, w, col)
+		prev = p
 	}
 }
 
