@@ -39,6 +39,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_spikes(r, s)
 	draw_checkpoints(r, s)
 	draw_goal(r, s)
+	draw_disc_pickup(r, s)
 	draw_enemies(r, s)
 	if !s.life.dying {
 		draw_hang_glow(r, s)
@@ -58,6 +59,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_wall_hints(r, s) // crisp, over the pixelated scene: its words must read
 	if s.run.mode == .Play || s.run.mode == .Paused do draw_health(r, s)
 	draw_level_banner(r, s)
+	draw_disc_banner(r, s)
 	draw_frame(r, s) // the HUD, or a menu (frame.odin)
 	if s.tuning.debug_overlay && s.run.mode == .Play do draw_overlay(r, s)
 	if s.tuning.debug_overlay && s.run.mode == .Play do draw_tune(r, s)

@@ -764,13 +764,24 @@ and on the goal banner.
   followed by an easier one, the same chunk never comes twice running, and
   the floor stays within 14 u of the start's.
 - Chunks belong to a zone (`Zone`: Meadow, Cliffs, Lake, Storm) or to any.
-  The level is all Meadow for now; the others come with their chunks.
+  A level runs the zones in order (`LEVEL_ZONES`: the Meadow, then the
+  Cliffs for now): each zone is 4 chunks and ends at a checkpoint (the
+  last one at the goal), each a step harder than the last. A zone's own
+  chunks are 3x likelier than the generic ones (`ZONE_WEIGHT`).
   Meadow chunks: a breakable wall, a Smoothie pair, a Smoothie on a mesa,
   a spring at the foot of a cliff, cloud steps over a pit, a semisolid
   climb, a crumbling bridge, and a wall climb (a cliff with a pillar
-  beside it: wall-jump up the shaft). Zone 1 shows the wall aids (glow,
-  climb and leap arrows), drawn crisp over the pixel look. Going through
-  the goal ring bursts the Hang Tap's star from Squishy.
+  beside it: wall-jump up the shaft). Only the Meadow shows the wall aids
+  (glow, climb and leap arrows), drawn crisp over the pixel look.
+- **The Cliffs** go up. Their door is the **disc shrine**: the disc floats
+  over a stone, turning, with a wiggle traced under it. In a level the
+  wiggle makes no disc in the air until you roll through it (a duck on
+  the ground still works); then DISC! / WIGGLE IN THE AIR shows. Each new
+  run (and RESTART) takes it back. The sandbox, the title and a level with
+  no shrine have it always. Cliffs chunks: ledge hop, spring tower (two
+  springs up two cliffs), spring gap (a spring throws you over a pit),
+  cloud ladder, updraft cliff (13 u: go disc in the updraft and steer
+  out over the top), wall chimney (wall jumps, no aids), crumble steps.
 - Ground reaches down to the level's bottom; falling past it (a pit)
   splats you back to the last checkpoint.
 - Landing on a Smoothie from a jump or a fall defeats it and pops you off

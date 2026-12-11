@@ -521,6 +521,9 @@ spin :: proc(s: ^State, angle: f32, finger: u64 = 0) {
 	s.last_tilt = tilt
 	if b.grounded && b.form != .Disc {
 		if s.tuning.disc.duck_on_ground do set_form(s, .Duck)
+	} else if !disc_unlocked(s) {
+		note_input(s, "wiggle: no disc yet")
+		return
 	} else {
 		// A wiggle during a hang ends it (normal time). If the wiggle's own
 		// touch began the hang (it landed on the column), the hang was never

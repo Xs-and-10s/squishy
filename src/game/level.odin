@@ -43,6 +43,7 @@ Chunk_Kind :: enum u8 {
 	Plain, // the zone's chunks
 	Checkpoint, // a breather with a post
 	Goal,
+	Intro, // a zone's first chunk, when it has one (the Cliffs: the disc pickup)
 }
 
 // Building a chunk: where it goes and which way round.
@@ -87,6 +88,9 @@ Level :: struct {
 	done_at: f64, // frame_time the ring was gone through (the star burst)
 	miss_at: f64, // frame_time of the last bounce off the ring's face
 	fixed:   bool, // placed by hand (tests: one chunk between a start and a goal), not from the seed
+	disc_at: Vec2, // the disc pickup (0: none in this level)
+	has_disc: bool, // picked up: the wiggle makes the disc (until then, in a level, it doesn't)
+	disc_got_at: f64, // frame_time it was picked up (the banner)
 }
 
 // Local to world, flip included.
@@ -256,6 +260,61 @@ CHUNKS := [?]Chunk {
 		cb_block(c, .Crumble, {15, 0, 3, 0.5})
 		cb_ground(c, 19, 24, 0)
 	}},
+
+	// Zone 2, the Cliffs: up, mostly ------------------------------------
+	// The disc, on a stone at the zone's door (the zone's Intro).
+	{name = "disc shrine", kind = .Intro, zone = .Cliffs, w = 16, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 16, 0)
+		c.s.level.disc_at = cb_point(c, {8, -1.3}) // over its stone (drawn only: roll through it)
+	}},
+	// Two ledges up.
+	{name = "ledge hop", kind = .Plain, zone = .Cliffs, diff = 1, w = 20, rise = -5, flippable = true, climb = 2.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 7, 0)
+		cb_ground(c, 7, 14, -2.5)
+		cb_ground(c, 14, 20, -5)
+	}},
+	// A spring, a ledge, another spring: up two cliffs.
+	{name = "spring tower", kind = .Plain, zone = .Cliffs, diff = 2, w = 24, rise = -12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 10, 0)
+		cb_block(c, .Spring, {7, -0.5, 2, 0.5})
+		cb_ground(c, 10, 17, -6)
+		cb_block(c, .Spring, {14, -6.5, 2, 0.5})
+		cb_ground(c, 17, 24, -12)
+	}},
+	// A spring before a pit: it throws you up and over.
+	{name = "spring gap", kind = .Plain, zone = .Cliffs, diff = 2, w = 24, rise = -3, flippable = true, gap = 7, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 9, 0)
+		cb_block(c, .Spring, {6, -0.5, 2, 0.5})
+		cb_ground(c, 16, 24, -3)
+	}},
+	// Clouds up a cliff face: don't stop on them.
+	{name = "cloud ladder", kind = .Plain, zone = .Cliffs, diff = 2, w = 24, rise = -7.5, flippable = true, climb = 2.5, gap = 1.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_block(c, .Cloud, {6, -2.5, 3, 0.5})
+		cb_block(c, .Cloud, {10.5, -5, 3, 0.5})
+		cb_ground(c, 15, 24, -7.5)
+	}},
+	// An updraft up a cliff too tall for any jump: go disc in it and sail.
+	{name = "updraft cliff", kind = .Plain, zone = .Cliffs, diff = 3, w = 22, rise = -13, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 13, 0)
+		cb_ground(c, 13, 22, -13)
+		r := cb_rect(c, {8, -17, 5, 17})
+		add_wind(&c.s.room, {r, {0, -11}, 0}) // (no pull to its middle: steer out over the top)
+	}},
+	// A chimney: wall-jump up between a pillar and the cliff (no glow or
+	// arrows here: the Meadow taught it).
+	{name = "wall chimney", kind = .Plain, zone = .Cliffs, diff = 3, w = 22, rise = -12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 16.5, 0)
+		cb_solid(c, {12, -15, 1.5, 12.5})
+		cb_ground(c, 16.5, 22, -12)
+	}},
+	// Cracked stone steps up: they fall a moment after you land.
+	{name = "crumble steps", kind = .Plain, zone = .Cliffs, diff = 3, w = 24, rise = -7.5, climb = 2.5, gap = 2, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 5, 0)
+		cb_block(c, .Crumble, {6.5, -2.5, 3, 0.5})
+		cb_block(c, .Crumble, {11.5, -5, 3, 0.5})
+		cb_ground(c, 17, 24, -7.5)
+	}},
 }
 
 chunk_index :: proc(name: string) -> int {
@@ -280,8 +339,10 @@ rng_next :: proc(g: ^Rng) -> u32 {
 
 rng_int :: proc(g: ^Rng, n: int) -> int {return int(rng_next(g) % u32(max(n, 1)))}
 
-LEVEL_PLAIN_PER_HALF :: 4 // zone chunks before the checkpoint, and again after it
-LEVEL_FLOOR_SPAN :: 14 // u the floor may wander up or down from the start's
+LEVEL_PLAIN_PER_ZONE :: 4 // a zone's chunks, before its checkpoint (the last zone's: the goal)
+LEVEL_FLOOR_SPAN :: 20 // u the floor may wander up or down from the start's
+ZONE_WEIGHT :: 3 // a zone's own chunks are this much likelier than the generic ones
+LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs} // in order (the Lake and the Storm works come with their chunks)
 
 // The chunks for a seed, placed: the start at x 0 with its floor at y 0.
 level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
@@ -297,19 +358,26 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 	place(&out, &n, chunk_index("start"), false, &x, &y)
 	last := -1
 	prev_diff := 0
-	zone := Zone.Meadow // (one zone for now; the plan's four come with their chunks)
-	for half in 0 ..< 2 {
-		for k in 0 ..< LEVEL_PLAIN_PER_HALF {
-			// The curve: from 1 up toward 3 across each half (the second
-			// half a step harder), but never two hard ones running.
-			step := f32(k) / f32(LEVEL_PLAIN_PER_HALF - 1)
-			want := 1 + int(math.round(step * 2)) + half
+	for zone, zi in LEVEL_ZONES {
+		// The zone's door (the Cliffs: the disc), then its chunks.
+		for c, i in CHUNKS do if c.kind == .Intro && c.zone == zone {
+			place(&out, &n, i, false, &x, &y)
+			break
+		}
+		for k in 0 ..< LEVEL_PLAIN_PER_ZONE {
+			// The curve: from 1 up toward 3 across each zone (each zone a
+			// step harder than the last), but never two hard ones running.
+			step := f32(k) / f32(LEVEL_PLAIN_PER_ZONE - 1)
+			want := 1 + int(math.round(step * 2)) + zi
 			if prev_diff >= 3 do want = min(want, 2)
 			want = clamp(want, 1, 3)
-			// The candidates: the right difficulty (or one easier), not the
-			// last one, and not taking the floor out of its span.
-			cands: [len(CHUNKS)]int
-			cand_flip: [len(CHUNKS)]bool
+			// The candidates: the zone's (or any zone's), the right
+			// difficulty (or one easier), not the last one, and not taking
+			// the floor out of its span.
+			// The zone's own chunks count ZONE_WEIGHT times over (the
+			// generic ones fill in).
+			cands: [len(CHUNKS) * ZONE_WEIGHT]int
+			cand_flip: [len(CHUNKS) * ZONE_WEIGHT]bool
 			m := 0
 			for c, i in CHUNKS {
 				if c.kind != .Plain || i == last || c.diff > want || c.diff < want - 1 do continue
@@ -320,15 +388,17 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 					if !c.flippable do continue
 					flip = !flip // the other way round keeps it in bounds
 				}
-				cands[m], cand_flip[m] = i, flip
-				m += 1
+				for _ in 0 ..< (c.zone == zone ? ZONE_WEIGHT : 1) {
+					cands[m], cand_flip[m] = i, flip
+					m += 1
+				}
 			}
 			if m == 0 do continue
 			j := rng_int(&g, m)
 			place(&out, &n, cands[j], cand_flip[j], &x, &y)
 			last, prev_diff = cands[j], CHUNKS[cands[j]].diff
 		}
-		place(&out, &n, chunk_index(half == 0 ? "checkpoint" : "goal"), false, &x, &y)
+		place(&out, &n, chunk_index(zi == len(LEVEL_ZONES) - 1 ? "goal" : "checkpoint"), false, &x, &y)
 		prev_diff = 0
 	}
 	return
@@ -340,6 +410,7 @@ build_level :: proc(s: ^State) {
 	r^ = {}
 	if !lv.fixed do lv.placed, lv.n = level_plan(lv.seed)
 	lv.done, lv.time, lv.pass_speed = false, 0, 0
+	lv.disc_at = {}
 	// The level's box: from above the highest floor to below the lowest.
 	lo_y, hi_y: f32
 	end_x: f32
@@ -361,9 +432,14 @@ build_level :: proc(s: ^State) {
 		cb := Chunk_Builder{s = s, o = {p.x, p.y}, w = c.w, rise = c.rise, flip = p.flip, bottom = bottom}
 		c.build(&cb)
 	}
-	// Zone 1 teaches wall jumps: the wall glow and climb/leap arrows.
-	// (Once there are more zones, only in the Meadow's stretch.)
+	// Zone 1 teaches wall jumps: the wall glow and climb/leap arrows, in
+	// the Meadow's stretch only.
 	r.wall_aids = true
+	r.wall_aids_x1 = end_x
+	for p in lv.placed[:lv.n] do if CHUNKS[p.chunk].zone != .Any && CHUNKS[p.chunk].zone != .Meadow {
+		r.wall_aids_x1 = p.x
+		break
+	}
 	r.warp, r.water_spawn, r.lab, r.lab2, r.lab3 = r.start, r.start, r.start, r.start, r.start
 	merge_ground(r)
 	refresh_live(r)
@@ -401,6 +477,7 @@ start_level :: proc(s: ^State, seed: u32) {
 	stats := s.stats
 	s.enemies = {}
 	s.level.on, s.level.seed = true, seed
+	s.level.has_disc = false // (picked up again on each run)
 	build_room(s)
 	s.life = {}
 	reset_ball(s)
@@ -456,6 +533,12 @@ level_tick :: proc(s: ^State, dt: f32) {
 	x := s.ball.pos.x
 	defer lv.prev_x = x
 	if s.life.dying do return
+	if lv.disc_at != {} && !lv.has_disc && linalg.length(s.ball.pos - lv.disc_at) < DISC_PICKUP_REACH + ball_radius(s) {
+		lv.has_disc, lv.disc_got_at = true, s.frame_time
+		look_impact(&s.look, {0, 1}, 10, s.tuning.look)
+		buzz(s, .Checkpoint)
+		note_input(s, "level: the DISC")
+	}
 	ring := lv.goal - {0, GOAL_H}
 	crossed := (lv.prev_x - ring.x) * (x - ring.x) <= 0 && lv.prev_x != x
 	inside := abs(s.ball.pos.y - ring.y) < GOAL_RING - ball_radius(s) * 0.3
@@ -508,6 +591,58 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 		if i > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
 		prev = p
 	}
+}
+
+DISC_PICKUP_REACH :: 0.8 // u from the pickup's middle to Squishy's surface
+DISC_BANNER :: 3.5 // s the "DISC" banner stays up
+
+// The disc, in a level: only once its pickup is taken (a level without one
+// has it from the start; so does the sandbox).
+disc_unlocked :: proc(s: ^State) -> bool {
+	lv := &s.level
+	return !lv.on || lv.has_disc || lv.disc_at == {}
+}
+
+// The pickup: Squishy's own disc form, floating over its stone, turning
+// like a coin, in his colours, with a soft glow. Its sign: a wiggle (the
+// gesture that makes it) traced under it.
+draw_disc_pickup :: proc(r: ^sdl.Renderer, s: ^State) {
+	lv := &s.level
+	if !lv.on || lv.disc_at == {} || lv.has_disc do return
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	c := world_to_px(s, lv.disc_at + {0, 0.15 * math.sin(t * 2.2)})
+	lt := &s.tuning.look
+	// Its stone: a low block under it (not solid).
+	stone := world_to_px(s, lv.disc_at + {-0.9, 0.9})
+	fill_rect(r, stone, {1.8 * k, 0.4 * k}, SOLID)
+	fill_rect(r, stone, {1.8 * k, max(k * 0.08, 2)}, SOLID_TOP)
+	soft_ellipse(r, c, {1.3 * k, 0}, {0, 1.3 * k}, {0.6, 0.85, 1, 0.22}, {0.6, 0.85, 1, 0})
+	wx := max(abs(math.cos(t * 1.8)), 0.12)
+	soft_ellipse(r, c, {0.75 * k * wx, 0}, {0, 0.22 * k}, lt.color_rim, lt.color_core)
+	// The wiggle: a little zigzag under it, side to side.
+	N :: 6
+	prev: Vec2
+	for i in 0 ..= N {
+		x := (f32(i) / N - 0.5) * 1.2
+		y: f32 = 0.55 + (i % 2 == 0 ? -0.08 : 0.08)
+		p := world_to_px(s, lv.disc_at + {x, y})
+		if i > 0 do thick_line(r, prev, p, max(0.06 * k, thin_line(s)), {0.7, 0.9, 1, 0.55 + 0.25 * math.sin(t * 5)})
+		prev = p
+	}
+}
+
+// Just picked up: what it is and how to use it (crisp, over the scene).
+draw_disc_banner :: proc(r: ^sdl.Renderer, s: ^State) {
+	lv := &s.level
+	if !lv.on || !lv.has_disc || s.run.mode != .Play do return
+	age := f32(s.frame_time - lv.disc_got_at)
+	if age > DISC_BANNER do return
+	a := clamp((DISC_BANNER - age) / 0.5, 0, 1)
+	ts := text_scale(s) * 8
+	y := s.screen.y * 0.28
+	text_mid(r, s, s.screen.x * 0.5, y, "DISC!", 3, {0.75, 0.9, 1, a})
+	text_mid(r, s, s.screen.x * 0.5, y + ts * 3.6, "WIGGLE IN THE AIR", 1.2, {1, 1, 1, a * 0.9})
 }
 
 // Through the ring: a burst of the Hang Tap's star from Squishy.
