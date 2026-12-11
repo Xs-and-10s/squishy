@@ -1,0 +1,61 @@
+/*
+Writes every event's sound, one after another, to a WAV file, to listen to
+the vocabulary without the game (16-bit mono, game.SYNTH_RATE).
+
+	odin run tools/sfx -- <out.wav> [crush]
+*/
+package sfx
+
+import "core:fmt"
+import "core:os"
+import "core:strconv"
+
+import game "../../src/game"
+
+main :: proc() {
+	out := len(os.args) > 1 ? os.args[1] : "sounds.wav"
+	t := game.DEFAULT_TUNING.sound
+	if len(os.args) > 2 do t.crush, _ = strconv.parse_f32(os.args[2])
+	sy := new(game.Synth)
+	game.synth_init(sy, t)
+	gap := game.SYNTH_RATE * 7 / 10
+	samples: [dynamic]i16
+	buf := make([]f32, gap)
+	for k in game.Buzz {
+		game.synth_event(sy, k)
+		game.synth_render(sy, buf)
+		for x in buf do append(&samples, i16(clamp(x, -1, 1) * 32767))
+		fmt.printfln("%5.1f s  %v", f32(len(samples) - gap) / game.SYNTH_RATE, k)
+	}
+	// The beds, a second each: roll, ice, air, water, hang, rumble.
+	beds := []game.Sound_Bed{{roll = 0.8}, {roll_ice = 0.8}, {air = 0.8}, {water = 1}, {hang = 1}, {rumble = 1}}
+	names := []string{"roll", "ice", "air", "water", "hang drone", "gate rumble"}
+	one := make([]f32, game.SYNTH_RATE)
+	for b, i in beds {
+		fmt.printfln("%5.1f s  bed: %s", f32(len(samples)) / game.SYNTH_RATE, names[i])
+		sy.bed = b
+		game.synth_render(sy, one)
+		for x in one do append(&samples, i16(clamp(x, -1, 1) * 32767))
+	}
+	sy.bed = {}
+	game.synth_render(sy, buf)
+	for x in buf do append(&samples, i16(clamp(x, -1, 1) * 32767))
+
+	data := len(samples) * 2
+	h: [dynamic]u8
+	put :: proc(h: ^[dynamic]u8, v: u32, n: int) {for i in 0 ..< n do append(h, u8(v >> uint(8 * i)))}
+	append(&h, "RIFF")
+	put(&h, u32(36 + data), 4)
+	append(&h, "WAVEfmt ")
+	put(&h, 16, 4); put(&h, 1, 2); put(&h, 1, 2)
+	put(&h, game.SYNTH_RATE, 4); put(&h, game.SYNTH_RATE * 2, 4)
+	put(&h, 2, 2); put(&h, 16, 2)
+	append(&h, "data")
+	put(&h, u32(data), 4)
+	append(&h, ..([^]u8)(raw_data(samples))[:data])
+	if err := os.write_entire_file(out, h[:]); err != nil {
+		fmt.eprintln("can't write", out, err)
+		os.exit(1)
+	}
+	fmt.println("wrote", out)
+}

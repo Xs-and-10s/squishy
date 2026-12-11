@@ -62,6 +62,7 @@ Buzz :: enum u8 {
 	Timer_Tick,
 	Heartbeat,
 	Roll_Tick,
+	Stroke,       // a swim stroke
 }
 
 // One tap or buzz, at strength.
@@ -74,6 +75,7 @@ haptic :: proc(s: ^State, intensity, sharpness: f32, at: f32 = 0, dur: f32 = 0) 
 
 // The pattern for an event. scale: how hard (a landing's impact, 0 to 1).
 buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
+	sfx(s, kind, scale) // (and its sound: sound.odin)
 	ht := &s.tuning.haptic
 	k := clamp(scale, 0, 1)
 	switch kind {
@@ -176,6 +178,8 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 		haptic(s, ht.heartbeat * 0.7, 0.15, 0.13)
 	case .Roll_Tick:
 		haptic(s, ht.roll * k, 0.55)
+	case .Stroke:
+		haptic(s, 0.25, 0.5)
 	}
 }
 

@@ -55,6 +55,19 @@
     tick: 0.3,            // a button's countdown: a tick this strong each second (4 a second at the end)
   },
 
+  sounds: true,
+  // The sounds (sound.odin, synth.odin): all synthesized, no audio files.
+  sound: {
+    volume: 0.8,          // everything times this (into a soft limiter)
+    roll: 1,              // the rolling bed (and the ice hiss) times this
+    air: 1,               // air rushing past times this
+    drone: 0.06,          // the Hang Tap's slow-motion drone, this loud
+    slow_muffle: 1400,    // Hz: in slow motion the mix is low-passed to this...
+    slow_pitch: 0.85,     // ...and new sounds play at this pitch
+    water_muffle: 900,    // Hz: underwater the mix is low-passed to this
+    crush: 0,             // 0..1: bit-crush the mix (fewer levels and samples), for a pixel look
+  },
+
   // Touch gestures (docs/controls.md).
   gestures: {
     move_slop: 14,        // pt: a finger that stays within this is holding to move...

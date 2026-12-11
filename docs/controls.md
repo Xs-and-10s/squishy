@@ -589,3 +589,35 @@ thud (0) to a crisp click (1).
 
 `haptic.strength` scales everything, and `haptics: false` turns it all
 off.
+
+## Sound (juice pass 3)
+
+Every sound is synthesized (`src/game/synth.odin`): oscillators (sine,
+triangle, square, saw) and noise, with pitch glides, a quick envelope, an
+optional low-pass and a wobble. There are no audio files. Each `Buzz` event
+also has a sound (`src/game/sound.odin`), so whatever you feel, you also hear.
+
+- **Squishy is goo:** soft, round sine bloops that glide up for jumps and
+  down for landings (a hard landing adds a splat), with a little wobble.
+  Wall jumps squelch, then spring off.
+- **The world is harder:** noise thwacks for kicks and hits, a crunch for
+  breaking blocks, a boing for springs and enemy bounces, a ringing bonk for
+  bumpers.
+- **Level logic is clean:** triangle and square blips for switches, buttons,
+  gates and the countdown tick.
+- **The beds are continuous** and follow the game:
+  - Rolling grit gets brighter with speed; ice is a thin hiss instead.
+  - Air rushes past at speed in the air (more in disc form).
+  - Underwater there is a deep wash.
+  - The Hang Tap has a low drone.
+  - A moving gate rumbles.
+- **Slow motion** muffles the whole mix (`sound.slow_muffle`) and plays new
+  sounds lower (`slow_pitch`). Water muffles it too (`water_muffle`).
+- **`sound.crush`** (0 to 1) bit-crushes the mix, for when the pixel look
+  comes in.
+
+The phone's mute switch silences the game, and your music keeps playing
+under it (the iOS "ambient" audio category). `sound.volume` scales
+everything, and `sounds: false` turns it all off. To hear the whole
+vocabulary without the game, run `odin run tools/sfx -- sounds.wav [crush]`,
+which writes every event and then each bed to a WAV file.
