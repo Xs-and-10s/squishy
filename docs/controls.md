@@ -827,6 +827,20 @@ and on the goal banner.
     middle one.
   A Hang Tap plus a double jump can skip the button and the thump door
   (fine for the slice; tighter levels later).
+- **Zone looks** (zones.odin): each zone has its sky, its rock (and its
+  top: grass, sandstone, wet stone, iron) and its air: fireflies in the
+  Meadow, dust blowing past the Cliffs, bubbles in the Lake's water, and
+  in the Storm works rain driving across everything and lightning every
+  5 to 11 s with far thunder. Across the checkpoint between two zones the
+  look blends from one to the next. The sandbox and title keep the plain
+  night look.
+- **Music** (music.odin, `sound.music` 0.5): a two-bar synth loop per zone
+  (a lead, a bass, a hat): the Meadow bright pentatonic, the Cliffs dorian
+  with a pulse lead, the Lake slow sine, the Storm works driving phrygian
+  saw. Over each checkpoint between zones it fades to silence, and past it
+  the next zone's tune starts from its top and fades in (never two at
+  once). Paused and on the end screen it plays softer; the title plays the
+  Meadow's; the sandbox none. `tools/sfx out.wav 0.75 music` writes them.
 - **Nibbly**, the Lake fish (the Lake's enemy; `Enemy.fish` in the code), lives in one pool. While
   Squishy is in its water it swims after him (`enemy.fish_speed` 3.5 u/s;
   holding a direction swims 5, so you can outswim it), turning slowly

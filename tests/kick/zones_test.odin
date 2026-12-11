@@ -1,0 +1,121 @@
+// Zone looks and music (zones.odin, music.odin).
+package kick_test
+
+import "core:testing"
+
+import game "../../src/game"
+
+// The checkpoint chunk between two zones (its left edge and width) in s's level.
+buffer_between :: proc(s: ^game.State, a, b: game.Zone) -> (x, w: f32) {
+	lv := &s.level
+	for p, i in lv.placed[:lv.n] {
+		c := game.CHUNKS[p.chunk]
+		if c.kind == .Checkpoint && i + 1 < lv.n && game.CHUNKS[lv.placed[i + 1].chunk].zone == b do return p.x, c.w
+	}
+	return
+}
+
+// [zones] Each zone has its own sky and rock; across the checkpoint
+// between two zones the look blends from one to the next; the sandbox
+// keeps the plain look.
+@(test)
+zone_looks_blend_across_the_buffer :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	testing.expect(t, game.look_now(s) == game.zone_look(.Any), "the sandbox: the plain look")
+	game.start_level(s, 5)
+	for z in ([]game.Zone{.Meadow, .Cliffs, .Lake, .Storm}) {
+		for y in ([]game.Zone{.Meadow, .Cliffs, .Lake, .Storm}) do if y != z do testing.expectf(t, game.zone_look(z) != game.zone_look(y), "%v and %v differ", z, y)
+	}
+	x, w := buffer_between(s, .Lake, .Storm)
+	if !testing.expect(t, w > 0, "a buffer before the Storm works") do return
+	a, b, k := game.zone_blend(s, x + w * 0.25)
+	testing.expectf(t, a == .Lake && b == .Storm && abs(k - 0.25) < 0.01, "a quarter across (%v %v %v)", a, b, k)
+	s.camera.x = x - 1
+	testing.expect(t, game.look_now(s) == game.zone_look(.Lake), "before it: the Lake")
+	s.camera.x = x + w * 0.5
+	mid := game.look_now(s)
+	testing.expect(t, mid != game.zone_look(.Lake) && mid != game.zone_look(.Storm), "halfway: a blend")
+	s.camera.x = x + w + 1
+	testing.expect(t, game.look_now(s) == game.zone_look(.Storm), "after it: the Storm works")
+	testing.expect(t, game.zone_weight(s, .Storm) == 1 && game.zone_weight(s, .Lake) == 0, "its air")
+}
+
+// [music] Each zone plays its tune; in the buffer between zones the music
+// is silent; the title plays the Meadow's; the sandbox none.
+@(test)
+music_follows_the_zones :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	tune, level := game.music_bed(s)
+	testing.expect(t, tune == .Any && level == 0, "the sandbox: none")
+	game.start_level(s, 5)
+	tune, level = game.music_bed(s)
+	testing.expect(t, tune == .Meadow && level == 1, "the Meadow's")
+	x, w := buffer_between(s, .Cliffs, .Lake)
+	s.ball.pos.x = x + w * 0.5
+	tune, level = game.music_bed(s)
+	testing.expect(t, level == 0, "the buffer: silence")
+	s.ball.pos.x = x + w + 2
+	tune, level = game.music_bed(s)
+	testing.expect(t, tune == .Lake && level == 1, "past it: the Lake's")
+	game.open_title(s)
+	tune, level = game.music_bed(s)
+	testing.expect(t, tune == .Meadow && level > 0, "the title: the Meadow's")
+}
+
+// [music] The synth plays the tune it's given and fades it in; told a new
+// tune, it fades the old one to silence first, then starts the new one
+// from its top and fades it in: never two at once.
+@(test)
+music_crossfades_through_silence :: proc(t: ^testing.T) {
+	sy := new(game.Synth)
+	defer free(sy)
+	game.synth_init(sy, game.DEFAULT_TUNING.sound)
+	buf := make([]f32, game.SYNTH_RATE / 10)
+	defer delete(buf)
+	sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
+	loud: f32
+	for _ in 0 ..< 40 {
+		game.synth_render(sy, buf)
+		for x in buf do loud = max(loud, abs(x))
+	}
+	testing.expect(t, sy.music.playing == .Meadow && sy.now.music > 0.9, "the Meadow's, faded in")
+	testing.expectf(t, loud > 0.05, "it sounds (%v)", loud)
+	sy.bed.tune = f32(game.Zone.Cliffs)
+	switched := false
+	for _ in 0 ..< 60 {
+		was := sy.music.playing
+		game.synth_render(sy, buf)
+		if sy.music.playing != was {
+			switched = true
+			testing.expectf(t, sy.now.music < 0.05, "it changes tune only in silence (%v, 0.1 s after)", sy.now.music)
+		}
+	}
+	testing.expect(t, switched && sy.music.playing == .Cliffs && sy.now.music > 0.9, "the Cliffs', faded in")
+}
+
+// [zones] In the Storm works lightning strikes now and then, with far
+// thunder; elsewhere, never.
+@(test)
+storm_lightning :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.start_level(s, 5)
+	strikes := 0
+	for _ in 0 ..< 60 * 12 {
+		game.tick(s, DT)
+		if s.flash == 1 do strikes += 1
+	}
+	testing.expect_value(t, strikes, 0)
+	for p in s.level.placed[:s.level.n] do if game.CHUNKS[p.chunk].name == "storm gate" {
+		s.ball.pos, s.camera = {p.x + 5, p.y - 0.5}, {p.x + 5, p.y - 0.5}
+	}
+	thunder := 0
+	for _ in 0 ..< 60 * 25 {
+		game.tick(s, DT)
+		if s.flash == 1 do strikes += 1
+		for e in game.take_sfx(s) do if e.kind == .Rain_Start do thunder += 1
+	}
+	testing.expectf(t, strikes >= 2 && thunder >= 2, "strikes %v, thunder %v", strikes, thunder)
+}

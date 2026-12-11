@@ -189,6 +189,8 @@ State :: struct {
 	accumulator: f64,
 	frame_time:  f64,
 	world_time:  f64, // the world's clock: slows with the hang tap (world_scale)
+	flash:       f32, // the Storm works' lightning, 1 at the strike, fading (zones.odin)
+	flash_at:    f64, // world_time of the next strike
 
 	// Input.
 	recognizer:  gestures.Recognizer,
@@ -289,6 +291,7 @@ tick :: proc(s: ^State, dt: f32) {
 	level_tick(s, dt)
 	if !s.life.dying do haptics_tick(s, dt)
 	if !s.life.dying do camera_tick(s, dt)
+	storm_tick(s, dt)
 	sound_tick(s)
 }
 

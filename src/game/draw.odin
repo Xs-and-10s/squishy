@@ -28,8 +28,10 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	// with the camera on its block grid.
 	pixelated := pixel_begin(s, r)
 	cam := pixel_snap_camera(s)
-	gradient_rect(r, {0, 0}, s.screen, BG_TOP, BG_BOTTOM)
+	zl := look_now(s)
+	gradient_rect(r, {0, 0}, s.screen, zl.sky_top, zl.sky_bottom)
 	draw_grid(r, s)
+	draw_zone_air(r, s)
 	draw_winds(r, s)
 	if !s.run.stage do draw_solids(r, s) // (the title's stage is there, unseen: Squishy on nothing)
 	draw_blocks(r, s)
@@ -59,6 +61,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		draw_solids(r, s)
 	}
 	draw_flows(r, s)
+	draw_zone_weather(r, s)
 	draw_shock(r, s)
 	draw_fade(r, s)
 	if pixelated do pixel_end(s, r)
@@ -147,11 +150,13 @@ draw_grid :: proc(r: ^sdl.Renderer, s: ^State) {
 
 draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 	k := px_per_u(s)
+	zl := look_now(s)
+	SOLID, SOLID_TOP := zl.rock, zl.rock_top // (the zone's rock)
 	for rect in s.room.solids[:s.room.solid_n] {
 		p := world_to_px(s, {rect.x, rect.y})
 		size := Vec2{rect.w, rect.h} * k
 		fill_rect(r, p, size, SOLID)
-		fill_rect(r, p, {size.x, max(k * 0.08, 2)}, SOLID_TOP)
+		fill_rect(r, p, {size.x, max(k * 0.15, thin_line(s))}, SOLID_TOP) // (the zone's top: grass, sandstone, iron)
 	}
 	// Semisolids: a lighter plank with a dashed underside (you can come up
 	// through it).
