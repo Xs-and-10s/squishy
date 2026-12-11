@@ -44,6 +44,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		draw_hang_glow(r, s)
 		c, rad, _ := ball_look(s)
 		draw_metaball(r, s, c, rad)
+		draw_checkpoints_front(r, s)
 		draw_hang_burst(r, s)
 	}
 	draw_splat(r, s)
@@ -144,6 +145,7 @@ draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 	// Semisolids: a lighter plank with a dashed underside (you can come up
 	// through it).
 	for rect in s.room.semis[:s.room.semi_n] {
+		if is_lintel(s, rect) do continue // a checkpoint draws its own
 		p := world_to_px(s, {rect.x, rect.y})
 		size := Vec2{rect.w, rect.h} * k
 		fill_rect(r, p, size, {SOLID.r, SOLID.g, SOLID.b, SOLID.a * 0.55})

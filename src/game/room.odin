@@ -183,6 +183,7 @@ add_checkpoint :: proc(r: ^Room, foot: Vec2) {
 	if r.checkpoint_n >= MAX_CHECKPOINTS do return
 	r.checkpoints[r.checkpoint_n] = foot
 	r.checkpoint_n += 1
+	add_semi(r, checkpoint_lintel(foot)) // you can stand on its lintel (land on it from above)
 }
 
 // The water room, west of the shaft: climb the shaft, go left through the
@@ -329,7 +330,7 @@ build_lab :: proc(r: ^Room) {
 	add_block(r, .Cloud, {94.5, 11.5, 2.5, 0.5})
 	add_block(r, .Cloud, {99, 8.5, 2.5, 0.5})
 	add_block(r, .Storm, {91, 6, 4, 0.5})
-	add_checkpoint(r, {93, 6})
+	add_checkpoint(r, {92, 6}) // (its lintel clear of where you land, coming from the right)
 	// Bumpers over the pit: jump into one from a crumbling platform.
 	add_bumper(r, {91, 20}, 0.8)
 	add_bumper(r, {96.5, 18.5}, 0.8)

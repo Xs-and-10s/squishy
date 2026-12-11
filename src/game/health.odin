@@ -130,12 +130,14 @@ health_tick :: proc(s: ^State, dt: f32) {
 		break
 	}
 
-	// Checkpoints: touch a post (anywhere along it) to respawn there; it heals.
+	// Checkpoints: go through the doorway (between the posts, under the
+	// lintel) to respawn there; it heals. Landing on the lintel from above
+	// doesn't count.
 	for i in 0 ..< s.room.checkpoint_n {
 		foot := s.room.checkpoints[i]
 		dx := abs(b.pos.x - foot.x)
-		dy := foot.y - b.pos.y // the post stands CHECKPOINT_POST_H tall
-		if dx > ht.checkpoint_reach || dy < -0.2 || dy > CHECKPOINT_POST_H + rad do continue
+		dy := foot.y - b.pos.y // the doorway is CHECKPOINT_POST_H tall
+		if dx > ht.checkpoint_reach * 0.5 || dy < -0.2 || dy > CHECKPOINT_POST_H - rad * 0.5 do continue
 		if l.checkpoint != i + 1 {
 			l.checkpoint = i + 1
 			buzz(s, .Checkpoint)
@@ -148,8 +150,6 @@ health_tick :: proc(s: ^State, dt: f32) {
 		}
 	}
 }
-
-CHECKPOINT_POST_H :: 1.6
 
 // Drawing --------------------------------------------------------------------
 
@@ -190,23 +190,72 @@ tri :: proc(r: ^sdl.Renderer, a, tip, b: Vec2, base, top: [4]f32) {
 	sdl.RenderGeometry(r, nil, &verts[0], 3, nil, 0)
 }
 
+
+CHECKPOINT_POST_H :: 1.6 // u: the doorway's height, foot to lintel
+LINTEL_H :: 0.35
+LINTEL_W :: 1.7
+POST_W :: 0.32
+POST_OFF :: 0.38 // u each post sits off the doorway's middle (the door is seen at an angle)
+
+checkpoint_lintel :: proc(foot: Vec2) -> Rect {
+	return {foot.x - LINTEL_W * 0.5, foot.y - CHECKPOINT_POST_H - LINTEL_H, LINTEL_W, LINTEL_H}
+}
+
+is_lintel :: proc(s: ^State, r: Rect) -> bool {
+	for f in s.room.checkpoints[:s.room.checkpoint_n] do if checkpoint_lintel(f) == r do return true
+	return false
+}
+
+// A checkpoint is a stone doorway seen half side-on: two posts and a
+// lintel. Squishy goes through between the posts: in front of the back
+// one (drawn here, before him) and behind the near one (draw_checkpoints_front,
+// after him). Not yet reached, the doorway glows green; reached, the
+// stones glow green and the doorway doesn't.
+CHECKPOINT_GREEN :: [4]f32{0.45, 1, 0.7, 1}
+STONE :: [4]f32{0.52, 0.55, 0.62, 1}
+
+checkpoint_stone :: proc(s: ^State, i: int, shade: f32) -> [4]f32 {
+	on := s.life.checkpoint == i + 1
+	c := STONE * shade
+	c.a = 1
+	if on {
+		k: f32 = 0.55 + 0.1 * math.sin(f32(s.frame_time) * 4)
+		if s.tuning.health.checkpoint_heals_once && s.life.healed_at[i] do k *= 0.75 // its heal spent
+		c.rgb = c.rgb * (1 - k) + CHECKPOINT_GREEN.rgb * k
+	}
+	return c
+}
+
 draw_checkpoints :: proc(r: ^sdl.Renderer, s: ^State) {
 	ppu := px_per_u(s)
 	for i in 0 ..< s.room.checkpoint_n {
 		foot := s.room.checkpoints[i]
 		on := s.life.checkpoint == i + 1
-		col := on ? [4]f32{0.6, 1, 0.95, 0.95} : [4]f32{0.6, 0.65, 0.75, 0.5}
-		a := world_to_px(s, foot)
-		top := world_to_px(s, foot - {0, CHECKPOINT_POST_H})
-		thick_line(r, a, top, 0.12 * ppu, col)
-		glow := on ? 0.35 + 0.08 * math.sin(f32(s.frame_time) * 4) : 0.2
-		orb := col
-		if s.tuning.health.checkpoint_heals_once && s.life.healed_at[i] {
-			// Its heal is spent: the orb dims (the post still saves).
-			orb.a *= 0.35
-			glow *= 0.6
+		// The back post: further off, so a bit higher up and darker.
+		back := world_to_px(s, {foot.x + POST_OFF - POST_W * 0.5, foot.y - CHECKPOINT_POST_H - 0.05})
+		fill_rect(r, back, Vec2{POST_W, CHECKPOINT_POST_H - 0.12} * ppu, checkpoint_stone(s, i, 0.7))
+		if on {
+			mid := world_to_px(s, foot - {0, CHECKPOINT_POST_H * 0.5})
+			soft_ellipse(r, mid, {1.3 * ppu, 0}, {0, 1.3 * ppu}, {CHECKPOINT_GREEN.r, CHECKPOINT_GREEN.g, CHECKPOINT_GREEN.b, 0.18}, {CHECKPOINT_GREEN.r, CHECKPOINT_GREEN.g, CHECKPOINT_GREEN.b, 0})
+		} else {
+			// The doorway's glow: come through here.
+			gl := 0.5 + 0.15 * math.sin(f32(s.frame_time) * 3)
+			mid := world_to_px(s, foot - {0, CHECKPOINT_POST_H * 0.5})
+			soft_ellipse(r, mid, {POST_OFF * 1.1 * ppu, 0}, {0, CHECKPOINT_POST_H * 0.55 * ppu}, {CHECKPOINT_GREEN.r, CHECKPOINT_GREEN.g, CHECKPOINT_GREEN.b, gl}, {CHECKPOINT_GREEN.r, CHECKPOINT_GREEN.g, CHECKPOINT_GREEN.b, 0})
 		}
-		soft_ellipse(r, top, {glow * ppu, 0}, {0, glow * ppu}, orb, {orb.r, orb.g, orb.b, 0})
+	}
+}
+
+// The near post and the lintel, over Squishy.
+draw_checkpoints_front :: proc(r: ^sdl.Renderer, s: ^State) {
+	ppu := px_per_u(s)
+	for i in 0 ..< s.room.checkpoint_n {
+		foot := s.room.checkpoints[i]
+		near := world_to_px(s, {foot.x - POST_OFF - POST_W * 0.5, foot.y - CHECKPOINT_POST_H})
+		fill_rect(r, near, Vec2{POST_W, CHECKPOINT_POST_H} * ppu, checkpoint_stone(s, i, 1))
+		l := checkpoint_lintel(foot)
+		fill_rect(r, world_to_px(s, {l.x, l.y}), Vec2{l.w, l.h} * ppu, checkpoint_stone(s, i, 0.9))
+		fill_rect(r, world_to_px(s, {l.x, l.y}), Vec2{l.w, 0.08} * ppu, checkpoint_stone(s, i, 1.15)) // its lit top
 	}
 }
 

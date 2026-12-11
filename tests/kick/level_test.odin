@@ -127,10 +127,21 @@ level_pit_and_goal :: proc(t: ^testing.T) {
 	run(s, 0.05)
 	testing.expect(t, s.life.dying, "the pit splats")
 	game.start_level(s, 77)
-	g := s.level.goal
-	s.ball.pos = g - {0, 0.5}
-	run(s, 0.1)
-	testing.expect(t, s.level.done, "the goal")
+	// The goal ring: going past it while it's a full circle doesn't count...
+	ring := s.level.goal - {0, game.GOAL_H}
+	s.world_time = 0
+	s.ball.pos, s.ball.vel = ring - {0.3, 0}, {10, 0}
+	s.level.prev_x = s.ball.pos.x
+	run(s, 0.05)
+	testing.expect(t, !s.level.done, "past the ring face-on: not yet")
+	// ...going through it while it's edge-on does.
+	game.start_level(s, 77)
+	s.world_time = f64(3.14159265 / 3.2) // cos(t * 1.6) = 0: edge-on
+	s.ball.pos, s.ball.vel = ring - {0.3, 0}, {10, 0}
+	s.level.prev_x = s.ball.pos.x
+	run(s, 0.05)
+	testing.expect(t, s.level.done, "through the ring")
+	testing.expect(t, s.level.pass_speed > 5, "its speed kept")
 	tm := s.level.time
 	run(s, 0.5)
 	testing.expect_value(t, s.level.time, tm)
@@ -142,7 +153,7 @@ level_pit_and_goal :: proc(t: ^testing.T) {
 level_bot :: proc(s: ^game.State, secs: f32) -> bool {
 	r := &s.room
 	for t := f32(0); t < secs; t += DT {
-		if s.level.done do return true
+		if s.level.done || s.ball.pos.x > s.level.goal.x do return true // (past the goal: the ring's timing isn't the bot's job)
 		b := &s.ball
 		s.key_move = 1
 		rad := s.tuning.ball.radius
@@ -164,7 +175,7 @@ level_bot :: proc(s: ^game.State, secs: f32) -> bool {
 		}
 		game.tick(s, DT)
 	}
-	return s.level.done
+	return s.level.done || s.ball.pos.x > s.level.goal.x
 }
 
 // [level] The bot plays every chunk on its own (both ways round, between
@@ -184,4 +195,60 @@ level_bot_runs_each_easy_chunk :: proc(t: ^testing.T) {
 			testing.expectf(t, level_bot(s, 20), "%v (flip %v): the bot stuck at %v", c.name, flip, s.ball.pos)
 		}
 	}
+}
+
+// [stomp] Falling onto a Smoothie from a jump: it's defeated and Squishy
+// pops off its top (a hop's worth), instead of plowing through it.
+@(test)
+stomp_pops_off_a_smoothie :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 29.45}, {46, 29.45}, 46, 46
+	s.ball.pos, s.ball.vel = {46, 26}, {0, 14}
+	s.ball.coyote_t, s.ball.grounded = 0, false
+	popped := false
+	for _ in 0 ..< 40 {
+		game.tick(s, DT)
+		if s.ball.vel.y < -8 do popped = true
+		if popped do break
+	}
+	testing.expect(t, !s.enemies[0].alive, "stomped")
+	testing.expect(t, popped, "popped up off it")
+	testing.expect_value(t, s.stats.ouches, 0)
+	for _ in 0 ..< 30 do game.tick(s, DT)
+	testing.expectf(t, s.ball.pos.y < 28, "rising off it, not through it (%v)", s.ball.pos)
+}
+
+// [ram] Rolling into a Smoothie at ramming speed hurts it and bounces
+// Squishy back off it (only a sideways air dash goes through).
+@(test)
+ram_bounces_off_a_smoothie :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	e := &s.enemies[0]
+	e.pos, e.home, e.x0, e.x1 = {46, 29.45}, {46, 29.45}, 46, 46
+	s.ball.pos, s.ball.vel = {44.9, 29.5}, {s.tuning.ball.speed_hit + 3, 0}
+	for _ in 0 ..< 40 do game.tick(s, DT)
+	testing.expect(t, !s.enemies[0].alive, "rammed")
+	testing.expectf(t, s.ball.pos.x < 46, "bounced back, not through (%v)", s.ball.pos)
+	testing.expect_value(t, s.stats.ouches, 0)
+}
+
+// [checkpoint doorway] Landing on a checkpoint's lintel from above doesn't
+// reach it (you stand on the lintel); rolling through the doorway does.
+@(test)
+checkpoint_doorway :: proc(t: ^testing.T) {
+	s := setup({19.6, 14.5}) // the step under the spiked enemy's ledge; the post at x 21.5
+	defer free(s)
+	l := game.checkpoint_lintel({21.5, 15})
+	s.ball.pos, s.ball.vel = {21.5, l.y - 2}, {}
+	run(s, 0.6)
+	testing.expectf(t, s.ball.grounded && abs(s.ball.pos.y - (l.y - s.tuning.ball.radius)) < 0.1, "on the lintel (%v)", s.ball.pos)
+	testing.expect_value(t, s.life.checkpoint, 0)
+	s.ball.pos, s.ball.vel = {19.8, 14.5}, {}
+	s.key_move = 1
+	for _ in 0 ..< 120 do if s.ball.pos.x < 22.5 do game.tick(s, DT)
+	s.key_move = 0
+	testing.expect_value(t, s.life.checkpoint, 1)
 }

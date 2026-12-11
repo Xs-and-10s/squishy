@@ -71,6 +71,8 @@ Level :: struct {
 	goal:    Vec2, // the goal ring's foot
 	done:    bool, // reached the goal
 	time:    f32,  // s of the run (stops at the goal)
+	prev_x:  f32,  // the ball's x last tick (crossing the ring)
+	pass_speed: f32, // u/s through the ring
 	fixed:   bool, // placed by hand (tests: one chunk between a start and a goal), not from the seed
 }
 
@@ -264,7 +266,7 @@ build_level :: proc(s: ^State) {
 	lv := &s.level
 	r^ = {}
 	if !lv.fixed do lv.placed, lv.n = level_plan(lv.seed)
-	lv.done, lv.time = false, 0
+	lv.done, lv.time, lv.pass_speed = false, 0, 0
 	// The level's box: from above the highest floor to below the lowest.
 	lo_y, hi_y: f32
 	end_x: f32
@@ -289,6 +291,7 @@ build_level :: proc(s: ^State) {
 	r.warp, r.water_spawn, r.lab, r.lab2, r.lab3 = r.start, r.start, r.start, r.start, r.start
 	merge_ground(r)
 	refresh_live(r)
+	lv.prev_x = r.start.x
 }
 
 // Ground pieces side by side at the same height become one (no seam to
@@ -355,20 +358,35 @@ leave_level :: proc(s: ^State) {
 	s.life = {}
 }
 
-GOAL_REACH :: 0.9 // u from the ring's middle
 GOAL_H :: 2.6 // u: the ring floats this high over its foot
+GOAL_RING :: 1.0 // u: the ring's radius
+GOAL_EDGE_ON :: 0.45 // the ring counts as edge-on (you can go through) while its drawn width is under this
 
+// How wide the turning ring looks (0 = edge-on, 1 = a full circle), on the
+// world's clock (a Hang Tap slows it too).
+goal_ring_width :: proc(s: ^State) -> f32 {
+	return 0.95 * abs(math.cos(f32(s.world_time) * 1.6)) + 0.12
+}
+
+// The goal, the "Lollipop": a ring turning on a stem. Only going through
+// the ring counts: cross its middle at its height while it's edge-on (it
+// looks like a line, give or take). While it looks like a full circle you
+// just pass it by; turn round and try again.
 level_tick :: proc(s: ^State, dt: f32) {
 	lv := &s.level
 	if !lv.on || lv.done do return
 	lv.time += dt
+	x := s.ball.pos.x
+	defer lv.prev_x = x
 	if s.life.dying do return
 	ring := lv.goal - {0, GOAL_H}
-	// Anywhere up its column counts: over the ring, through it, past the stem.
-	if abs(s.ball.pos.x - ring.x) < GOAL_REACH && s.ball.pos.y > ring.y - 8 && s.ball.pos.y < lv.goal.y {
+	crossed := (lv.prev_x - ring.x) * (x - ring.x) <= 0 && lv.prev_x != x
+	inside := abs(s.ball.pos.y - ring.y) < GOAL_RING - ball_radius(s) * 0.3
+	if crossed && inside && goal_ring_width(s) < GOAL_EDGE_ON {
 		lv.done = true
+		lv.pass_speed = linalg.length(s.ball.vel)
 		buzz(s, .Checkpoint)
-		note_input(s, "level: GOAL in %.1f s", lv.time)
+		note_input(s, "level: GOAL in %.1f s, through at %.1f u/s", lv.time, lv.pass_speed)
 	}
 }
 
@@ -383,18 +401,18 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on do return
 	k := px_per_u(s)
-	t := f32(s.world_time)
 	foot := world_to_px(s, lv.goal)
 	ring := world_to_px(s, lv.goal - {0, GOAL_H})
 	col := lv.done ? [4]f32{1, 0.95, 0.55, 1} : [4]f32{0.55, 0.95, 1, 0.95}
 	thick_line(r, foot, ring + {0, 1.0 * k}, 0.14 * k, {0.6, 0.65, 0.75, 0.8})
 	soft_ellipse(r, ring, {1.4 * k, 0}, {0, 1.4 * k}, {col.r, col.g, col.b, 0.25}, {col.r, col.g, col.b, 0})
-	wx := 0.95 * abs(math.cos(t * 1.6)) + 0.12
+	wx := goal_ring_width(s)
+	if !lv.done && wx < GOAL_EDGE_ON do col = {0.75, 1, 1, 1} // open: brighter
 	N :: 32
 	prev: Vec2
 	for i in 0 ..= N {
 		a := f32(i) / N * math.TAU
-		p := ring + Vec2{math.cos(a) * wx, math.sin(a)} * k
+		p := ring + Vec2{math.cos(a) * wx, math.sin(a)} * GOAL_RING * k
 		if i > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
 		prev = p
 	}
@@ -405,7 +423,7 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 draw_level_banner :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on || !lv.done do return
-	msg := fmt.ctprintf("GOAL  %.1f s   seed %v   (LVL: a new level)", lv.time, lv.seed)
+	msg := fmt.ctprintf("GOAL  %.1f s   through at %.0f u/s   seed %v", lv.time, lv.pass_speed, lv.seed)
 	ts := text_scale(s) * 8
 	w := f32(len(string(msg))) * ts
 	y := s.screen.y * 0.3

@@ -224,6 +224,7 @@
     thump_radius: 1.5,    // u: landing hurts enemies this near
     thump_hits_spiked: false, // spiked ones too (else you bounce off them unhurt)
     attack_pop: 20,       // thumping or down-dashing onto an enemy pops you up this fast (about a full jump)
+    stomp_pop: 14,        // landing on a plain enemy from a jump or fall: it's hurt and you pop up this fast (~2.4 u)
     dash_pop_side: 7,     // ...a down-dash's pop goes this fast sideways too
     plow_refreshes_hang: true, // a sideways air dash plows through an enemy and gives back the hang
     double_jump_attacks: true, // a double jump rising into an enemy hurts it, gives back hang + double jump

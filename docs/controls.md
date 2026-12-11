@@ -733,8 +733,20 @@ and on the goal banner.
   the floor stays within 14 u of the start's.
 - Ground reaches down to the level's bottom; falling past it (a pit)
   splats you back to the last checkpoint.
-- The goal is a stem with a turning ring over it. Pass anywhere through its
-  column to finish; the banner shows your time and the seed.
+- Landing on a Smoothie from a jump or a fall defeats it and pops you off
+  its top (`kick.stomp_pop`, a hop). Ramming one at speed hurts it and
+  bounces you back; only a sideways air dash goes through. A double jump
+  that rams one counts as a kick: it's knocked away and you keep climbing.
+- The goal (the "Lollipop") is a stem with a ring over it that turns. Go
+  through the ring while it's edge-on (it looks like a line, give or take:
+  `GOAL_EDGE_ON`) to finish; past it while it looks like a full circle and
+  nothing happens, so turn round and try again. It brightens while it's
+  open. A Hang Tap slows its turning too. The banner shows your time, how
+  fast you went through, and the seed.
+- Checkpoints are stone doorways seen half side-on: two posts and a
+  lintel. Go through between the posts (in front of the back one, behind
+  the near one). You can stand on the lintel, and landing on it doesn't
+  count. Unreached, the doorway glows green; reached, the stones do.
 - Checks (tests/kick/level_test.odin): 300 seeds are built and checked for
   seams, the floor span, spawns in the open, the goal, and array sizes;
   every chunk's steps and gaps are checked against the measured jump and
