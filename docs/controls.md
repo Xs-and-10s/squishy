@@ -549,3 +549,36 @@ either lets go of every held finger.
 - The disc collides as a circle; flying it edge-on through a gap narrower
   than the ball doesn't work yet.
 - Orientation-based secrets are out of scope for the sandbox.
+
+## Haptics (juice pass 1)
+
+Every event has its own pattern (`src/game/haptics.odin`, the `Buzz`
+list), made of taps (Core Haptics transients) and short buzzes
+(continuous events). Each frame's haptics are sent to the phone as one
+pattern, so a two-step feel keeps its timing. Sharpness runs from a dull
+thud (0) to a crisp click (1).
+
+- Moving: a jump is a light, crisp tap. A double jump is two rising taps,
+  and a wall jump is a grip, then a spring off. A landing scales with the
+  impact: soft is one dull tap, hard adds a short thud.
+- Attacks: an enemy hit is heavy and sharp with a low tail. A dash or a
+  Hang Tap move's burst is a crisp hit with a buzz. A thump landing is a
+  deep thud.
+- The Hang Tap: a deep swell as the world slows, then a slow heartbeat
+  (`heartbeat`, every `heartbeat_every` s) for as long as the slow motion
+  lasts.
+- Rolling: on stone at speed, a light tick every `roll_tick` u (stronger
+  the faster you go). Ice is smooth: no ticks.
+- Platforms: a spring is rising taps then the launch. A bumper is a sharp
+  pop. A break is a crunch of three fading taps, and cracking ice is a thin
+  click.
+- Level logic: a switch box clicks, and a button clicks softly. A button's
+  countdown ticks once a second, then 4 a second in its last
+  `logic.button_warn` s (until timer sounds come in a later juice pass).
+  A thump plate is a heavy thud. A boss gate rumbles while it moves and
+  clunks when it locks.
+- Hurt: a sharp hit and a low buzz. The splat is big and wet, dying
+  away.
+
+`haptic.strength` scales everything, and `haptics: false` turns it all
+off.

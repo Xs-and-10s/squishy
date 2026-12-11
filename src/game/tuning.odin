@@ -54,6 +54,7 @@ Tuning :: struct {
 	neutral_lead:     f32, // ...and stretched this many s ahead of a moving ball
 	debug_overlay:    bool, // touches, gestures, kick targets (F1 on desktop)
 	haptics:          bool, // iPhone only
+	haptic:           Haptic_Tuning,
 
 	gestures: gestures.Config,
 	ball:     Ball_Tuning,
@@ -107,6 +108,17 @@ Mover_Tuning :: struct {
 	seesaw_damp:    f32, // ...how quickly its swing dies down...
 	seesaw_max:     f32, // ...degrees it tips at most...
 	seesaw_thump:   f32, // ...and rad/s a thump at its end slams it with
+}
+
+// The haptic vocabulary (haptics.odin).
+Haptic_Tuning :: struct {
+	strength:        f32, // everything times this
+	roll:            f32, // rolling texture: a tick this strong at full speed...
+	roll_speed:      f32, // ...from this speed (u/s)...
+	roll_tick:       f32, // ...one every this many u rolled (none on ice)
+	heartbeat:       f32, // the Hang Tap's slow motion: a heartbeat this strong...
+	heartbeat_every: f32, // ...every this many s (real time)
+	tick:            f32, // a button's countdown: a tick this strong each second (4 a second at the end)
 }
 
 // Level logic (logic.odin).
@@ -393,6 +405,7 @@ DEFAULT_TUNING :: Tuning {
 	neutral_lead     = 0.15,
 	debug_overlay    = true,
 	haptics          = true,
+	haptic           = {strength = 1, roll = 0.18, roll_speed = 4, roll_tick = 1.4, heartbeat = 0.4, heartbeat_every = 0.45, tick = 0.3},
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
 		radius = 0.45, gravity = 38, max_fall = 18,

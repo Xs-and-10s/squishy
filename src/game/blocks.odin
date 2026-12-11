@@ -162,7 +162,7 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 		k.cracks += 1
 		if k.cracks < k.hits {
 			look_impact(&s.look, {0, -1}, 6, s.tuning.look)
-			haptic(s, 0.6, 1)
+			buzz(s, .Crack)
 			return false
 		}
 	case:
@@ -172,7 +172,7 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 	refresh_live(&s.room)
 	s.stats.broken += 1
 	shards_burst(s, c, k.kind == .Ice ? ICE : BRICK)
-	haptic(s, 0.8, 1)
+	buzz(s, .Break)
 	return true
 }
 
@@ -298,7 +298,7 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 		case .Crumble, .Cloud:
 			if c.normal.y < -0.6 && k.t == 0 {
 				k.t = 0.0001 // starts shaking
-				haptic(s, 0.3, 0.3)
+				buzz(s, .Crumble_Wake)
 			}
 		case .Spring:
 			if c.normal.y < -0.6 && !bounced {
@@ -315,7 +315,7 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 				refresh_air_moves(s)
 				log_event(s, boost ? Kick_Kind.Spring_Boost : Kick_Kind.Spring, {b.pos.x, k.rect.y}, {0, -1})
 				look_impact(&s.look, {0, -1}, 30, s.tuning.look)
-				haptic(s, 1, 1)
+				buzz(s, .Spring)
 				continue // not a floor: you're off again
 			}
 		case .Ice:
@@ -404,7 +404,7 @@ bumpers_tick :: proc(s: ^State) {
 		u.t = 0
 		log_event(s, Kick_Kind.Bumper, u.pos + n * u.r, n)
 		look_impact(&s.look, n, 30, s.tuning.look)
-		haptic(s, 1, 1)
+		buzz(s, .Bumper)
 	}
 }
 

@@ -109,7 +109,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 			b.wall_side = c.normal.x > 0 ? -1 : 1 // wall on the left pushes right
 		}
 		if c.impact > 1 do look_impact(&s.look, c.normal, c.impact, s.tuning.look)
-		if c.impact > 6 do haptic(s, min(c.impact / 30, 1), 0.4)
+		if c.impact > 6 do buzz(s, .Land, c.impact / 30)
 	}
 	update_ride(s, contacts[:n])
 	ledge_rest(s, x0)
@@ -288,7 +288,7 @@ ledge_pop :: proc(s: ^State) {
 			b.vel.y = min(b.vel.y, 0)
 			log_event(s, Kick_Kind.Ledge_Pop, {edge, rect.y}, {toward, -1})
 			look_impact(&s.look, {0, -1}, 4, s.tuning.look)
-			haptic(s, 0.4, 0.6)
+			buzz(s, .Ledge_Pop)
 			return
 		}
 	}
@@ -357,7 +357,7 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 					// Digging in: a squash against the motion, a bump.
 					b.skidding = true
 					look_impact(&s.look, {b.move, 0}, abs(b.vel.x), s.tuning.look)
-					haptic(s, 0.5, 0.3)
+					buzz(s, .Skid)
 				}
 			}
 			b.vel.x += b.move * k * dt
@@ -512,7 +512,7 @@ spin :: proc(s: ^State, angle: f32, finger: u64 = 0) {
 		// (Only in wind: anywhere, hang jump + disc would fly forever.)
 		if s.tuning.disc.wind_refreshes_hang && wind_at(s, b.pos) != {} do b.used_hang = false
 	}
-	haptic(s, 0.6, 0.8)
+	buzz(s, b.form == .Duck ? .Duck : .Disc)
 }
 
 // Tap: back to a ball.

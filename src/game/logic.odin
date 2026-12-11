@@ -125,7 +125,7 @@ hit_switch :: proc(s: ^State, k: ^Block) {
 	k.t = 0
 	s.room.channel[k.chan] = !s.room.channel[k.chan]
 	look_impact(&s.look, {0, -1}, 10, s.tuning.look)
-	haptic(s, 0.7, 1)
+	buzz(s, .Switch)
 	note_input(s, "switch: %v %s", k.chan, s.room.channel[k.chan] ? "ON" : "OFF")
 }
 
@@ -143,7 +143,7 @@ press_plate :: proc(s: ^State, k: ^Block) {
 		s.room.channel_len[k.chan] = k.hold > 0 ? k.hold : lt.button_time
 		s.room.channel_t[k.chan] = s.room.channel_len[k.chan]
 		k.t = 0
-		haptic(s, 0.5, 0.8)
+		buzz(s, .Button)
 		note_input(s, "button: %v on", k.chan)
 	case .Plate:
 		if !s.ball.thump || s.room.channel[k.chan] do return
@@ -151,7 +151,7 @@ press_plate :: proc(s: ^State, k: ^Block) {
 		s.room.channel_t[k.chan] = 0 // for good
 		k.t = 0
 		look_impact(&s.look, {0, -1}, 30, s.tuning.look)
-		haptic(s, 1, 1)
+		buzz(s, .Plate)
 		note_input(s, "thump plate: %v on", k.chan)
 	case .Breakable, .Crumble, .Cloud, .Storm, .Spring, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Ghost, .One_Way, .Gate:
 	}
@@ -214,7 +214,10 @@ logic_tick :: proc(s: ^State, dt: f32) {
 				if k.at >= 1 && b.pos.x > k.home.x + k.home.w + rad + 0.1 do k.gate = .Closing
 			case .Closing:
 				k.at = max(k.at - dt / max(lt.gate_open, 0.01), 0)
-				if k.at <= 0 do k.gate = .Locked
+				if k.at <= 0 {
+					k.gate = .Locked
+					buzz(s, .Gate_Locks)
+				}
 			}
 			k.rect.y = k.home.y - k.home.h * k.at
 			k.rect.h = k.home.h * (1 - k.at) + 0.001
@@ -228,7 +231,7 @@ logic_tick :: proc(s: ^State, dt: f32) {
 touch_gate :: proc(s: ^State, k: ^Block, c: Contact) {
 	if k.gate != .Closed || c.normal.x > -0.6 do return
 	k.gate = .Opening
-	haptic(s, 0.6, 0.4)
+	buzz(s, .Gate_Opens)
 	note_input(s, "gate: opens")
 }
 

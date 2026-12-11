@@ -57,7 +57,7 @@ hurt :: proc(s: ^State) {
 		splat(s)
 		return
 	}
-	haptic(s, 1, 0.9)
+	buzz(s, .Hurt)
 	note_input(s, "hurt: wounded")
 }
 
@@ -74,7 +74,7 @@ splat :: proc(s: ^State) {
 		d.r = s.tuning.ball.radius * (0.25 + 0.15 * (0.5 + 0.5 * math.cos(f32(i) * 5.3)))
 	}
 	b.vel, b.burst_t, b.hang_t = {}, 0, 0
-	haptic(s, 1, 0.4)
+	buzz(s, .Splat)
 	note_input(s, "hurt: SPLAT")
 }
 
@@ -154,7 +154,7 @@ health_tick :: proc(s: ^State, dt: f32) {
 		if dx > ht.checkpoint_reach || dy < -0.2 || dy > CHECKPOINT_POST_H + rad do continue
 		if l.checkpoint != i + 1 {
 			l.checkpoint = i + 1
-			haptic(s, 0.5, 0.6)
+			buzz(s, .Checkpoint)
 			note_input(s, "checkpoint")
 		}
 		if l.wounds > 0 && !(ht.checkpoint_heals_once && l.healed_at[i]) {

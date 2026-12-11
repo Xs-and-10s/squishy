@@ -170,7 +170,7 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 		if s.ball.form != .Ball {
 			log_event(s, g.kind)
 			cancel_form(s)
-			haptic(s, 0.4, 0.6)
+			buzz(s, .Back_To_Ball)
 		}
 	case .None:
 	}
