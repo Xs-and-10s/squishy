@@ -924,7 +924,9 @@ disc_from_the_band :: proc(t: ^testing.T) {
 	s.ball.coyote_t = 0
 	for _ in 0 ..< 3 do game.update(s, f64(DT))
 	band_touch(s, false)
-	testing.expect(t, s.ball.hang_t > 0, "a band touch in the air starts the hang")
+	testing.expect(t, s.ball.hang_t == 0, "the hang waits a beat")
+	for _ in 0 ..< 12 do game.update(s, f64(DT)) // the finger rests 0.1 s
+	testing.expect(t, s.ball.hang_t > 0, "a band touch that rests in the air starts the hang")
 	game.touch(s, {1, .Up, game.world_to_px(s, s.ball.pos) / 3 + {0, 120}, s.frame_time})
 	// One touch that lands on the column and wiggles: the hang it began was
 	// never meant, so it's given back.
@@ -1221,21 +1223,31 @@ phone_duck_slide_at_critical_speed :: proc(t: ^testing.T) {
 	testing.expect(t, s.ball.vel.x > 10, "still sliding fast")
 }
 
-// One motion from the column in the air (touch and swipe at once) is the
-// hang's jump or thump (N/NE/NW/S), crisp or with a settle wobble; only
-// dashes need a real hang tap (phone_quick_sideways_from_column_no_dash).
+// From the column in the air, a quick swipe (touch and swipe in one
+// motion, crisp or with a short settle wobble) is a plain move: no hang. A thumb
+// that rests a beat first (kick.hang_wait) or taps gets the hang, and its
+// swipe is the hang's jump or thump (N/NE/NW/S). Mark, 2026-12-11.
 @(test)
 phone_one_motion_from_the_column :: proc(t: ^testing.T) {
 	Move :: struct { deg: f32, kind: game.Kick_Kind }
 	for m in ([]Move{{270, .Hang_High_Jump}, {315, .Hang_Oblique_Jump}, {225, .Hang_Oblique_Jump}, {90, .Thump}}) {
-		for settle in 0 ..= 3 {
+		for settle in 0 ..= 1 { // a wobble longer than kick.hang_wait is a rest
 			s := phone_air()
 			th := thumb_down(s, 1, ball_pt(s) + {4, 140})
 			thumb_stroke(&th, dir_deg(m.deg) * 90, settle)
 			thumb_up(&th)
-			testing.expectf(t, s.stats.kicks[m.kind] == 1, "swipe %v, settle %v: no %v (%v)", m.deg, settle, m.kind, s.log[0].kind)
+			testing.expectf(t, s.stats.kicks[m.kind] == 0 && s.ball.hang_t == 0 && !s.ball.used_hang, "quick %v, settle %v: plain (%v)", m.deg, settle, s.log[0].kind)
 			free(s)
 		}
+		// Rest a beat, then the same stroke: the hang move.
+		s := phone_air()
+		th := thumb_down(s, 1, ball_pt(s) + {4, 140})
+		for _ in 0 ..< 6 do thumb_frame(s)
+		testing.expectf(t, s.ball.hang_t > 0, "rest %v: hang", m.deg)
+		thumb_stroke(&th, dir_deg(m.deg) * 90, 0)
+		thumb_up(&th)
+		testing.expectf(t, s.stats.kicks[m.kind] == 1, "rest %v: no %v (%v)", m.deg, m.kind, s.log[0].kind)
+		free(s)
 	}
 }
 
@@ -1734,9 +1746,8 @@ phone_sidewind_hang_updraft_chain :: proc(t: ^testing.T) {
 	testing.expectf(t, s.ball.pos.x >= 56.5 && s.ball.form == .Disc, "sailed to the updraft (%v)", s.ball.pos)
 	// Tap the column: hang tap, from disc form.
 	tap := thumb_down(s, 2, ball_pt(s) + {0, 130})
-	testing.expect(t, s.ball.hang_t > 0, "hang tap from disc form")
-	for _ in 0 ..< 3 do thumb_frame(s)
 	thumb_up(&tap)
+	testing.expect(t, s.ball.hang_t > 0, "hang tap from disc form")
 	for _ in 0 ..< 10 do thumb_frame(s) // getting your bearings, in slow motion
 	// Wiggle disc- from the column.
 	w2 := thumb_down(s, 3, ball_pt(s) + {90, 160}) // anywhere, in a hang
@@ -1815,6 +1826,7 @@ phone_debug_warp :: proc(t: ^testing.T) {
 	thumb_up(&mv)
 	for _ in 0 ..< 3 do thumb_frame(s)
 	col := thumb_down(s, 3, ball_pt(s))
+	for _ in 0 ..< 6 do thumb_frame(s) // rests a beat
 	testing.expect(t, s.ball.hang_t > 0, "column touch hangs after the warp")
 	thumb_up(&col)
 }
@@ -1903,9 +1915,10 @@ camera_turnaround_swings :: proc(t: ^testing.T) {
 camera_keeps_up_with_a_dash :: proc(t: ^testing.T) {
 	s := phone_air()
 	defer free(s)
-	s.ball.pos = {20, 24}
+	s.ball.pos = {20, 12}
 	for _ in 0 ..< 30 do thumb_frame(s)
-	col := thumb_down(s, 1, ball_pt(s))
+	testing.expect(t, !s.ball.grounded, "still in the air")
+	col := thumb_down(s, 1, ball_pt(s)) // a tap: the Hang Tap
 	thumb_up(&col)
 	for _ in 0 ..< 3 do thumb_frame(s)
 	th := thumb_down(s, 2, ball_pt(s) + {0, 80})
@@ -2640,6 +2653,7 @@ landscape_thumb_fence_and_hang :: proc(t: ^testing.T) {
 	a.ball.pos, a.ball.vel, a.ball.coyote_t = {34, 18}, {}, 0
 	for _ in 0 ..< 3 do thumb_frame(a)
 	tap := thumb_down(a, 2, ball_pt(a) + {0, 60})
+	for _ in 0 ..< 6 do thumb_frame(a) // rests a beat
 	testing.expect(t, a.ball.hang_t > 0, "a touch on Squishy's column in the air starts the hang")
 	thumb_up(&tap)
 }
@@ -3067,11 +3081,11 @@ ledge_rest_or_roll :: proc(t: ^testing.T) {
 	testing.expectf(t, r.ball.pos.y > 25.5, "rolled off (%v)", r.ball.pos)
 }
 
-// [control pass] Rolling fast through the air, an NE/NW swipe whose thumb
-// lands near Squishy but not on him (the column's widened edge at speed)
-// is a plain double jump: no hang, no slow motion, no burst. On Squishy
-// himself the one-motion Hang Tap move still works; on the edge, resting
-// first (or a tap) still starts a hang.
+// [control pass] Rolling fast through the air, a quick NE swipe whose
+// thumb lands on Squishy's column (on him, or on the column's widened edge
+// at speed) is a plain double jump: no hang, no slow motion, no burst
+// (Mark, 2026-12-11: "a beat everywhere"). Resting first (or a tap) still
+// starts a hang, and then it's the hang move.
 @(test)
 phone_air_ne_near_squishy_is_double_jump :: proc(t: ^testing.T) {
 	fast :: proc() -> ^game.State {
@@ -3080,25 +3094,19 @@ phone_air_ne_near_squishy_is_double_jump :: proc(t: ^testing.T) {
 		for _ in 0 ..< 3 do thumb_frame(s)
 		return s
 	}
-	for dx in ([?]f32{45, -35}) {
-		s := fast()
-		defer free(s)
-		testing.expectf(t, game.in_neutral(s, ball_pt(s) + {dx, 150}), "dx %v: in the widened column", dx)
-		th := thumb_down(s, 1, ball_pt(s) + {dx, 150})
-		testing.expectf(t, s.ball.hang_t == 0, "dx %v: no hang on touch-down", dx)
-		thumb_stroke(&th, {70, -70}, 0)
-		thumb_up(&th)
-		testing.expectf(t, s.stats.kicks[.Double_Jump] == 1 && s.stats.kicks[.Hang_Oblique_Jump] == 0, "dx %v: plain double jump (%v)", dx, last_kick(s))
-		testing.expectf(t, s.ball.burst_t == 0 && s.ball.hang_t == 0, "dx %v: no burst, no slow-mo", dx)
+	for off in ([?]game.Vec2{{45, 150}, {-35, 150}, {0, 60}, {0, 0}}) {
+		for settle in 0 ..= 1 {
+			s := fast()
+			defer free(s)
+			testing.expectf(t, game.in_neutral(s, ball_pt(s) + off), "%v: in the column", off)
+			th := thumb_down(s, 1, ball_pt(s) + off)
+			testing.expectf(t, s.ball.hang_t == 0, "%v: no hang on touch-down", off)
+			thumb_stroke(&th, {70, -70}, settle)
+			thumb_up(&th)
+			testing.expectf(t, s.stats.kicks[.Double_Jump] == 1 && s.stats.kicks[.Hang_Oblique_Jump] == 0, "%v settle %v: plain double jump (%v)", off, settle, last_kick(s))
+			testing.expectf(t, s.ball.burst_t == 0 && s.ball.hang_t == 0, "%v settle %v: no burst, no slow-mo", off, settle)
+		}
 	}
-	// On Squishy: the one-motion Hang Tap move.
-	c := fast()
-	defer free(c)
-	on := thumb_down(c, 1, ball_pt(c) + {0, 60})
-	testing.expect(t, c.ball.hang_t > 0, "on Squishy: hang at once")
-	thumb_stroke(&on, {70, -70}, 2)
-	thumb_up(&on)
-	testing.expectf(t, c.stats.kicks[.Hang_Oblique_Jump] == 1, "on Squishy: hang move (%v)", last_kick(c))
 	// On the edge, resting a moment: the hang starts, then it's a hang move.
 	e := fast()
 	defer free(e)

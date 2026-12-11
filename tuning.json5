@@ -176,9 +176,9 @@
     hang_arm: 0,          // s the touch must rest on the column before its own swipe is a hang move;
                           // quicker, it's a plain swipe. 0 = touch the column and swipe in one
                           // motion is a hang move, any direction (a second finger always counts)
-    hang_edge_wait: 0.08, // s a touch on the column's widened edge (at speed; not on Squishy himself)
-                          // must rest, or tap, before it's a hang. A swipe sooner is a plain swipe:
-                          // an NE/NW near a fast Squishy is a plain double jump, no slow motion
+    hang_wait: 0.08,      // s a column touch in the air must rest (or tap and lift) before it's a hang.
+                          // A swipe sooner is a plain swipe: a quick NE/NW that starts on Squishy is a
+                          // plain double jump, no slow motion (Mark, 2026-12-11). 0 = hang on touch-down
     hang_quick_up: true,  // with hang_arm > 0: N/NE/NW in one motion still count
     hang_dash_arm: 0.15,  // s the same, for dashes only (E/W/SE/SW): the touch that began the hang must
                           // rest this long, or tap and lift first, before a sideways swipe dashes.

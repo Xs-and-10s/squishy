@@ -54,7 +54,7 @@ Ball :: struct {
 	hang_t:       f32, // s of hang left (hang tap)
 	used_hang:    bool,
 	hang_finger:  u64, // the touch that began the hang
-	hang_wait_finger: u64, // a touch on the column's widened edge, waiting to rest into a hang...
+	hang_wait_finger: u64, // a column touch in the air, waiting to rest (or tap) into a hang...
 	hang_wait_t0: f64,     // ...since then
 	charge_finger: u64, // a finger held on Squishy's column on the ground (dash charge)
 	charge_t:     f32,

@@ -223,8 +223,8 @@ Kick_Tuning :: struct {
 	hang_time:      f32, // s (real time) the hang tap lasts
 	hang_scale:     f32, // how fast time runs for Squishy meanwhile (heavy slow motion)
 	hang_arm:       f32, // s the finger that began the hang must rest before its swipe is a hang move
-	hang_edge_wait: f32, // s a touch on the column's widened edge (at speed, not on Squishy) must rest before it's a hang; a swipe sooner is a plain swipe
-	                     // (quicker, it was just a swipe that started on Squishy's column)
+	hang_wait:      f32, // s a column touch in the air must rest (or tap) before it's a hang; a swipe sooner
+	                     // is a plain swipe (Mark, 2026-12-11). 0 = the hang starts on touch-down
 	hang_quick_up:  bool, // with hang_arm > 0: N/NE/NW in one motion still count (the hang's big jump)
 	hang_dash_arm:  f32, // s the same for dashes (E/W/SE/SW) only: a quicker sideways swipe that began on the
 	                     // column is a plain swipe (no dash, hang given back); jumps and thump stay one-motion
@@ -378,7 +378,7 @@ DEFAULT_TUNING :: Tuning {
 		ground_speed = 12.5, ground_lateral = 5,
 		full_jump_speed = 20, full_jump_in = 0.75, pt_per_inch = 160, pt_per_inch_ref = 153.33, jump_grow_time = 0.25,
 		coyote = 0.1, coast = 0.3, dash_charge = 0.2, super_jump = 19,
-		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_edge_wait = 0.08, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 14, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
+		hang_time = 1.0, hang_scale = 0.12, hang_arm = 0, hang_wait = 0.08, hang_quick_up = true, hang_dash_arm = 0.15, hang_burst_time = 0.12, hang_high = 32, hang_high_carry = 14, hang_oblique = 32, hang_oblique_carry = 11, hang_dash = 32, hang_dash_carry = 12,
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
 		attack_pop = 20, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
 		samewall_up = 12, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
