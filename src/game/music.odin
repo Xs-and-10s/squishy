@@ -110,7 +110,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	if m.playing == .Any do return 0
 	tune := &TUNES[m.playing]
 	step_len := 60 / tune.bpm / 4
-	m.clock += dt
+	m.clock += dt * (sy.bed.tempo > 0 ? sy.bed.tempo : 1)
 	if s := int(m.clock / step_len) % 32; s != m.step {
 		m.step = s
 		if n := tune.melody[s]; n != R {

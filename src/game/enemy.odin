@@ -30,6 +30,7 @@ Enemy :: struct {
 	ground:     bool, // standing on something (a knocked one skids only then)
 	fish:       bool, // a Lake fish (fish_tick): swims after you, can't be hurt
 	roll:       f32,  // a frozen fish rolls belly-up: 0 upright → 1 belly-up (deaths.odin; drawing)
+	popped:     bool, // slid under and popped up (kick.slide_pop): the next hit before it lands does 1 extra HP
 }
 
 spawn_enemy :: proc(s: ^State, e: Enemy) {
@@ -86,6 +87,7 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 			if abs(c.normal.x) > 0.6 && e.stun == 0 do e.facing = math.sign(c.normal.x)
 			if c.saw >= 0 && c.normal.y < -0.6 do e.saw = c.saw + 1
 		}
+		if e.ground && e.popped do e.popped = false // landed: the set-up is over
 		// Spikes finish off any enemy (knock one in).
 		for sp in s.room.spikes[:s.room.spike_n] {
 			if linalg.length(closest_point(sp.area, e.pos) - e.pos) < et.radius {
@@ -113,7 +115,8 @@ hit_enemy :: proc(s: ^State, i: int, dir: Vec2) {
 	e := &s.enemies[i]
 	et := &s.tuning.enemy
 	if e.fish do return // (nothing hurts a fish)
-	e.hp -= 1
+	e.hp -= e.popped ? 2 : 1 // popped up by a slide: a head-butt (or any hit) does 1 extra
+	e.popped = false
 	e.vel = dir * s.tuning.kick.enemy_knock + Vec2{0, -4}
 	e.stun = et.stun
 	e.flash = 0.15
@@ -217,6 +220,34 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		if b.burst_t > 0 && !b.bumped && s.tuning.juice.on do buzz(s, .Pierce)
 		return
 	}
+	if e.popped && n.y > 0.3 {
+		// A head-butt: it was slid under and popped up, and Squishy is
+		// under it (jumping into it, or it falling on him).
+		hit_enemy(s, idx, {0, -1})
+		b.burst_t = 0
+		if b.vel.y < 0 do b.vel.y *= 0.5 // a bonk takes some of the rise
+		look_impact(&s.look, {0, 1}, 12, s.tuning.look)
+		log_event(s, Kick_Kind.Enemy, e.pos, {0, -1})
+		buzz(s, .Enemy_Hit)
+		return
+	}
+	if !e.spiked && b.form == .Duck && abs(b.vel.x) >= kt.slide_pop_speed && kt.slide_pop > 0 && !e.popped {
+		// A duck slide under it (Mark): it's hurt and popped up into the
+		// air (a 1 HP one isn't finished off: it's set up), and Squishy
+		// slides on underneath. A hit before it lands does 1 extra HP.
+		e.hp = max(e.hp - 1, 1)
+		e.popped = true
+		e.vel = {b.vel.x * 0.3, -kt.slide_pop}
+		e.stun = s.tuning.enemy.stun + 2 * kt.slide_pop / s.tuning.ball.gravity
+		e.flash = 0.15
+		e.contact_cd = 0.15 // (soon touchable again: the head-butt)
+		e.ground = false
+		impact(s, .Hit, e.pos, {0, -1})
+		hit_bits(s, e^, {0, -1})
+		log_event(s, Kick_Kind.Enemy, e.pos, {0, -1})
+		buzz(s, .Enemy_Bounce)
+		return
+	}
 	if !e.spiked && b.vel.y > 0 && n.y < -0.5 && !b.grounded {
 		// Landing on top of it (a jump, a hop, a fall): a stomp. It's hurt
 		// and you pop off its top, a hop's worth (kick.stomp_pop); the air
@@ -231,6 +262,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 		buzz(s, .Enemy_Bounce)
 		return
 	}
+	if e.popped do return // up in the air, set up: harmless till it lands
 	if !e.spiked && b.used_double && b.vel.y < 0 && n.y > 0.4 && bt.speed_hit > 0 && speed(b.vel) >= bt.speed_hit {
 		// A double jump rising into it fast enough to ram counts as a kick
 		// (an implicit one, drawn as a kick upward): it's hurt and knocked

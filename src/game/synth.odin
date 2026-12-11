@@ -61,6 +61,7 @@ Sound_Bed :: struct {
 	shock:    f32, // 0..1: the shock charging (a rising electric buzz)
 	music:    f32, // 0..1: the music's level (it fades slowly: music.odin)...
 	tune:     f32, // ...and which tune (a Zone; changes only once faded out)
+	tempo:    f32, // the music's speed, times (0: 1; the hurry-up)
 }
 
 Synth :: struct {

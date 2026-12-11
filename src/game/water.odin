@@ -82,8 +82,13 @@ water_forces :: proc(s: ^State, dt: f32) {
 	// The drag pulls you toward the water's own speed (still water: rest).
 	if b.whirl == 0 { // in a whirlpool its grip is the drag (whirl_forces)
 		b.vel -= (b.vel - flow) * min(wt.drag * dt, 1)
-		b.vel.y = min(b.vel.y, flow.y + wt.sink_max)
+		// Sinking tops out at sink_max, but a dive (a downward stroke) goes
+		// faster for a moment (Mark: S sank no faster than letting go).
+		most := flow.y + wt.sink_max
+		if b.dive_t > 0 do most = max(most, flow.y + wt.stroke_dive)
+		b.vel.y = min(b.vel.y, most)
 	}
+	b.dive_t = max(b.dive_t - dt, 0)
 	// On the bottom: no rolling at land speed, but a held direction still swims.
 	if b.grounded && b.move == 0 do b.vel.x -= (b.vel.x - flow.x) * min(wt.drag * 2 * dt, 1)
 }
@@ -126,6 +131,7 @@ stroke :: proc(s: ^State, dir: Vec2) -> bool {
 	if dir.y == 0 do speed = wt.stroke_dart
 	if dir.y > 0.5 && dir.x == 0 do speed = wt.stroke_dive
 	b.vel = b.vel * wt.stroke_keep + dir * speed
+	if dir.y > 0.3 do b.dive_t = wt.dive_time
 	b.grounded = false
 	finish_kick(s, .Stroke, b.pos, -dir, dir)
 	return true

@@ -131,6 +131,8 @@
     bounce: 0.35,         // 0 = no bounce on hard landings, 1 = superball
     bounce_min: 9,        // impacts slower than this don't bounce
     speed_hit: 12.5,        // ramming an enemy this fast hurts it (0 = off); spiked ones are immune
+    wall_splat: 0.15,     // s Squishy sticks to a wall he flies into (no bounce; 0 = off)...
+    wall_splat_speed: 9,  // ...hitting it at least this fast
     bump: 7,              // knock-back from touching an enemy otherwise
     updraft_push: 0.25,   // how much the round ball feels an updraft (the disc feels all of it)
   },
@@ -239,6 +241,8 @@
     enemy_pop: 0,         // ...and in the air pops you up at least this fast (0: no pop)
     ram_recoil: 5,        // ramming an enemy at speed bounces you back this fast...
     ram_pop: 9,           // ...and up at least this fast
+    slide_pop_speed: 3,   // a duck slide at least this fast under a plain enemy pops it up...
+    slide_pop: 14,        // ...at this speed (u/s up); a hit on it before it lands does 1 extra HP
   },
 
   // Moves that will become unlocks later; all on here to try them together.
@@ -421,6 +425,9 @@
     button_warn: 1.5,     // ...its blocks flickering for the last this many s
     ghost_warn: 0.4,      // s a ghost block flickers before it goes
     gate_open: 0.5,       // s a boss gate takes to open (and to shut)
+    time_limit: 600,      // s a level run gets (counts down; 0 = no limit); time up = back to the start
+    hurry_at: 60,         // s left when it hurries: the clock turns red...
+    hurry_tempo: 1.25,    // ...and the music plays this much faster
   },
   // Juice pass 2, impact (juice.odin): 0 turns an effect off; JUI flips them all.
   juice: {
@@ -495,7 +502,8 @@
     swim_accel: 18,       // ...this fast
     stroke_speed: 7,      // every swipe is a stroke that way: N/NE/NW/SE/SW add this...
     stroke_dart: 8,       // ...E/W this...
-    stroke_dive: 7,       // ...S this
+    stroke_dive: 11,      // ...S this
+    dive_time: 0.35,      // s a downward stroke may sink faster than sink_max
     stroke_keep: 0.3,     // the speed you had keeps this much at a stroke
     stroke_cd: 0.15,      // s between strokes (unlimited, like SMW)...
     stroke_queue_max: 8,  // ...a swipe that keeps going queues up to this many
