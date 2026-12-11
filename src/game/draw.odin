@@ -40,7 +40,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_checkpoints(r, s)
 	draw_goal(r, s)
 	draw_enemies(r, s)
-	if !s.life.dying {
+	if !s.life.dying && s.run.mode != .Title { // (the title has its own Squishy)
 		draw_hang_glow(r, s)
 		c, rad, _ := ball_look(s)
 		draw_metaball(r, s, c, rad)
@@ -56,10 +56,11 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	if pixelated do pixel_end(s, r)
 	s.camera = cam
 	draw_wall_hints(r, s) // crisp, over the pixelated scene: its words must read
-	draw_health(r, s)
+	if s.run.mode == .Play || s.run.mode == .Paused do draw_health(r, s)
 	draw_level_banner(r, s)
-	if s.tuning.debug_overlay do draw_overlay(r, s)
-	if s.tuning.debug_overlay do draw_tune(r, s)
+	draw_frame(r, s) // the HUD, or a menu (frame.odin)
+	if s.tuning.debug_overlay && s.run.mode == .Play do draw_overlay(r, s)
+	if s.tuning.debug_overlay && s.run.mode == .Play do draw_tune(r, s)
 	sdl.RenderPresent(r)
 }
 

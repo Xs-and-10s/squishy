@@ -44,6 +44,7 @@ splat :: proc(s: ^State) {
 	b := &s.ball
 	l := &s.life
 	l.dying, l.dead_t = true, 0
+	if s.level.on do s.run.splats += 1
 	l.fly_from = s.camera
 	rad := s.tuning.ball.radius
 	for &d, i in l.drops {

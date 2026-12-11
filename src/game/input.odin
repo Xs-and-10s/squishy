@@ -25,10 +25,15 @@ Touch_Phase :: gestures.Touch_Phase
 Touch_Event :: gestures.Touch
 
 touch :: proc(s: ^State, e: Touch_Event) {
+	if s.run.mode != .Play {
+		menu_touch(s, e) // (frame.odin)
+		return
+	}
 	// Debug buttons in the overlay's top-right corner (warp, restart). The
 	// touch is never fed to the recognizer, so its moves and lift are
 	// ignored too.
 	if s.tuning.debug_overlay && tune_touch(s, e) do return // the tuning panel's
+	if frame_touch(s, e) do return // the pause button, the timer (frame.odin)
 	if e.phase == .Down && s.tuning.debug_overlay {
 		for b in Debug_Button do if in_rect(debug_button_rect(s, b), e.pos) {
 			debug_press(s, b)
@@ -308,7 +313,7 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	switch b {
 	case .Tune, .Pixel, .Crush, .Ring, .Tint:
 	case .Level:
-		start_level(s, level_new_seed(s))
+		begin_run(s, level_new_seed(s))
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}
@@ -316,6 +321,7 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		reset_ball(s)
 		s.life = {}
 		s.stats = stats
+		if s.level.on do s.run.splats, s.run.defeated0 = 0, s.stats.defeated // the run starts over
 		note_input(s, "debug: restart")
 	case .Warp:
 		leave_level(s)
