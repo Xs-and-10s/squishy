@@ -350,13 +350,30 @@ jump off a rising platform goes higher).
   belt runs back at you (rolling into it is slower), the raised one runs
   your way.
 - **Seesaw**: your weight tips it toward you (`seesaw_weight`, at most
-  `seesaw_max` 22°); off it, it rights itself. You roll down its slope.
-  A jump from it reaches the shelf beyond. A thump on one end slams it
-  down (`seesaw_thump`).
+  `seesaw_max` 22°); off it, it rights itself. A thump on one end slams it
+  down (`seesaw_thump`). A jump from it reaches the high shelf beyond.
+  - **It's slippery when tipped.** Gravity pulls you downhill (plus
+    `seesaw_slide` more) and it grips less (`seesaw_grip`), so sitting
+    still you slide off the low end. Rolling uphill still climbs it.
+  - **Enemies feel it too.** They weigh it down (`seesaw_enemy` of your
+    weight) and pacing ones drift downhill a little (`seesaw_enemy_feet`);
+    knocked ones slide freely.
+  - **The catapult.** Slam the high end down (a thump) and an enemy on the
+    other end is thrown up (`seesaw_fling` 17 u/s) and over the pivot
+    (`seesaw_fling_x` 12 u/s).
+  - **The lab:** a Spiky paces the seesaw's left half, and a spike moat lies
+    past its right end. Thump the right end to throw the Spiky into the
+    moat. Spikes finish off any enemy. Sit still on the right end and you
+    slide off yourself (short of the moat, unless you roll on).
 - **Raft** (logs, on the pool): floats, bobs, sinks a little under you
   (`raft_sink`), and drifts with the current near the surface
   (`raft_drift` of its speed) to the far edge: a ferry. It's back at the
   start when you respawn.
+  - **Thump dip:** a thump landing on it pushes it under (`raft_thump`
+    u/s, at most `raft_dip_max` 0.6 u) with spray off both ends, and it bobs
+    back up past level (`raft_spring`, `raft_damp`). A plain landing dips it
+    a little (`raft_land` of the impact). You stay dry. Over lava, this dip
+    is meant to touch you to the lava.
 - **Shuttle** (gold-trimmed metal plank, its track dotted): there and
   back, easing at the ends: one over the pool, one as an elevator.
 - **Ferris wheel**: three planks round a circle; they stay level.

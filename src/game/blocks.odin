@@ -75,6 +75,7 @@ Block :: struct {
 	belt:    f32,  // Belt: u/s its top runs (+ = right)
 	raft_vx: f32,  // Raft: drifting
 	sink:    f32,  // Raft: u it's sunk under you
+	dip, dip_v: f32, // Raft: u (and u/s) a landing has pushed it under; it bobs back
 	delta:   Vec2, // this tick's move (what's on it moves the same)...
 	vel:     Vec2, // ...and that as a velocity
 	// Level logic (logic.odin).

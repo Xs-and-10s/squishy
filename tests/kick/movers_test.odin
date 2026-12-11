@@ -223,6 +223,7 @@ raft_floats_and_drifts :: proc(t: ^testing.T) {
 seesaw_tips_under_you :: proc(t: ^testing.T) {
 	s := setup({131, 26.4})
 	defer free(s)
+	no_saw_spiky(s)
 	w := &s.room.seesaws[0]
 	run(s, 0.3)
 	testing.expectf(t, s.ball.ride_saw == 1 && abs(w.angle) < 0.05, "on it, in the middle: level (%v)", w.angle)
@@ -296,4 +297,89 @@ phone_jump_off_the_shuttle :: proc(t: ^testing.T) {
 	}
 	thumb_up(&mv)
 	testing.expectf(t, top > s.tuning.ball.roll_max * 0.5 && s.ball.pos.x > x0 + 1, "flying on (%v u/s, %v)", top, s.ball.pos)
+}
+
+// The lab 2 Spiky that paces the seesaw (enemies[4]), out of the way.
+no_saw_spiky :: proc(s: ^game.State) {
+	s.enemies[4] = {}
+	run(s, 0.3)
+}
+
+// [seesaw slide] On a tipped seesaw you slide downhill; sitting still you
+// slide off the low end. A thumb held uphill still climbs it.
+@(test)
+phone_seesaw_slide :: proc(t: ^testing.T) {
+	s := phone({132.5, 26.4})
+	defer free(s)
+	no_saw_spiky(s)
+	w := &s.room.seesaws[0]
+	for _ in 0 ..< 15 do thumb_frame(s)
+	testing.expectf(t, w.angle > 0.2 && s.ball.vel.x > 1, "tipped right, sliding right (%v, %v)", w.angle, s.ball.vel.x)
+	for _ in 0 ..< 60 do thumb_frame(s)
+	testing.expectf(t, s.ball.ride_saw == 0 && s.ball.pos.x > 134.5, "slid off the low end (%v)", s.ball.pos)
+	// Again, but hold the thumb left of Squishy: up the slope.
+	c := phone({132.5, 26.4})
+	defer free(c)
+	no_saw_spiky(c)
+	th := thumb_down(c, 1, ball_pt(c) + {-90, 120})
+	for _ in 0 ..< 30 do thumb_frame(c)
+	testing.expectf(t, c.ball.pos.x < 131, "climbs against it (%v)", c.ball.pos)
+	thumb_up(&th)
+}
+
+// [seesaw catapult] A Spiky paces the seesaw's left half, so its left end
+// sits low. A thump on the high (right) end throws it up and over, into
+// the spike moat, and that finishes it. You end up on the floor short of
+// the moat.
+@(test)
+seesaw_catapult :: proc(t: ^testing.T) {
+	s := setup({120, 29.5})
+	defer free(s)
+	e := &s.enemies[4]
+	w := &s.room.seesaws[0]
+	run(s, 3)
+	testing.expectf(t, e.alive && e.saw == 1 && w.angle < -0.2, "the Spiky's weight tips it left (%v, %v)", e.pos, w.angle)
+	s.ball.pos, s.ball.vel = {134, 20}, {}
+	game.tick(s, DT)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(90), {len = 60})
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Thump)
+	top := e.pos.y
+	for _ in 0 ..< 240 { // 2 s
+		game.tick(s, DT)
+		if e.alive do top = min(top, e.pos.y)
+	}
+	testing.expectf(t, top < 23.5, "thrown high (%v)", top)
+	testing.expectf(t, !e.alive, "into the moat: finished (%v)", e.pos)
+	testing.expectf(t, s.life.wounds == 0 && !s.life.dying && s.ball.pos.x < 138.5, "you're fine (%v)", s.ball.pos)
+}
+
+// [raft dip] A thump onto the raft pushes it under; it bobs back up past
+// level and settles. You stay dry.
+@(test)
+raft_dips_on_a_thump :: proc(t: ^testing.T) {
+	s := setup({150, 29.5})
+	defer free(s)
+	i := block_near(s, .Raft, {143, 26})
+	run(s, 0.5)
+	k := &s.room.blocks[i]
+	s.ball.pos, s.ball.vel = {k.rect.x + k.rect.w * 0.5, k.rect.y - 4}, {}
+	game.tick(s, DT)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(90), {len = 60})
+	deepest, highest := f32(0), f32(0)
+	wet := false
+	for _ in 0 ..< 240 {
+		game.tick(s, DT)
+		deepest = max(deepest, k.dip)
+		if deepest > 0.2 do highest = min(highest, k.dip)
+		wet ||= s.ball.in_water
+	}
+	testing.expectf(t, deepest > 0.35 && deepest <= s.tuning.movers.raft_dip_max, "pushed under (%v)", deepest)
+	testing.expectf(t, highest < -0.03, "bobs back up past level (%v)", highest)
+	testing.expectf(t, abs(k.dip) < 0.05 && !wet && s.ball.ride == i + 1, "settled, you dry on it (%v)", k.dip)
+	// A plain step onto it barely dips it.
+	stand_on(s, i)
+	run(s, 0.5)
+	testing.expectf(t, abs(k.dip) < 0.1, "a plain landing: a little (%v)", k.dip)
 }

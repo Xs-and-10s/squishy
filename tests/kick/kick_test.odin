@@ -1870,7 +1870,7 @@ phone_debug_restart :: proc(t: ^testing.T) {
 	thumb_up(&btn)
 	alive := 0
 	for e in s.enemies do if e.alive do alive += 1
-	testing.expect_value(t, alive, 4)
+	testing.expect_value(t, alive, 5) // 4 in the main rooms, the lab 2 Spiky
 	testing.expect(t, abs(s.ball.pos.x - s.room.start.x) < 0.5, "ball back at the start")
 	testing.expect_value(t, s.stats.defeated, 1)
 }

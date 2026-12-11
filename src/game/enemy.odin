@@ -12,7 +12,7 @@ package game
 import "core:math"
 import "core:math/linalg"
 
-MAX_ENEMIES :: 4
+MAX_ENEMIES :: 6
 
 Enemy :: struct {
 	alive:      bool,
@@ -26,6 +26,8 @@ Enemy :: struct {
 	flash:      f32, // s of hit flash
 	respawn:    f32, // s until it comes back
 	contact_cd: f32,
+	saw:        int, // the seesaw it's standing on (+1; 0 none)
+	ground:     bool, // standing on something (a knocked one skids only then)
 }
 
 spawn_enemy :: proc(s: ^State, e: Enemy) {
@@ -59,19 +61,35 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 		e.contact_cd = max(e.contact_cd - dt, 0)
 
 		e.vel.y += s.tuning.ball.gravity * dt
+		if e.saw > 0 do seesaw_enemy(s, &e, dt)
 		if e.stun == 0 {
 			if e.pos.x < e.x0 do e.facing = 1
 			if e.pos.x > e.x1 do e.facing = -1
 			e.vel.x += (e.facing * et.speed - e.vel.x) * min(8 * dt, 1)
-		} else {
+		} else if e.ground {
 			e.vel.x *= 1 - min(2 * dt, 1)
 		}
 		e.pos += e.vel * dt
 		contacts: [MAX_CONTACTS]Contact
 		n := collide_circle(s, &e.pos, &e.vel, et.radius, contacts[:], 0.3, 6)
+		e.saw, e.ground = 0, false
 		for c in contacts[:n] {
+			if c.normal.y < -0.6 do e.ground = true
 			if abs(c.normal.x) > 0.6 && e.stun == 0 do e.facing = math.sign(c.normal.x)
+			if c.saw >= 0 && c.normal.y < -0.6 do e.saw = c.saw + 1
 		}
+		// Spikes finish off any enemy (knock one in).
+		for sp in s.room.spikes[:s.room.spike_n] {
+			if linalg.length(closest_point(sp.area, e.pos) - e.pos) < et.radius {
+				e.hp = 0
+				e.alive = false
+				e.respawn = et.respawn
+				s.stats.defeated += 1
+				buzz(s, .Enemy_Hit)
+				break
+			}
+		}
+		if !e.alive do continue
 
 		touch_enemy(s, &e)
 	}
