@@ -223,7 +223,10 @@ raft_floats_and_drifts :: proc(t: ^testing.T) {
 seesaw_tips_under_you :: proc(t: ^testing.T) {
 	s := setup({131, 26.4})
 	defer free(s)
+	bare_seesaw(s)
 	w := &s.room.seesaws[0]
+	w.angle, w.omega = 0, 0
+	s.ball.pos, s.ball.vel = {131, 26.4}, {}
 	run(s, 0.3)
 	testing.expectf(t, s.ball.ride_saw == 1 && abs(w.angle) < 0.05, "on it, in the middle: level (%v)", w.angle)
 	s.key_move = 1
@@ -296,4 +299,119 @@ phone_jump_off_the_shuttle :: proc(t: ^testing.T) {
 	}
 	thumb_up(&mv)
 	testing.expectf(t, top > s.tuning.ball.roll_max * 0.5 && s.ball.pos.x > x0 + 1, "flying on (%v u/s, %v)", top, s.ball.pos)
+}
+
+// Lab 2's seesaw without its kettlebell (for the plain seesaw tests).
+bare_seesaw :: proc(s: ^game.State) {
+	s.room.weight_n = 0
+	run(s, 0.3)
+}
+
+// [seesaw slide] On a tipped seesaw you slide downhill; sitting still you
+// slide off the low end. A thumb held uphill still climbs it.
+@(test)
+phone_seesaw_slide :: proc(t: ^testing.T) {
+	s := phone({132.5, 26.4})
+	defer free(s)
+	bare_seesaw(s)
+	s.room.seesaws[0].angle, s.room.seesaws[0].omega = 0, 0
+	s.ball.pos, s.ball.vel = {132.5, 26.4}, {}
+	w := &s.room.seesaws[0]
+	for _ in 0 ..< 50 do thumb_frame(s)
+	testing.expectf(t, w.angle > 0.2 && s.ball.vel.x > 1, "tipped right, sliding right (%v, %v)", w.angle, s.ball.vel.x)
+	for _ in 0 ..< 60 do thumb_frame(s)
+	testing.expectf(t, s.ball.ride_saw == 0 && s.ball.pos.x > 134.5, "slid off the low end (%v)", s.ball.pos)
+	// Again, but hold the thumb left of Squishy: up the slope.
+	c := phone({132.5, 26.4})
+	defer free(c)
+	bare_seesaw(c)
+	c.room.seesaws[0].angle, c.room.seesaws[0].omega = 0.3, 0
+	c.ball.pos, c.ball.vel = {132.5, 26.2}, {}
+	for _ in 0 ..< 2 do thumb_frame(c)
+	th := thumb_down(c, 1, ball_pt(c) + {-250, 120})
+	for _ in 0 ..< 45 do thumb_frame(c)
+	testing.expectf(t, c.ball.pos.x < 131, "climbs against it (%v)", c.ball.pos)
+	thumb_up(&th)
+}
+
+// [seesaw weight] The lab's kettlebell (mass 4) sits on the right end
+// without tipping it. Thump the left end and stay there (the thump plants
+// you): the bell pops up, drops back, and its slam throws you up and out
+// to the high ledge on the left.
+@(test)
+seesaw_kettlebell_throws_you :: proc(t: ^testing.T) {
+	s := setup({120, 29.5})
+	defer free(s)
+	g := &s.room.weights[0]
+	w := &s.room.seesaws[0]
+	run(s, 2)
+	testing.expectf(t, g.saw == 1 && abs(w.angle) < 0.1, "on it, and it stays level (%v)", w.angle)
+	s.ball.pos, s.ball.vel = {128, 20}, {}
+	game.tick(s, DT) // airborne
+	game.start_hang(s)
+	game.swipe(s, dir_deg(90), {len = 60})
+	testing.expect_value(t, last_kick(s), game.Kick_Kind.Thump)
+	bell_top, ball_top := g.pos.y, s.ball.pos.y
+	thrown, ledge := false, false
+	for _ in 0 ..< 480 {
+		game.tick(s, DT)
+		bell_top = min(bell_top, g.pos.y)
+		if s.ball.vel.y < -15 do thrown = true
+		if thrown do ball_top = min(ball_top, s.ball.pos.y)
+		if s.ball.grounded && s.ball.pos.y < 20 do ledge = true
+	}
+	testing.expectf(t, bell_top < 24.5 && bell_top > 22, "the bell pops up a little (%v)", bell_top)
+	testing.expectf(t, thrown && ball_top < 19, "its slam throws you high (%v)", ball_top)
+	testing.expectf(t, ledge && s.ball.pos.x < 119, "up and out, onto the high ledge (%v)", s.ball.pos)
+	testing.expectf(t, g.saw == 1 && abs(w.angle) < 0.15, "and the plank settles back toward level (%v)", w.angle)
+}
+
+// [seesaw weight] A light thing goes higher than a heavy one off the same
+// slam; a thrown bell knocked off its seesaw goes home.
+@(test)
+seesaw_throw_by_mass :: proc(t: ^testing.T) {
+	s := setup({120, 29.5})
+	defer free(s)
+	w := s.room.seesaws[0]
+	w.omega, w.angle = 4, 0
+	light := game.seesaw_throw(s, w, -1, 1)
+	heavy := game.seesaw_throw(s, w, -1, 4)
+	testing.expectf(t, light.y < heavy.y - 2 && light.x == 0, "straight up off level, the light one faster (%v, %v)", light, heavy)
+	w.angle = -0.38
+	out := game.seesaw_throw(s, w, -1, 1)
+	testing.expectf(t, out.x < -3, "tipped down: up and out (%v)", out)
+	g := &s.room.weights[0]
+	g.saw, g.pos, g.vel = 0, {124, 28}, {}
+	run(s, s.tuning.movers.weight_home_time + 1)
+	testing.expectf(t, g.saw == 1, "lost, it goes home (%v)", g.pos)
+}
+
+// [raft dip] A thump onto the raft pushes it under; it bobs back up past
+// level and settles. You stay dry.
+@(test)
+raft_dips_on_a_thump :: proc(t: ^testing.T) {
+	s := setup({150, 29.5})
+	defer free(s)
+	i := block_near(s, .Raft, {143, 26})
+	run(s, 0.5)
+	k := &s.room.blocks[i]
+	s.ball.pos, s.ball.vel = {k.rect.x + k.rect.w * 0.5, k.rect.y - 4}, {}
+	game.tick(s, DT)
+	game.start_hang(s)
+	game.swipe(s, dir_deg(90), {len = 60})
+	deepest, highest := f32(0), f32(0)
+	wet := false
+	for _ in 0 ..< 240 {
+		game.tick(s, DT)
+		deepest = max(deepest, k.dip)
+		if deepest > 0.2 do highest = min(highest, k.dip)
+		wet ||= s.ball.in_water
+	}
+	testing.expectf(t, deepest > 0.35 && deepest <= s.tuning.movers.raft_dip_max, "pushed under (%v)", deepest)
+	testing.expectf(t, highest < -0.03, "bobs back up past level (%v)", highest)
+	testing.expectf(t, abs(k.dip) < 0.05 && !wet && s.ball.ride == i + 1, "settled, you dry on it (%v)", k.dip)
+	// A plain step onto it barely dips it.
+	stand_on(s, i)
+	run(s, 0.5)
+	testing.expectf(t, abs(k.dip) < 0.1, "a plain landing: a little (%v)", k.dip)
 }

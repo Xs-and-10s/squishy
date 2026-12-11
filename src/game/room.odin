@@ -65,6 +65,8 @@ Room :: struct {
 	bumper_n:   int,
 	seesaws:    [MAX_SEESAWS]Seesaw, // (movers.odin)
 	seesaw_n:   int,
+	weights:    [MAX_WEIGHTS]Weight, // (weight.odin)
+	weight_n:   int,
 	lab2:       Vec2, // the LAB button's second drop point: the moving platforms
 	lab3:       Vec2, // ...and third: level logic
 	channel:    [Channel]bool, // level logic: which channels are on (logic.odin)...
@@ -343,7 +345,12 @@ build_lab2 :: proc(r: ^Room) {
 	// A seesaw: your weight tips it toward you; jump from it to the shelf.
 	// Thump an end to slam it.
 	add_seesaw(r, {131, 27}, 3.5)
-	add_solid(r, {136.5, 24.5, 3, 1})
+	add_solid(r, {140, 20.5, 2.5, 1}) // high, so a thrown enemy passes under it
+	// The kettlebell on its right end (weight.odin): thump the left end and
+	// stay on it; the bell pops up, drops back and throws you up and out to
+	// the high ledge on the left.
+	add_weight(r, {133.8, 27 - WEIGHT_RADIUS - 0.001}, 4) // resting on it
+	add_solid(r, {111, 19.5, 8, 1})
 	// A pool: a raft floats on it, and the current near the top carries it
 	// (and you) across. Or ride the shuttle over it.
 	add_solid(r, {141, 26, 1, 4})

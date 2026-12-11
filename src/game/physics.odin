@@ -230,6 +230,7 @@ ledge_rest :: proc(s: ^State, x0: f32) {
 	at := &s.tuning.assist
 	if !b.grounded || b.form != .Ball || b.ground_n.y < -0.999 do return
 	if b.move != 0 || b.burst_t > 0 || b.dash_t > 0 do return
+	if b.ride_saw > 0 do return // a tipped seesaw isn't a corner: you slide (seesaw_slide)
 	out := abs(b.ground_n.x) * ball_radius(s) // center past the corner
 	side := math.sign(b.ground_n.x)
 	if out <= at.ledge_hold {
@@ -323,7 +324,18 @@ ball_forces :: proc(s: ^State, dt: f32) {
 		// can't out-push the fence easing you down.
 		top := bt.roll_max
 		if cap := fence_speed(s); cap > 0 && b.move != 0 do top = min(top, cap)
-		roll(s, dt, bt.roll_accel * ground_grip(s, true), top, b.coast_t > 0 ? 0 : bt.ground_friction * ground_grip(s))
+		friction := b.coast_t > 0 ? 0 : bt.ground_friction * ground_grip(s)
+		b.saw_stick = max(b.saw_stick - dt, 0)
+		planted := b.saw_stick > 0 // just thumped it: no slide yet
+		if b.ride_saw > 0 && !planted do friction *= s.tuning.movers.seesaw_grip
+		roll(s, dt, bt.roll_accel * ground_grip(s, true), top, friction)
+		if b.ride_saw > 0 && !planted {
+			// A tipped seesaw: gravity along it pulls you downhill (after the
+			// roll, so a turnaround's stop isn't undone), and it grips less,
+			// so sitting still you slide. Rolling uphill wins.
+			a := s.room.seesaws[b.ride_saw - 1].angle
+			b.vel.x += math.sin(a) * bt.gravity * s.tuning.movers.seesaw_slide * dt
+		}
 		// Keep holding at top speed and it keeps building, slowly, to run_max.
 		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < bt.run_max {
 			b.vel.x += b.move * bt.run_accel * dt
@@ -360,8 +372,8 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 	b := &s.ball
 	bt := &s.tuning.ball
 	if b.move != 0 {
-		if b.vel.x * b.move < 0 {
-			// Turning round: harder the farther from Squishy the finger is,
+		if b.vel.x * b.move < -0.25 {
+			// Turning round (a hair the other way, as a slope gives, isn't one): harder the farther from Squishy the finger is,
 			// and a skid at speed.
 			k := bt.brake * math.lerp(bt.brake_near, f32(1), b.move_far) * ground_grip(s)
 			if abs(b.vel.x) > bt.skid_speed {

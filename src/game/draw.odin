@@ -30,6 +30,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_solids(r, s)
 	draw_blocks(r, s)
 	draw_movers(r, s)
+	draw_weights(r, s)
 	draw_logic(r, s)
 	draw_spikes(r, s)
 	draw_checkpoints(r, s)

@@ -22,10 +22,13 @@ you into a ceiling just lets you through).
   against it and you go slower; with it, faster).
 - Raft: floats on water. It bobs, sinks a little under you
   (movers.raft_sink) and drifts with the current (movers.raft_drift of it),
-  stopping at the water's edge.
-- Seesaw: a plank on a pivot. Your weight tips it toward you (it rights
-  itself when you're off); you roll down the slope. A thump on one end
-  slams it down.
+  stopping at the water's edge. A thump landing on it dips it under (a
+  spring, so it bobs back past level).
+- Seesaw: a plank on a pivot. Your weight (and an enemy's) tips it toward
+  you (it rights itself when you're off). Tipped, it's slippery: you slide
+  downhill unless you roll uphill, and so does a walker past its footing.
+  A slam (your thump, or a weight landing) throws what's on the other end:
+  straight up off a level plank, up and out off a tipped one (weight.odin).
 
 Standing on any of them carries you (each tick you move with what's under
 you). Leaving one, you keep its velocity: all of its sideways speed
@@ -119,11 +122,12 @@ reset_movers :: proc(s: ^State) {
 				mover_place(&k, 0)
 			}
 		case .Raft:
-			k.rect, k.raft_vx, k.sink = k.home, 0, 0
+			k.rect, k.raft_vx, k.sink, k.dip, k.dip_v = k.home, 0, 0, 0, 0
 		}
 		k.delta, k.vel = {}, {}
 	}
 	for &w in s.room.seesaws[:s.room.seesaw_n] do w.angle, w.omega, w.turn = 0, 0, 0
+	reset_weights(s)
 	refresh_live(&s.room)
 }
 
@@ -181,8 +185,11 @@ movers_tick :: proc(s: ^State, dt: f32) {
 				k.raft_vx = 0
 			}
 			bob := mt.raft_bob * math.sin(math.TAU * t / max(mt.raft_bob_period, 0.1) + k.home.x)
+			// A landing's dip: a spring, so it bobs back up past level.
+			k.dip_v += (-mt.raft_spring * k.dip - mt.raft_damp * k.dip_v) * dt
+			k.dip = clamp(k.dip + k.dip_v * dt, -mt.raft_dip_max * 0.5, mt.raft_dip_max)
 			k.rect.x = x
-			k.rect.y = w.y - k.rect.h * (1 - mt.raft_float) + bob + k.sink
+			k.rect.y = w.y - k.rect.h * (1 - mt.raft_float) + bob + k.sink + k.dip
 		case:
 			continue
 		}
@@ -199,6 +206,11 @@ movers_tick :: proc(s: ^State, dt: f32) {
 			arm := linalg.dot(s.ball.pos - w.pivot, tv) / max(w.half, 0.01)
 			torque += arm * mt.seesaw_weight
 		}
+		for e in s.enemies do if e.alive && e.saw == i + 1 {
+			tv := Vec2{math.cos(w.angle), math.sin(w.angle)}
+			arm := linalg.dot(e.pos - w.pivot, tv) / max(w.half, 0.01)
+			torque += arm * mt.seesaw_weight * mt.seesaw_enemy
+		}
 		w.omega += torque * dt
 		a := w.angle + w.omega * dt
 		lim := mt.seesaw_max * math.RAD_PER_DEG
@@ -209,6 +221,31 @@ movers_tick :: proc(s: ^State, dt: f32) {
 		w.turn = a - w.angle
 		w.angle = a
 	}
+}
+
+// An enemy standing on a seesaw: it turns with the plank. A walker (plain)
+// loses its footing past seesaw_slip and slides downhill (returns true);
+// a Spiky hovers, so it never slides. An end slammed up under either
+// throws it (the catapult): straight up off a level plank, up and out
+// (away from the pivot) the more its end was tipped down.
+seesaw_enemy :: proc(s: ^State, e: ^Enemy, dt: f32) -> (slipping: bool) {
+	mt := &s.tuning.movers
+	w := s.room.seesaws[e.saw - 1]
+	d := e.pos - w.pivot
+	c, sn := math.cos(w.turn), math.sin(w.turn)
+	e.pos = w.pivot + Vec2{d.x * c - d.y * sn, d.x * sn + d.y * c}
+	if !e.spiked && (e.stun > 0 || abs(w.angle) > mt.seesaw_slip * math.RAD_PER_DEG) {
+		slipping = true
+		e.vel.x += math.sin(w.angle) * s.tuning.ball.gravity * mt.seesaw_slide * dt
+	}
+	// Its end rising in a slam: thrown (weight.odin, mass 1).
+	if seesaw_slamming(s, w, d) {
+		e.vel = seesaw_throw(s, w, d.x < 0 ? -1 : 1, 1)
+		e.stun = max(e.stun, -e.vel.y / s.tuning.ball.gravity * 2) // limp until it lands
+		e.saw = 0
+		slipping = false
+	}
+	return
 }
 
 // The seesaw's top surface nearest p: the point, its up normal, and p's
@@ -234,6 +271,7 @@ carry :: proc(s: ^State) {
 		d := b.pos - w.pivot
 		c, sn := math.cos(w.turn), math.sin(w.turn)
 		b.pos = w.pivot + Vec2{d.x * c - d.y * sn, d.x * sn + d.y * c}
+		seesaw_throw_ball(s) // on the rising end of a slam: thrown (weight.odin)
 	}
 }
 
@@ -256,6 +294,7 @@ update_ride :: proc(s: ^State, contacts: []Contact) {
 	mt := &s.tuning.movers
 	old_vel := ride_vel(s)
 	was := b.ride != 0 || b.ride_saw != 0
+	old_ride := b.ride
 	b.ride, b.ride_saw, b.on_top = 0, 0, false
 	for c in contacts {
 		if c.normal.y >= -0.6 do continue
@@ -263,6 +302,7 @@ update_ride :: proc(s: ^State, contacts: []Contact) {
 		if c.saw >= 0 {
 			b.ride_saw = c.saw + 1
 			if b.thump {
+				b.saw_stick = mt.seesaw_thump_stick // the splat plants you a beat
 				w := &s.room.seesaws[c.saw]
 				tv := Vec2{math.cos(w.angle), math.sin(w.angle)}
 				arm := linalg.dot(b.pos - w.pivot, tv) / max(w.half, 0.01)
@@ -270,7 +310,16 @@ update_ride :: proc(s: ^State, contacts: []Contact) {
 			}
 		} else if c.block >= 0 {
 			#partial switch s.room.blocks[c.block].kind {
-			case .Mover, .Belt, .Raft:
+			case .Mover, .Belt:
+				b.ride = c.block + 1
+			case .Raft:
+				k := &s.room.blocks[c.block]
+				if old_ride != c.block + 1 && c.impact > 0 {
+					// Landing on it pushes it under: a thump hard (it splashes).
+					push := b.thump ? mt.raft_thump : c.impact * mt.raft_land
+					k.dip_v += push
+					if b.thump do buzz(s, .Water_In, 1)
+				}
 				b.ride = c.block + 1
 			}
 		}
@@ -415,6 +464,18 @@ draw_movers :: proc(r: ^sdl.Renderer, s: ^State) {
 			}
 			fill_rect(r, p + {size.x * 0.15, size.y * 0.55}, {k * 0.1, size.y * 0.4}, {0.3, 0.2, 0.12, 1})
 			fill_rect(r, p + {size.x * 0.85 - k * 0.1, size.y * 0.55}, {k * 0.1, size.y * 0.4}, {0.3, 0.2, 0.12, 1})
+			// Pushed under fast: water sprays up off both ends.
+			if b.dip_v > 1 {
+				spray := min(b.dip_v / 6, 1)
+				for side in ([2]f32{-1, 1}) {
+					end := p + {side < 0 ? 0 : size.x, size.y * 0.2}
+					for j in 1 ..= 3 {
+						f := f32(j) / 3
+						d := end + {side * k * (0.15 + 0.35 * f), -k * spray * (0.9 - 0.5 * f) * f * 1.6}
+						disc_fill(r, d, k * 0.09 * (1.2 - f * 0.5), {0.7, 0.88, 1, 0.85 * spray})
+					}
+				}
+			}
 		}
 	}
 	for w in s.room.seesaws[:s.room.seesaw_n] {
