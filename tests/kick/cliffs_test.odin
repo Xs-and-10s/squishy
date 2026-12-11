@@ -26,8 +26,11 @@ level_zones_in_order :: proc(t: ^testing.T) {
 				zi += 1
 				if zones[zi] == .Cliffs do testing.expectf(t, placed[k + 1].chunk == shrine, "seed %v: the shrine right after the checkpoint", seed)
 			case .Intro:
-				shrines += 1
-				testing.expect(t, p.chunk == shrine && zones[zi] == .Cliffs, "the disc shrine, at the Cliffs")
+				if zones[zi] == .Cliffs do shrines += 1
+				if zones[zi] == .Cliffs do testing.expect(t, p.chunk == shrine, "the disc shrine, at the Cliffs")
+				else do testing.expect(t, c.zone == zones[zi], "the zone's own door")
+			case .Outro:
+				testing.expect(t, c.zone == zones[zi], "the zone's own exit")
 			case .Plain:
 				testing.expectf(t, c.zone == .Any || c.zone == zones[zi], "seed %v: %v in the %v", seed, c.name, zones[zi])
 				if c.zone == zones[zi] do own[zi] += 1

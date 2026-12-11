@@ -1,53 +1,214 @@
-// Zone 3, the Lake, and its fish (enemy.odin fish_tick, level.odin).
+// Zone 3, the Lake, and Nibbly, its fish (enemy.odin fish_tick, level.odin).
 package kick_test
 
+import "core:math"
 import "core:math/linalg"
 import "core:testing"
 
 import game "../../src/game"
 
-// A level of just the fish pond (start, pond, goal), its fish found.
-pond :: proc(s: ^game.State) -> ^game.Enemy {
-	game.start_level_with(s, {game.chunk_index("start"), game.chunk_index("fish pond"), game.chunk_index("goal")}, {false, false, false})
-	for &e in s.enemies do if e.alive && e.fish do return &e
-	return nil
+Vec2 :: game.Vec2
+
+// A level of the lake shore, one lake room (which way round), the lake
+// exit and the goal; the room's world left edge and entry floor.
+lake_with :: proc(s: ^game.State, room: string, flip := false) -> (x0, y0: f32) {
+	ids := []int{game.chunk_index("start"), game.chunk_index("lake shore"), game.chunk_index(room), game.chunk_index("lake exit"), game.chunk_index("goal")}
+	game.start_level_with(s, ids, {false, false, flip, false, false})
+	p := s.level.placed[2]
+	return p.x, p.y
 }
 
-// [fish] In its water the fish swims after Squishy, and touching it hurts;
-// out of its water it drifts home and never leaves the water.
+// The Nibbly nearest p.
+fish_near :: proc(s: ^game.State, p: Vec2) -> ^game.Enemy {
+	best: ^game.Enemy
+	for &e in s.enemies do if e.alive && e.fish && (best == nil || linalg.length(e.pos - p) < linalg.length(best.pos - p)) do best = &e
+	return best
+}
+
+// A direction snapped to the 8 a swipe makes.
+snap8 :: proc(d: Vec2) -> Vec2 {
+	a := math.round(math.atan2(d.y, d.x) / (math.PI / 4)) * (math.PI / 4)
+	v := Vec2{math.cos(a), math.sin(a)}
+	if abs(v.x) < 0.01 do v.x = 0
+	if abs(v.y) < 0.01 do v.y = 0
+	return v
+}
+
+// A swim bot: follows waypoints (world), then holds right to the goal.
+// In water it holds toward the next point and strokes that way every
+// 0.3 s (at the surface, toward a point above it: a hop); it Shocks a
+// Nibbly that comes near, and breakable blocks in reach. In the air,
+// toward a point well above, it double jumps. Returns whether it reached
+// the goal.
+swim_bot :: proc(s: ^game.State, route: []Vec2, secs: f32) -> bool {
+	k := 0
+	stroke_t: f32
+	for t := f32(0); t < secs; t += DT {
+		b := &s.ball
+		if s.level.done || b.pos.x > s.level.goal.x do return true
+		if s.life.dying {
+			game.tick(s, DT)
+			continue
+		}
+		for k < len(route) && linalg.length(route[k] - b.pos) < 1.3 do k += 1
+		if k >= len(route) {
+			s.key_move = 1
+			if b.grounded && inside_solid(s, {b.pos.x + 1.2, b.pos.y}) do game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+			game.tick(s, DT)
+			continue
+		}
+		d := route[k] - b.pos
+		s.key_move = abs(d.x) > 0.4 ? math.sign(d.x) : 0
+		stroke_t += DT
+		if b.in_water {
+			if stroke_t > 0.3 {
+				stroke_t = 0
+				game.handle_gesture(s, {kind = .Swipe, dir = snap8(d), len = 1000})
+			}
+			shock := false
+			for e in s.enemies do if e.alive && e.fish && e.stun == 0 && linalg.length(e.pos - b.pos) < 2.8 do shock = true
+			for q in s.room.blocks[:s.room.block_n] {
+				if !q.gone && q.kind == .Breakable && linalg.length(game.closest_point(q.rect, b.pos) - b.pos) < 2 do shock = true
+			}
+			if shock do game.shock(s)
+		} else if !b.grounded && d.y < -1.5 && !b.used_double && b.vel.y > -4 && stroke_t > 0.15 {
+			stroke_t = 0
+			dir := snap8(d)
+			if dir.y >= 0 do dir = {math.sign(d.x) * 0.7071, -0.7071}
+			game.handle_gesture(s, {kind = .Swipe, dir = dir, len = 1000})
+		}
+		game.tick(s, DT)
+	}
+	return false
+}
+
+// A route through a lake room (points from its left edge and entry floor),
+// for each way round.
+lake_route :: proc(room: string, flip: bool) -> (out: [8]Vec2, n: int) {
+	pts: []Vec2
+	switch room {
+	case "rock gate":
+		pts = flip ? {{14, 24}, {16.5, 24}, {30, 8}} : {{8, 17}, {17.5, 23}, {30, 8}}
+	case "river tunnel":
+		pts = flip ? {{2, 5}, {38, 5}} : {{3, 18}, {36, 20}, {39, 6}}
+	case "vortex garden":
+		pts = flip ? {{3, 21}, {12, 21}, {20, 3}, {38, 2}} : {{4, 16}, {9, 20}, {28, 21}, {33, 22}, {38, 8}}
+	case "whirlpool drop":
+		pts = flip ? {{3, 24}, {14.5, 24.5}, {20, 23}, {34, 3}} : {{10, 3}, {21.5, 24.5}, {28, 10}, {35, 3}}
+	case "shock gate":
+		pts = {{14, 24}, {17.5, 24.5}, {24, 22}, {30, 5}}
+	case "diving bell":
+		pts = flip ? {{5, 11.5}, {9, 11.2}, {13, 11.2}, {20, 22}, {27, 22}, {34, 8}} : {{6, 22}, {13, 22}, {20, 19}, {29, 11.5}, {35, 8}}
+	}
+	for p in pts {
+		out[n] = p
+		n += 1
+	}
+	return
+}
+
+// [lake] Every lake room, both ways round, between the shore and the exit:
+// the swim bot follows its route through, Shocking what's in the way,
+// rides the exit's fountain up and reaches the goal.
+@(test)
+swim_bot_crosses_each_lake_room :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for c in game.CHUNKS {
+		if !c.wet do continue
+		for flip in ([]bool{false, true}) {
+			if flip && !c.flippable do continue
+			x0, y0 := lake_with(s, c.name, flip)
+			shore, exit := s.level.placed[1], s.level.placed[3]
+			route: [24]Vec2
+			n := 0
+			add :: proc(r: ^[24]Vec2, n: ^int, p: Vec2) {r[n^] = p; n^ += 1}
+			add(&route, &n, {shore.x + 20, shore.y + 21})
+			pts, m := lake_route(c.name, flip)
+			for p in pts[:m] do add(&route, &n, Vec2{x0, y0} + p)
+			add(&route, &n, {exit.x + 6, exit.y + 18}) // into the upwelling
+			add(&route, &n, {exit.x + 11.5, exit.y - 4}) // up the fountain
+			add(&route, &n, {exit.x + 18, exit.y - 6.5}) // onto the bank
+			testing.expectf(t, swim_bot(s, route[:n], 90), "%v (flip %v): the bot stuck at %v (room at %v)", c.name, flip, s.ball.pos, Vec2{x0, y0})
+		}
+	}
+}
+
+// [lake] The Lake is one body of water: from the shore's water to the
+// exit's (four rooms, never one twice), every point just under the surface and just over the seabed is
+// water or rock, never air (no seams between rooms).
+@(test)
+lake_is_one_body :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for seed in u32(1) ..= 60 {
+		game.start_level(s, seed)
+		lv := &s.level
+		x0, x1, y: f32
+		rooms: bit_set[0 ..< 128]
+		n := 0
+		for p in lv.placed[:lv.n] {
+			c := game.CHUNKS[p.chunk]
+			if c.wet {
+				testing.expectf(t, p.chunk not_in rooms, "seed %v: %v twice", seed, c.name)
+				rooms += {p.chunk}
+				n += 1
+			}
+			if c.name == "lake shore" do x0, y = p.x + 11, p.y + 6
+			if c.name == "lake exit" do x1 = p.x + 13
+		}
+		testing.expectf(t, n == game.LEVEL_PLAIN_PER_ZONE, "seed %v: %v lake rooms", seed, n)
+		if !testing.expectf(t, x1 > x0 + 100, "seed %v: a lake (%v..%v)", seed, x0, x1) do return
+		for x := x0; x < x1; x += 0.5 {
+			for dy in ([]f32{1.5, game.LAKE_BED - 1}) {
+				q := Vec2{x, y + dy}
+				_, wet := game.water_at(s, q)
+				if !wet && !inside_solid(s, q) {
+					testing.expectf(t, false, "seed %v: air in the lake at %v", seed, q)
+					return
+				}
+			}
+		}
+	}
+}
+
+// [fish] In its water Nibbly swims after Squishy, and touching it hurts;
+// when he's out of the water it drifts home, and it never leaves the water.
 @(test)
 fish_chases_and_hurts :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	f := pond(s)
-	if !testing.expect(t, f != nil, "a fish in the pond") do return
-	w, _ := game.water_at(s, f.home)
-	s.ball.pos, s.ball.vel, s.ball.grounded = f.home + {-5, 0.5}, {}, false
+	x0, y0 := lake_with(s, "rock gate")
+	f := fish_near(s, {x0 + 25, y0 + 20})
+	if !testing.expect(t, f != nil, "a Nibbly") do return
+	s.ball.pos, s.ball.vel, s.ball.grounded = f.home + {5, -1}, {}, false
 	d0 := linalg.length(f.pos - s.ball.pos)
 	run(s, 1)
 	testing.expectf(t, linalg.length(f.pos - s.ball.pos) < d0 - 1.5, "it swims at you (%v → %v)", d0, linalg.length(f.pos - s.ball.pos))
 	run(s, 2)
 	testing.expect(t, s.life.wounds >= 1, "touching it hurts")
-	// Out on the bank: it goes home, and stays in its water all along.
-	f = pond(s)
+	x0, y0 = lake_with(s, "rock gate")
+	f = fish_near(s, {x0 + 25, y0 + 20})
 	f.pos = f.home + {-3, 0.7}
 	for _ in 0 ..< 300 {
 		game.tick(s, DT)
-		testing.expect(t, game.in_rect(w, f.pos), "in its water")
+		_, wet := game.water_at(s, f.pos)
+		testing.expect(t, wet, "in the water")
 	}
 	testing.expectf(t, linalg.length(f.pos - f.home) < 0.5, "home again (%v, home %v)", f.pos, f.home)
 	testing.expect_value(t, s.life.wounds, 0)
 }
 
-// [fish] A thumb Shock in the water freezes the fish for enemy.fish_stun s:
+// [fish] A thumb Shock in the water freezes Nibbly for enemy.fish_stun s:
 // it doesn't move, and you swim through it unhurt. It thaws and chases
 // again. Nothing defeats it: not the Shock, not a hit.
 @(test)
 phone_shock_freezes_a_fish :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
-	f := pond(s)
-	if !testing.expect(t, f != nil, "a fish in the pond") do return
+	x0, y0 := lake_with(s, "rock gate")
+	f := fish_near(s, {x0 + 25, y0 + 20})
+	if !testing.expect(t, f != nil, "a Nibbly") do return
 	s.ball.pos, s.ball.vel, s.ball.grounded = f.pos + {-1.8, 0}, {}, false
 	for _ in 0 ..< 3 do thumb_frame(s)
 	testing.expect(t, s.ball.in_water, "in the water")
@@ -57,7 +218,6 @@ phone_shock_freezes_a_fish :: proc(t: ^testing.T) {
 	testing.expect(t, f.alive && f.stun > 6, "frozen, not defeated")
 	for _ in 0 ..< 20 do thumb_frame(s)
 	at := f.pos
-	// Swim right through it.
 	s.ball.pos, s.ball.vel = f.pos + {-0.3, 0}, {}
 	for _ in 0 ..< 60 do thumb_frame(s)
 	testing.expectf(t, linalg.length(f.pos - at) < 0.3, "it stays put (moved %v)", linalg.length(f.pos - at))
@@ -66,8 +226,7 @@ phone_shock_freezes_a_fish :: proc(t: ^testing.T) {
 	for &e, i in s.enemies do if &e == f do idx = i
 	game.hit_enemy(s, idx, {1, 0})
 	testing.expect(t, f.alive, "a hit doesn't defeat it")
-	// It thaws and comes after you again.
-	s.ball.pos = f.pos + {-4, 0}
+	s.ball.pos = f.pos + {4, 0}
 	for _ in 0 ..< int(s.tuning.enemy.fish_stun * 60) do thumb_frame(s)
 	testing.expect(t, f.stun == 0, "thawed")
 	d0 := linalg.length(f.pos - s.ball.pos)
@@ -75,129 +234,45 @@ phone_shock_freezes_a_fish :: proc(t: ^testing.T) {
 	testing.expectf(t, linalg.length(f.pos - s.ball.pos) < d0, "chasing again")
 }
 
-// [fish] Kicks never target a fish (a swipe in water is a stroke anyway;
-// a swipe from the bank at one in the water isn't a kick at it).
+// [fish] Kicks never target Nibbly.
 @(test)
 kicks_skip_fish :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	f := pond(s)
-	if !testing.expect(t, f != nil, "a fish in the pond") do return
+	x0, y0 := lake_with(s, "rock gate")
+	f := fish_near(s, {x0 + 25, y0 + 20})
 	s.ball.pos = f.pos + {-1.2, 0}
 	testing.expect_value(t, game.find_enemy(s, {1, 0}), -1)
 }
 
-// [fish] Outswimming it: holding right and stroking, a thumb crosses the
-// pond (no Shock) and climbs out the far bank, at most one hit taken.
+// [lake] The shock gate: a thumb Shock by the plug breaks it and freezes
+// the Nibbly guarding it, and the way under the wall is open.
 @(test)
-phone_outswim_the_fish :: proc(t: ^testing.T) {
+phone_shock_gate_opens :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
-	f := pond(s)
-	if !testing.expect(t, f != nil, "a fish in the pond") do return
-	w, _ := game.water_at(s, f.home)
-	run_x := w.x + w.w + 1
-	move := thumb_down(s, 1, ball_pt(s) + {150, 0})
-	defer thumb_up(&move)
-	sw := u64(10)
-	for i in 0 ..< 600 {
-		if s.ball.pos.x > run_x && s.ball.grounded do break
-		if s.ball.in_water && i % 18 == 0 {
-			th := thumb_down(s, sw, ball_pt(s) + {-30, 40})
-			sw += 1
-			thumb_stroke(&th, {80, -80}, 0)
-			thumb_up(&th)
-		} else if !s.ball.in_water && s.ball.grounded && s.ball.pos.x < w.x && s.ball.pos.x > w.x - 1.5 {
-			th := thumb_down(s, sw, ball_pt(s) + {-30, 40})
-			sw += 1
-			thumb_stroke(&th, {0, -110}, 0)
-			thumb_up(&th)
-		}
-		thumb_frame(s)
-	}
-	testing.expectf(t, s.ball.pos.x > run_x, "out on the far bank (%v, bank at %v)", s.ball.pos, run_x)
-	testing.expectf(t, s.life.wounds <= 1 && !s.life.dying, "%v hits", s.life.wounds)
+	x0, y0 := lake_with(s, "shock gate")
+	f := fish_near(s, {x0 + 12, y0 + 21})
+	s.ball.pos, s.ball.vel, s.ball.grounded = {x0 + 14.6, y0 + 24.5}, {}, false
+	f.pos = {x0 + 13, y0 + 22.5}
+	for _ in 0 ..< 3 do thumb_frame(s)
+	testing.expect(t, inside_solid(s, {x0 + 17.5, y0 + 24.5}), "plugged")
+	col := thumb_down(s, 1, ball_pt(s))
+	thumb_up(&col)
+	testing.expect(t, !inside_solid(s, {x0 + 17.5, y0 + 24.5}), "the plug is broken")
+	testing.expect(t, f.stun > 0, "the Nibbly is frozen")
 }
 
-// [lake] The fountain step: swim into the upwelling, ride the fountain,
-// drift onto the high bank (a held thumb only, and a stroke or two).
+// [lake] The diving bell: inside it there's air over its water line, and
+// the doorway in the rock wall is open.
 @(test)
-phone_fountain_step :: proc(t: ^testing.T) {
-	s := phone({20, 29.5})
-	defer free(s)
-	game.start_level_with(s, {game.chunk_index("start"), game.chunk_index("fountain step"), game.chunk_index("goal")}, {false, false, false})
-	ci := game.CHUNKS[game.chunk_index("fountain step")]
-	top := ci.rise
-	x1 := s.level.placed[1].x + 18
-	move := thumb_down(s, 1, ball_pt(s) + {150, 0})
-	defer thumb_up(&move)
-	sw := u64(10)
-	for i in 0 ..< 900 {
-		if s.ball.pos.x > x1 + 1 && s.ball.grounded do break
-		if s.ball.in_water && i % 24 == 0 {
-			th := thumb_down(s, sw, ball_pt(s) + {-30, 40})
-			sw += 1
-			thumb_stroke(&th, {100, 0}, 0) // dart E toward the upwelling
-			thumb_up(&th)
-		}
-		thumb_frame(s)
-	}
-	testing.expectf(t, s.ball.pos.x > x1 + 1 && s.ball.grounded && abs(s.ball.pos.y + s.tuning.ball.radius - top) < 0.2, "up on the high bank (%v)", s.ball.pos)
-}
-
-// [lake] The deep dive: a wall hangs into the water too tall to jump.
-// A thumb dives (S strokes) by the wall, darts E under it, and strokes up
-// and out on the far side.
-@(test)
-phone_deep_dive :: proc(t: ^testing.T) {
-	s := phone({20, 29.5})
-	defer free(s)
-	game.start_level_with(s, {game.chunk_index("start"), game.chunk_index("deep dive"), game.chunk_index("goal")}, {false, false, false})
-	x0 := s.level.placed[1].x
-	wall := x0 + 12
-	move := thumb_down(s, 1, ball_pt(s) + {150, 0})
-	defer thumb_up(&move)
-	sw := u64(10)
-	swipe :: proc(s: ^game.State, sw: ^u64, d: game.Vec2) {
-		th := thumb_down(s, sw^, ball_pt(s) + {-30, 40})
-		sw^ += 1
-		thumb_stroke(&th, d, 0)
-		thumb_up(&th)
-	}
-	under := false
-	for i in 0 ..< 1200 {
-		b := &s.ball
-		if b.pos.x > x0 + 22 && b.grounded do break
-		if b.pos.x > wall + 1.5 do under = true
-		if b.in_water && i % 15 == 0 {
-			if !under && b.pos.x > wall - 3 && b.pos.y < s.level.placed[1].y + 5.5 {
-				swipe(s, &sw, {0, 100}) // dive
-			} else if !under {
-				swipe(s, &sw, {100, 0}) // dart on
-			} else {
-				swipe(s, &sw, {80, -80}) // up and out
-			}
-		}
-		thumb_frame(s)
-	}
-	testing.expect(t, under, "under the wall")
-	testing.expectf(t, s.ball.pos.x > x0 + 22 && s.ball.grounded, "out on the far bank (%v)", s.ball.pos)
-}
-
-// [lake] The level bot (hold right, stroke NE now and then, Shock a fish
-// that comes near) crosses every Lake chunk both ways round, the hard ones
-// too, except the deep dive (that one takes a dive: phone_deep_dive).
-@(test)
-level_bot_swims_the_lake :: proc(t: ^testing.T) {
+diving_bell_has_air :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
-	st, gl := game.chunk_index("start"), game.chunk_index("goal")
-	for c, i in game.CHUNKS {
-		if c.zone != .Lake || c.name == "deep dive" do continue
-		for flip in ([]bool{false, true}) {
-			if flip && !c.flippable do continue
-			game.start_level_with(s, {st, i, gl}, {false, flip, false})
-			testing.expectf(t, level_bot(s, 30), "%v (flip %v): the bot stuck at %v", c.name, flip, s.ball.pos)
-		}
-	}
+	x0, y0 := lake_with(s, "diving bell")
+	_, wet := game.water_at(s, {x0 + 20, y0 + 12})
+	testing.expect(t, !wet && !inside_solid(s, {x0 + 20, y0 + 12}), "air in the bell")
+	_, wet = game.water_at(s, {x0 + 20, y0 + 20})
+	testing.expect(t, wet, "water under its line")
+	testing.expect(t, !inside_solid(s, {x0 + 29, y0 + 11.5}), "the doorway")
 }

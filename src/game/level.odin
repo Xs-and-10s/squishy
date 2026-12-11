@@ -43,7 +43,8 @@ Chunk_Kind :: enum u8 {
 	Plain, // the zone's chunks
 	Checkpoint, // a breather with a post
 	Goal,
-	Intro, // a zone's first chunk, when it has one (the Cliffs: the disc pickup)
+	Intro, // a zone's first chunk, when it has one (the Cliffs: the disc pickup; the Lake: its shore)
+	Outro, // a zone's last chunk, when it has one (the Lake: its far shore)
 }
 
 // Building a chunk: where it goes and which way round.
@@ -66,6 +67,8 @@ Chunk :: struct {
 	flippable: bool,
 	climb:     f32, // u: the biggest step up it asks for (checked against the jump)
 	gap:       f32, // u: the widest gap it asks you to jump (checked against the run)
+	wet:       bool, // water at both ends, surface to LAKE_BED (a lake room: they join into one lake)
+	deep:      f32, // its lowest ground (local y), if below both its floors (the level's bottom goes under it)
 	build:     proc(c: ^Chunk_Builder),
 }
 
@@ -143,8 +146,16 @@ cb_water :: proc(c: ^Chunk_Builder, r: Rect) {add_water(&c.s.room, cb_rect(c, r)
 cb_flow :: proc(c: ^Chunk_Builder, f: Flow) {
 	g := f
 	g.area = cb_rect(c, f.area)
-	if c.flip do g.vel.x = -g.vel.x
+	if c.flip do g.vel.x, g.spin = -g.vel.x, -g.spin // (a mirrored spiral turns the other way)
 	add_flow(&c.s.room, g)
+}
+
+LAKE_BED :: 26.5 // the Lake's seabed (local y; the surface is at 0.5)
+
+// A lake room's water and seabed (wet at both ends).
+lake_room :: proc(c: ^Chunk_Builder) {
+	cb_ground(c, 0, c.w, LAKE_BED)
+	cb_water(c, {0, 0.5, c.w, LAKE_BED - 0.5})
 }
 
 // A Lake fish (Nibbly) at home at (x, y) (local), in the water there.
@@ -339,68 +350,91 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 17, 24, -7.5)
 	}},
 
-	// Zone 3, the Lake: swim it (strokes, hops out at the far bank) -----
-	// A pool across the way: swim over and hop out.
-	{name = "lake dip", kind = .Plain, zone = .Lake, diff = 2, w = 22, build = proc(c: ^Chunk_Builder) {
+	// Zone 3, the Lake: one big body of water ----------------------------
+	// The shore (the zone's door): a bank, then shelves stepping down into
+	// the deep water. Every lake room after it is wet at both ends (water
+	// from the surface at y 0.5 down to the seabed at LAKE_BED), so they
+	// join into one lake; the lake exit's fountain throws you out.
+	{name = "lake shore", kind = .Intro, zone = .Lake, w = 26, rise = 6, deep = 6 + LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		// (Down 6 to the beach, as the exit's fountain goes up 6.)
 		cb_ground(c, 0, 6, 0)
-		cb_ground(c, 6, 16, 3.5)
-		cb_ground(c, 16, 22, 0)
-		cb_water(c, {6, 0.5, 10, 3})
+		cb_ground(c, 6, 10, 6)
+		cb_ground(c, 10, 14, 10)
+		cb_ground(c, 14, 19, 16)
+		cb_ground(c, 19, 26, 6 + LAKE_BED)
+		cb_water(c, {10, 6.5, 16, LAKE_BED - 0.5})
 	}},
-	// Nibbly in the pond: outswim it, or Shock it and swim past while it's frozen.
-	{name = "fish pond", kind = .Plain, zone = .Lake, diff = 2, w = 26, flippable = true, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 6, 0)
-		cb_ground(c, 6, 20, 5)
-		cb_ground(c, 20, 26, 0)
-		cb_water(c, {6, 0.5, 14, 4.5})
-		cb_fish(c, 14, 3)
+	// The far shore: an upwelling and its fountain throw you up onto a
+	// high bank.
+	{name = "lake exit", kind = .Outro, zone = .Lake, w = 26, rise = -6, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 14, LAKE_BED)
+		cb_ground(c, 14, 26, -6)
+		cb_water(c, {0, 0.5, 14, LAKE_BED - 0.5})
+		cb_flow(c, {kind = .Current, area = {9, 0.5, 5, LAKE_BED - 0.5}, vel = {0, -10}})
+		cb_flow(c, {kind = .Fountain, area = {9, -8, 5, 8.5}, vel = {0, -16}})
 	}},
-	// A current along the bottom: stay up in the still water at the top
-	// (flipped, it carries you).
-	{name = "undertow", kind = .Plain, zone = .Lake, diff = 2, w = 30, flippable = true, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 6, 0)
-		cb_ground(c, 6, 24, 5.5)
-		cb_ground(c, 24, 30, 0)
-		cb_water(c, {6, 0.5, 18, 5})
-		cb_flow(c, {kind = .Current, area = {6, 3, 18, 2.5}, vel = {-4, 0}})
+	// A rock wall stands in the lake, up out of the water too tall to jump:
+	// dive under it. A Nibbly waits beyond.
+	{name = "rock gate", kind = .Plain, zone = .Lake, wet = true, diff = 2, w = 34, flippable = true, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_ground(c, 6, 12, 21)
+		cb_solid(c, {16, -40, 3, 59}) // (down to y 19)
+		cb_fish(c, 25, 20)
 	}},
-	// An upwelling and its fountain throw you up to a high bank.
-	{name = "fountain step", kind = .Plain, zone = .Lake, diff = 2, w = 26, rise = -6, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 6, 0)
-		cb_ground(c, 6, 18, 5)
-		cb_ground(c, 18, 26, -6)
-		cb_water(c, {6, 0.5, 12, 4.5})
-		cb_flow(c, {kind = .Current, area = {14.5, 0.5, 3.5, 4.5}, vel = {0, -10}})
-		cb_flow(c, {kind = .Fountain, area = {14.5, -8, 3.5, 8.5}, vel = {0, -16}})
+	// A rock shelf splits the lake in two layers: the river below runs
+	// fast your way (a Sonic tube), two Nibblies patrol the still water
+	// above. Flipped, the river runs against you: go over the top.
+	{name = "river tunnel", kind = .Plain, zone = .Lake, wet = true, diff = 2, w = 40, flippable = true, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_solid(c, {6, 12, 28, 2})
+		cb_flow(c, {kind = .Current, area = {4, 14, 32, LAKE_BED - 14}, vel = {8, 0}})
+		cb_fish(c, 14, 6)
+		cb_fish(c, 26, 8)
 	}},
-	// The fountain step with a Nibbly circling the upwelling's foot.
-	{name = "guarded fountain", kind = .Plain, zone = .Lake, diff = 3, w = 26, rise = -6, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 6, 0)
-		cb_ground(c, 6, 18, 5)
-		cb_ground(c, 18, 26, -6)
-		cb_water(c, {6, 0.5, 12, 4.5})
-		cb_flow(c, {kind = .Current, area = {14.5, 0.5, 3.5, 4.5}, vel = {0, -10}})
-		cb_flow(c, {kind = .Fountain, area = {14.5, -8, 3.5, 8.5}, vel = {0, -16}})
-		cb_fish(c, 12, 3.5)
+	// Three vortices in a chain down to the gap under a rock wall: ride
+	// them, or swim between them.
+	{name = "vortex garden", kind = .Plain, zone = .Lake, wet = true, diff = 2, w = 40, flippable = true, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_ground(c, 10, 17, 22)
+		cb_solid(c, {30, -40, 2, 58}) // (down to y 18)
+		cb_flow(c, {kind = .Vortex, area = {3, 4, 8, 8}, spin = 6, core = 1.2, inflow = 1.2})
+		cb_flow(c, {kind = .Vortex, area = {14, 9, 8, 8}, spin = 6, core = 1.2, inflow = 1.2})
+		cb_flow(c, {kind = .Vortex, area = {21, 15, 7, 7}, spin = 6, core = 1.2, inflow = 1.2})
+		cb_fish(c, 36, 22)
 	}},
-	// A wall hangs down into the lake, too tall to jump: dive under it.
-	// A Nibbly waits on the far side.
-	{name = "deep dive", kind = .Plain, zone = .Lake, diff = 3, w = 26, flippable = true, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 5, 0)
-		cb_ground(c, 5, 21, 7)
-		cb_ground(c, 21, 26, 0)
-		cb_water(c, {5, 0.5, 16, 6.5})
-		cb_solid(c, {12, -40, 1.5, 44}) // (down to y 4: a 3 u gap at the bottom)
-		cb_fish(c, 17, 4)
+	// A whirlpool swings you down to its spout, under the rock wall it
+	// guards; an upwelling past the wall takes you back up.
+	{name = "whirlpool drop", kind = .Plain, zone = .Lake, wet = true, diff = 2, w = 36, flippable = true, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_solid(c, {20, -40, 3, 62}) // (down to y 22)
+		cb_flow(c, {kind = .Whirlpool, area = {6, 0.5, 8, 14}, core = 0.6, swing_top = 2.2, swing_bottom = 0.6, pull_top = 1, pull_bottom = 3.5})
+		cb_flow(c, {kind = .Current, area = {9, 14.5, 2, 6}, vel = {0, 12}}) // the spout
+		cb_flow(c, {kind = .Current, area = {26, 0.5, 4, LAKE_BED - 0.5}, vel = {0, -9}}) // the way back up
 	}},
-	// Two Nibblies in a long pool: one Shock won't freeze both.
-	{name = "fish pair", kind = .Plain, zone = .Lake, diff = 3, w = 30, flippable = true, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 5, 0)
-		cb_ground(c, 5, 25, 6)
-		cb_ground(c, 25, 30, 0)
-		cb_water(c, {5, 0.5, 20, 5.5})
-		cb_fish(c, 11, 2.5)
-		cb_fish(c, 19, 4)
+	// A rock wall all the way down, plugged with breakable blocks at the
+	// bottom: Shock it open (kicks don't work underwater). A Nibbly guards
+	// the plug; one Shock freezes it and breaks the wall.
+	{name = "shock gate", kind = .Plain, zone = .Lake, wet = true, diff = 3, w = 34, flippable = true, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_solid(c, {16, -40, 3, 62}) // (down to y 22)
+		cb_breakables(c, {16, 22, 3, 5})
+		cb_fish(c, 12, 21)
+		cb_fish(c, 25, 8)
+	}},
+	// A diving bell: swim under its wall into the air pocket inside, hop
+	// out of the water and double jump to the doorway in the rock wall
+	// (the only way on). A Nibbly lurks over the bell.
+	{name = "diving bell", kind = .Plain, zone = .Lake, wet = true, diff = 3, w = 40, flippable = true, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 40, LAKE_BED)
+		cb_water(c, {0, 0.5, 12, LAKE_BED - 0.5})
+		cb_water(c, {12, 0.5, 18, 5.5}) // over the bell
+		cb_water(c, {12, 18, 18, LAKE_BED - 18}) // under it (its water line at 18)
+		cb_water(c, {30, 0.5, 10, LAKE_BED - 0.5})
+		cb_solid(c, {12, 6, 18, 2}) // the bell's roof...
+		cb_solid(c, {12, 8, 2, 12}) // ...its wall (down to y 20)
+		cb_solid(c, {28, -40, 2, 50}) // the rock wall, down to the doorway (y 10)...
+		cb_solid(c, {28, 13, 2, LAKE_BED - 13}) // ...and on from its sill (y 13)
+		cb_fish(c, 21, 3)
 	}},
 }
 
@@ -453,6 +487,7 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			break
 		}
 		generic := 0
+		used: bit_set[0 ..< 128] // (the lake never repeats a room)
 		for k in 0 ..< LEVEL_PLAIN_PER_ZONE {
 			// The curve: from 1 up toward 3 across each zone (each zone a
 			// step harder than the last), but never two hard ones running.
@@ -469,9 +504,10 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			cand_flip: [len(CHUNKS) * ZONE_WEIGHT]bool
 			m := 0
 			for c, i in CHUNKS {
-				if c.kind != .Plain || i == last || c.diff > want || c.diff < want - 1 do continue
+				if c.kind != .Plain || i == last || c.wet && i in used || c.diff > want || c.diff < want - 1 do continue
 				if c.zone != .Any && c.zone != zone do continue
 				if c.zone == .Any && generic >= LEVEL_GENERIC_MAX do continue
+				if c.wet != (zone == .Lake) do continue // (the Lake: lake rooms only, so it's one body of water)
 				flip := c.flippable && rng_int(&g, 2) == 1
 				r := flip ? -c.rise : c.rise
 				if abs(y + r) > LEVEL_FLOOR_SPAN {
@@ -488,6 +524,11 @@ level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
 			place(&out, &n, cands[j], cand_flip[j], &x, &y)
 			last, prev_diff = cands[j], CHUNKS[cands[j]].diff
 			if CHUNKS[cands[j]].zone == .Any do generic += 1
+			used += {cands[j]}
+		}
+		for c, i in CHUNKS do if c.kind == .Outro && c.zone == zone {
+			place(&out, &n, i, false, &x, &y)
+			break
 		}
 		place(&out, &n, chunk_index(zi == len(LEVEL_ZONES) - 1 ? "goal" : "checkpoint"), false, &x, &y)
 		prev_diff = 0
@@ -510,7 +551,7 @@ build_level :: proc(s: ^State) {
 		c := CHUNKS[p.chunk]
 		exit := p.y + (p.flip ? -c.rise : c.rise)
 		lo_y = min(lo_y, p.y, exit)
-		hi_y = max(hi_y, p.y, exit)
+		hi_y = max(hi_y, p.y, exit, p.y + c.deep)
 		end_x = p.x + c.w
 	}
 	r.lo = {-2, lo_y - 26}

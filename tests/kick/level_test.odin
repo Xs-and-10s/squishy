@@ -69,10 +69,14 @@ level_many_seeds_check :: proc(t: ^testing.T) {
 			p := lv.placed[i]
 			c := game.CHUNKS[p.chunk]
 			exit := p.y + (p.flip ? -c.rise : c.rise)
-			testing.expectf(t, abs(exit) <= game.LEVEL_FLOOR_SPAN, "seed %v: floor in its span (%v)", seed, exit)
+			span := f32(game.LEVEL_FLOOR_SPAN) + (c.zone == .Lake ? 6 : 0) // (the lake shore steps 6 down past it; the exit comes back up)
+			testing.expectf(t, abs(exit) <= span, "seed %v: floor in its span (%v)", seed, exit)
 			// The seams: ground on both sides of each edge.
-			ok_in := ground_at(s, p.x + 0.5, p.y)
-			ok_out := ground_at(s, p.x + c.w - 0.5, exit)
+			// (Lake water joins rooms too: water at the seam counts.)
+			_, wet_in := game.water_at(s, {p.x + 0.5, p.y + 2})
+			_, wet_out := game.water_at(s, {p.x + c.w - 0.5, exit + 2})
+			ok_in := ground_at(s, p.x + 0.5, p.y) || wet_in
+			ok_out := ground_at(s, p.x + c.w - 0.5, exit) || wet_out
 			if !ok_in || !ok_out {
 				testing.expectf(t, false, "seed %v: %v (flip %v) ground at its edges (%v, %v)", seed, c.name, p.flip, ok_in, ok_out)
 				return
@@ -208,7 +212,7 @@ level_bot_runs_each_easy_chunk :: proc(t: ^testing.T) {
 	defer free(s)
 	st, gl := game.chunk_index("start"), game.chunk_index("goal")
 	for c, i in game.CHUNKS {
-		if c.kind != .Plain || c.diff > 2 do continue
+		if c.kind != .Plain || c.diff > 2 || c.wet do continue // (lake rooms: swim_bot_crosses_each_lake_room)
 		for flip in ([]bool{false, true}) {
 			if flip && !c.flippable do continue
 			game.start_level_with(s, {st, i, gl}, {false, flip, false})

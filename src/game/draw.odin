@@ -52,7 +52,12 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	}
 	draw_shrine_front(r, s) // (the ring's near stones, over Squishy)
 	draw_splat(r, s)
-	if !s.run.stage do draw_water(r, s)
+	if !s.run.stage && s.room.water_n > 0 {
+		draw_water(r, s)
+		// Rock stays rock under the water (the water tints what swims in
+		// it, not the lake's walls).
+		draw_solids(r, s)
+	}
 	draw_flows(r, s)
 	draw_shock(r, s)
 	draw_fade(r, s)

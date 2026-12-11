@@ -789,13 +789,25 @@ and on the goal banner.
   springs up two cliffs), spring gap (a spring throws you over a pit),
   cloud ladder, updraft cliff (13 u: go disc in the updraft and steer
   out over the top), wall chimney (wall jumps, no aids), crumble steps.
-- **The Lake** is swimming: pools between the banks, swum across and
-  hopped out of. Lake chunks: lake dip, fish pond, undertow (a current
-  along the bottom pushes you back: stay up in the still water; flipped,
-  it carries you), fountain step (an upwelling and its fountain throw you
-  up to a high bank), guarded fountain (the same, with a Nibbly), deep dive
-  (a wall hangs into the water, too tall to jump: dive under it), fish
-  pair (two Nibblies: one Shock won't freeze both).
+- **The Lake** is one big body of water (Mark: less runner, more of what
+  the sandbox promised, SMW and Sonic underwater in Squishy's way). The
+  lake shore steps 6 u down into it, then four lake rooms (`Chunk.wet`:
+  water from the surface to `LAKE_BED`, 26 u deep, at both ends, so they
+  join; never one twice) and the lake exit, whose upwelling and fountain
+  throw you 6 u up onto the far bank. No generic chunks there, no air
+  meter. The rooms (each flippable; flows mirror):
+  - rock gate: a rock wall out of the water, too tall to jump: dive under.
+  - river tunnel: a shelf splits the lake; the river under it runs your
+    way at 8 u/s (a Sonic tube), two Nibblies patrol above. Flipped, the
+    river runs against you: go over the top.
+  - vortex garden: three vortices in a chain down to the gap under a wall.
+  - whirlpool drop: a whirlpool swings you down to its spout under the
+    wall; an upwelling past it brings you back up.
+  - shock gate: a wall all the way down, plugged with breakables at the
+    bottom: Shock it open (one Shock can freeze its Nibbly guard too).
+  - diving bell: swim under its wall into the air pocket, hop out and
+    double jump to the doorway in the rock wall. A Nibbly lurks over it.
+  Rock is drawn again over the water, so walls stay solid-looking.
 - **Nibbly**, the Lake fish (the Lake's enemy; `Enemy.fish` in the code), lives in one pool. While
   Squishy is in its water it swims after him (`enemy.fish_speed` 3.5 u/s;
   holding a direction swims 5, so you can outswim it), turning slowly
