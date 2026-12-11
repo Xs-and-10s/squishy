@@ -40,7 +40,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_checkpoints(r, s)
 	draw_goal(r, s)
 	draw_enemies(r, s)
-	if !s.life.dying && s.run.mode != .Title { // (the title has its own Squishy)
+	if !s.life.dying {
 		draw_hang_glow(r, s)
 		c, rad, _ := ball_look(s)
 		draw_metaball(r, s, c, rad)

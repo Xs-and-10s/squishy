@@ -235,7 +235,7 @@ reset_ball :: proc(s: ^State) {
 
 update :: proc(s: ^State, dt: f64) {
 	s.frame_time += dt
-	if s.run.mode != .Play {
+	if s.run.mode != .Play && s.run.mode != .Title {
 		// A menu is up: the world waits (and goes quiet).
 		s.accumulator = 0
 		s.bed = {}
@@ -256,6 +256,10 @@ update :: proc(s: ^State, dt: f64) {
 	}
 	look_update(s, f32(dt) * world_scale(s))
 	tune_tick(s, f32(dt))
+	if s.run.mode == .Title {
+		demo_tick(s, f32(dt)) // Squishy's moves (demo.odin)
+		if s.run.mode == .Title do s.camera = stage_camera(s)
+	}
 	frame_tick(s)
 }
 

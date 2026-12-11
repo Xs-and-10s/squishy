@@ -59,6 +59,8 @@ Run :: struct {
 	best_next: int,
 	prev_best: f32,       // the best before this run (0: first time on this seed)
 	taps:      [3]f64,    // the timer's last taps (the hidden overlay toggle)
+	stage:     bool,      // the room is the title's stage (demo.odin)
+	demo:      Demo,
 }
 
 END_DELAY :: 1.2 // s from the goal to the end screen (the burst plays)
@@ -67,18 +69,28 @@ PAUSE_PT :: Vec2{44, 32}
 MENU_BUTTON :: Vec2{200, 50} // pt
 MENU_GAP :: 14 // pt
 
-// The title, over the level its seed builds (frozen behind it).
+// The title: Squishy on his stage, showing his moves (demo.odin), and
+// the seed the run will use.
 open_title :: proc(s: ^State, seed: u32 = 0) {
 	seed := seed
 	if seed == 0 do seed = s.level.seed
 	if seed == 0 do seed = level_new_seed(s)
-	start_level(s, seed)
+	s.level.on, s.level.seed = false, seed
+	s.run.stage = true
+	s.enemies = {}
+	build_room(s)
+	s.life = {}
+	reset_ball(s)
 	open_menu(s, .Title)
+	demo_reset(s)
+	s.camera = stage_camera(s)
 }
 
 // A run of the level from this seed, from the start: the clock, splats
 // and defeats start over.
 begin_run :: proc(s: ^State, seed: u32) {
+	s.run.stage = false
+	s.key_move = 0
 	start_level(s, seed)
 	s.run.splats = 0
 	s.run.defeated0 = s.stats.defeated
@@ -195,13 +207,17 @@ menu_rect :: proc(s: ^State, k: int) -> Rect {
 	n := f32(len(items))
 	w := s.screen.x / s.px_per_pt
 	h := s.screen.y / s.px_per_pt
+	if landscape(s) && s.run.mode == .Title {
+		// Beside the stage: a column on the right.
+		return {w * 0.72 - MENU_BUTTON.x * 0.5, h * 0.56 + f32(k) * (MENU_BUTTON.y + MENU_GAP * 0.6), MENU_BUTTON.x, MENU_BUTTON.y}
+	}
 	if landscape(s) {
 		row := n * MENU_BUTTON.x + (n - 1) * MENU_GAP
 		return {w * 0.5 - row * 0.5 + f32(k) * (MENU_BUTTON.x + MENU_GAP), h * 0.74, MENU_BUTTON.x, MENU_BUTTON.y}
 	}
 	top: f32
 	switch s.run.mode {
-	case .Title:  top = 0.66
+	case .Title:  top = 0.71
 	case .Paused: top = 0.40
 	case .End:    top = 0.60
 	case .Play:
@@ -219,7 +235,7 @@ menu_touch :: proc(s: ^State, e: Touch_Event) {
 	r := &s.run
 	switch e.phase {
 	case .Down:
-		if r.press_id != 0 do return // one finger at a time
+		if r.press_id != 0 || r.demo.exiting do return // one finger at a time; none once he's off
 		r.press_id = e.id
 		r.pressed = menu_hit(s, e.pos)
 		r.press_bg = r.pressed == .None && r.mode == .Title
@@ -231,8 +247,7 @@ menu_touch :: proc(s: ^State, e: Touch_Event) {
 		pressed := r.pressed
 		r.press_id, r.pressed, r.press_bg = 0, .None, false
 		if bg {
-			buzz(s, .Back_To_Ball)
-			begin_run(s, s.level.seed)
+			demo_exit(s) // off he goes; then the run
 			note_input(s, "title: play seed %v", s.level.seed)
 		} else if it != .None && it == pressed {
 			buzz(s, .Back_To_Ball)
@@ -246,9 +261,11 @@ menu_touch :: proc(s: ^State, e: Touch_Event) {
 menu_press :: proc(s: ^State, it: Menu_Item) {
 	switch it {
 	case .New_Seed:
-		start_level(s, level_new_seed(s))
+		s.level.seed = level_new_seed(s)
 	case .Sandbox:
-		leave_level(s)
+		s.run.stage, s.level.on = false, false
+		s.enemies = {}
+		build_room(s)
 		s.life = {}
 		reset_ball(s)
 		s.tuning.debug_overlay = true // the sandbox is for testing: its buttons are in the overlay
@@ -379,32 +396,22 @@ draw_menu_buttons :: proc(r: ^sdl.Renderer, s: ^State) {
 }
 
 draw_title :: proc(r: ^sdl.Renderer, s: ^State) {
-	dim(r, s, 0.6)
-	pt := s.px_per_pt
-	cx := s.screen.x * 0.5
-	h := s.screen.y
 	land := landscape(s)
+	cx := s.screen.x * (land ? 0.72 : 0.5) // sideways: right of the stage
+	h := s.screen.y
 	ts := text_scale(s) * 8
 	t := f32(s.frame_time)
-	top := land ? h * 0.1 : h * 0.2
-	text_mid(r, s, cx, top, "SQUISHY", land ? 5 : 4, {0.75, 0.9, 1, 1})
-	// Squishy bobbing: up and down, squashed where he touches down.
-	bob := abs(math.sin(t * 2.6))
-	rad := 34 * pt
-	floor := top + ts * 5 + (land ? 90 : 150) * pt
-	sq := 1 - 0.22 * clamp(1 - bob * 4, 0, 1) // squashed at the bottom
-	ctr := Vec2{cx, floor - rad * sq - bob * 46 * pt}
-	lt := &s.tuning.look
-	fill_rect(r, {cx - rad * 1.1, floor}, {rad * 2.2, 3 * pt}, {1, 1, 1, 0.15 + 0.1 * (1 - bob)}) // his floor
-	soft_ellipse(r, ctr, {rad / sq, 0}, {0, rad * sq}, lt.color_rim, lt.color_core)
-	// The seed, and how to start.
-	y := floor + (land ? 14 : 34) * pt
+	text_mid(r, s, cx, land ? h * 0.1 : h * 0.13, "SQUISHY", 4, {0.75, 0.9, 1, 1})
+	if s.run.demo.exiting do return
+	// Upright, under the stage's floor (and its pool): the seed, and how
+	// to start. Sideways, under the name.
+	y := land ? h * 0.1 + ts * 5.5 : h * 0.6
 	text_mid(r, s, cx, y, fmt.ctprintf("SEED %v", s.level.seed), 1.2, {1, 0.95, 0.6, 0.95})
 	if bt := best_time(s, s.level.seed); bt > 0 {
 		text_mid(r, s, cx, y + ts * 1.7, fmt.ctprintf("BEST %s", run_clock(bt)), 0.9, {1, 1, 1, 0.6})
 	}
 	a := 0.45 + 0.45 * (0.5 + 0.5 * math.sin(t * 4))
-	text_mid(r, s, cx, land ? y + ts * 3.2 : h * 0.6, "TAP TO PLAY", 1.3, {1, 1, 1, a})
+	text_mid(r, s, cx, y + ts * 3.6, "TAP TO PLAY", 1.3, {1, 1, 1, a})
 	draw_menu_buttons(r, s)
 }
 

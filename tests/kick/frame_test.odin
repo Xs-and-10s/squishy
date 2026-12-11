@@ -14,24 +14,58 @@ menu_button :: proc(s: ^game.State, it: game.Menu_Item) -> game.Vec2 {
 	return {-100, -100}
 }
 
-// [frame] The title shows a seed and waits; NEW SEED rolls another; a tap
-// anywhere else plays it from the start, the clock at zero.
+// [frame] The title shows a seed, with Squishy on his stage; NEW SEED
+// rolls another; a tap anywhere else sends him off (jump, Hang Tap, dash
+// east) and then plays the seed from the start, the clock at zero.
 @(test)
 phone_title_to_run :: proc(t: ^testing.T) {
 	s := phone({50, 29.5})
 	defer free(s)
 	game.open_title(s, 4242)
-	testing.expect(t, s.run.mode == .Title && s.level.on && s.level.seed == 4242, "the title, over seed 4242")
-	pos := s.ball.pos
+	testing.expect(t, s.run.mode == .Title && !s.level.on && s.level.seed == 4242, "the title, seed 4242, on the stage")
 	for _ in 0 ..< 60 do thumb_frame(s)
-	testing.expect(t, s.ball.pos == pos && s.level.time == 0, "the world waits behind the title")
+	testing.expect(t, s.level.time == 0, "no run yet")
 	tap_at(s, 3, menu_button(s, .New_Seed))
 	testing.expectf(t, s.run.mode == .Title && s.level.seed != 4242, "NEW SEED: another seed, still the title (%v)", s.level.seed)
 	seed := s.level.seed
 	tap_at(s, 3, {200, 150}) // the sky, off the buttons
-	testing.expect(t, s.run.mode == .Play && s.level.seed == seed, "a tap: that seed's run")
+	testing.expect(t, s.run.mode == .Title && s.run.demo.exiting, "a tap: off he goes")
+	for _ in 0 ..< 30 do thumb_frame(s)
+	testing.expect(t, s.ball.hang_t > 0 || s.ball.used_hang, "with a Hang Tap")
+	tap_at(s, 3, menu_button(s, .Sandbox))
+	testing.expect(t, s.run.mode == .Title, "the buttons wait while he goes")
+	for _ in 0 ..< 70 do thumb_frame(s)
+	testing.expect(t, s.run.mode == .Play && s.level.on && s.level.seed == seed, "then that seed's run")
 	for _ in 0 ..< 60 do thumb_frame(s)
 	testing.expectf(t, s.level.time > 0.9, "the clock runs (%v)", s.level.time)
+}
+
+// [frame] The title's demo: Squishy goes through every move in the list,
+// comes home after each, never splats, and doesn't buzz the phone.
+@(test)
+phone_title_demo :: proc(t: ^testing.T) {
+	s := phone({50, 29.5})
+	defer free(s)
+	game.open_title(s, 5)
+	seen: [len(game.DEMO_MOVES)]bool
+	kinds: bit_set[game.Kick_Kind]
+	buzzed := false
+	for _ in 0 ..< 60 * 100 {
+		thumb_frame(s)
+		d := s.run.demo
+		seen[d.move] = true
+		if k, ok := s.log[0].kind.(game.Kick_Kind); ok do kinds += {k}
+		if d.resting && d.t > 0.5 {
+			testing.expectf(t, abs(s.ball.pos.x - game.DEMO_HOME.x) < 0.5 && s.ball.grounded, "home between moves (move %v, %v)", d.move, s.ball.pos)
+		}
+		if len(game.take_haptics(s)) > 0 do buzzed = true
+		testing.expect(t, !s.life.dying, "no splat")
+		if s.life.dying do return
+	}
+	for v, i in seen do testing.expectf(t, v, "move %v shown", i)
+	want := bit_set[game.Kick_Kind]{.Jump_Fallback, .Enemy, .Ground_Dash, .Hang, .Thump, .Hang_High_Jump, .Stroke, .Shock, .Double_Jump}
+	testing.expectf(t, want <= kinds, "the moves happened (missing %v)", want - kinds)
+	testing.expect(t, !buzzed, "no haptics on the title")
 }
 
 // [frame] SANDBOX leaves the level, with the debug buttons up.

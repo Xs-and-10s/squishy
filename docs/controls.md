@@ -715,10 +715,18 @@ overlay's **CRU** button (under H2O) cycles it 1, 0 (clean), 0.25, 0.5,
 
 ## The run frame (title, HUD, pause, end screen)
 
-`src/game/frame.odin`. The app opens on the **title**: the name, Squishy
-bobbing, and the seed the run will use, over its level (frozen, dimmed).
-Tap anywhere to play that seed; **NEW SEED** rolls another; **SANDBOX**
-goes to the test rooms with the debug overlay on.
+`src/game/frame.odin`. The app opens on the **title**: the name, the seed
+the run will use, and the real Squishy on a little stage (a floor with a
+pool; `src/game/demo.odin`) showing his moves. He rests, does a move,
+rests, does the next: jump, duck, hops, a kick at a Smoothie that walks
+in, jump + flat disc, charge + dash, jump + Hang Tap + thump, a hit and
+heal (shrink, grow), strokes and sinking in the pool + the Shock, jump +
+Hang Tap + high jump, jump + vertical disc. The moves go through the same
+calls a player's gestures do. Tap anywhere to play: he jumps, Hang Taps
+and air-dashes east off the screen, and the seed's run starts. **NEW
+SEED** rolls another; **SANDBOX** goes to the test rooms with the debug
+overlay on. No haptics play on the title. Sideways, the stage is on the
+left and the name and buttons on the right.
 
 - **HUD:** the health pips (top left), the run timer and zone (top
   middle, under the island), and the **pause** button (top right; under
