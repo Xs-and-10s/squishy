@@ -220,7 +220,8 @@ phone_shock_freezes_a_fish :: proc(t: ^testing.T) {
 	at := f.pos
 	s.ball.pos, s.ball.vel = f.pos + {-0.3, 0}, {}
 	for _ in 0 ..< 60 do thumb_frame(s)
-	testing.expectf(t, linalg.length(f.pos - at) < 0.3, "it stays put (moved %v)", linalg.length(f.pos - at))
+	testing.expectf(t, abs(f.pos.x - at.x) < 0.3, "it stays put sideways (moved %v)", f.pos - at)
+	testing.expectf(t, f.pos.y <= at.y + 0.01, "it only floats up, belly-up (juice.fish_float; %v)", f.pos - at)
 	testing.expect_value(t, s.life.wounds, 0)
 	idx := 0
 	for &e, i in s.enemies do if &e == f do idx = i

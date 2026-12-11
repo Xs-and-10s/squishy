@@ -29,6 +29,7 @@ Enemy :: struct {
 	saw:        int, // the seesaw it's standing on (+1; 0 none)
 	ground:     bool, // standing on something (a knocked one skids only then)
 	fish:       bool, // a Lake fish (fish_tick): swims after you, can't be hurt
+	roll:       f32,  // a frozen fish rolls belly-up: 0 upright → 1 belly-up (deaths.odin; drawing)
 }
 
 spawn_enemy :: proc(s: ^State, e: Enemy) {
@@ -94,6 +95,7 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 				s.stats.defeated += 1
 				buzz(s, .Enemy_Hit)
 				impact(s, .Hazard, e.pos)
+				enemy_pop(s, e, {0, -1})
 				break
 			}
 		}
@@ -122,6 +124,8 @@ hit_enemy :: proc(s: ^State, i: int, dir: Vec2) {
 		s.stats.defeated += 1
 	}
 	impact(s, e.hp <= 0 ? .Kill : .Hit, e.pos, dir)
+	if e.hp <= 0 do enemy_pop(s, e^, dir) // the fruit pops (deaths.odin)
+	else do hit_bits(s, e^, dir)
 }
 
 // The ball touching an enemy's body (not a kick).
@@ -297,9 +301,16 @@ fish_tick :: proc(s: ^State, e: ^Enemy, dt: f32) {
 		e.alive = false // (no water: no fish)
 		return
 	}
+	jt := &s.tuning.juice
+	float := jt.on ? jt.fish_float : 0
+	zapping := fish_zapping(s, e^)
+	if zapping do float = 0 // (it floats up once the zap's over)
+	e.roll = clamp(e.roll + (e.stun > 0 && !zapping && jt.on && jt.fish_float > 0 ? dt : -dt) / 0.35, 0, 1)
 	if e.stun > 0 {
-		// Frozen: it stops dead where the Shock caught it.
-		e.vel -= e.vel * min(6 * dt, 1)
+		// Frozen: it stops dead where the Shock caught it, rolls belly-up
+		// and floats up (juice.fish_float) till it thaws.
+		e.vel.x -= e.vel.x * min(6 * dt, 1)
+		e.vel.y += (-float - e.vel.y) * min(6 * dt, 1)
 	} else {
 		chase := in_rect(w, b.pos) && !s.life.dying
 		target := chase ? b.pos : e.home

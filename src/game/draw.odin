@@ -45,7 +45,9 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_goal(r, s)
 	draw_shrine_back(r, s)
 	draw_disc_pickup(r, s)
+	draw_corpses(r, s)
 	draw_enemies(r, s)
+	draw_bits(r, s)
 	draw_impact_rings(r, s)
 	if !s.life.dying {
 		draw_hang_glow(r, s)
@@ -257,7 +259,7 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 			draw_fish(r, s, e, p, rad)
 			continue
 		}
-		col := e.spiked ? [4]f32{0.85, 0.25, 0.3, 1} : [4]f32{0.95, 0.6, 0.2, 1}
+		col := enemy_color(e)
 		if e.flash > 0 do col = {1, 1, 1, 1}
 		if e.spiked {
 			for i in 0 ..< 8 {
@@ -291,6 +293,10 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 // and a big eye. Frozen by the Shock: pale, still, with sparks crawling on
 // it and its eye an x, flickering as it's about to thaw.
 draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
+	if fish_zapping(s, e) {
+		draw_fish_zap(r, s, e, p, rad)
+		return
+	}
 	frozen := e.stun > 0
 	t := f32(s.world_time)
 	col := [4]f32{0.72, 0.92, 0.22, 1}
@@ -300,10 +306,11 @@ draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
 	dark := sdl.FColor{col.r * 0.7, col.g * 0.7, col.b * 0.7, 1}
 	f := e.facing
 	beat := frozen ? 0 : math.sin(t * 9) * 0.35
+	fy := math.cos(e.roll * math.PI) // rolling belly-up when frozen (1 upright, -1 belly-up)
 	// The tail: a forked fan behind it.
 	root := p + {-f * rad * 0.9, 0}
 	for side in ([2]f32{-1, 1}) {
-		tip := root + {-f * rad * 0.9, (side * 0.55 + beat) * rad}
+		tip := root + {-f * rad * 0.9, (side * 0.55 + beat) * rad * fy}
 		v := [3]sdl.Vertex{
 			{position = {root.x, root.y - rad * 0.2}, color = dark},
 			{position = {root.x, root.y + rad * 0.2}, color = dark},
@@ -313,15 +320,15 @@ draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
 	}
 	// The fin on its back.
 	fin := [3]sdl.Vertex{
-		{position = {p.x - f * rad * 0.1, p.y - rad * 0.6}, color = dark},
-		{position = {p.x - f * rad * 0.7, p.y - rad * 0.45}, color = dark},
-		{position = {p.x - f * rad * 0.55, p.y - rad * 1.05}, color = dark},
+		{position = {p.x - f * rad * 0.1, p.y - rad * 0.6 * fy}, color = dark},
+		{position = {p.x - f * rad * 0.7, p.y - rad * 0.45 * fy}, color = dark},
+		{position = {p.x - f * rad * 0.55, p.y - rad * 1.05 * fy}, color = dark},
 	}
 	sdl.RenderGeometry(r, nil, &fin[0], 3, nil, 0)
 	// The body: a round head and a narrower back.
 	disc_fill(r, p + {-f * rad * 0.45, 0}, rad * 0.62, col)
 	disc_fill(r, p + {f * rad * 0.1, 0}, rad * 0.78, col)
-	eye := p + {f * rad * 0.4, -rad * 0.18}
+	eye := p + {f * rad * 0.4, -rad * 0.18 * fy}
 	disc_fill(r, eye, rad * 0.24, {1, 1, 1, 1})
 	if frozen {
 		k := rad * 0.14
@@ -336,6 +343,46 @@ draw_fish :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
 		}
 	} else {
 		disc_fill(r, eye + {f * rad * 0.07, 0}, rad * 0.11, {0.05, 0.05, 0.1, 1})
+	}
+}
+
+// Nibbly electrocuted (the start of a Shock's freeze): it shakes hard, and
+// flickers between its lime self lit up and an x-ray of its bones, with
+// bolts jumping off it.
+draw_fish_zap :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
+	flick := int(s.frame_time * 24)
+	jit := Vec2{spark_rand(flick * 3 + 1) - 0.5, spark_rand(flick * 3 + 2) - 0.5} * rad * 0.35
+	q := p + jit
+	f := e.facing
+	line := max(rad * 0.1, thin_line(s))
+	if flick % 2 == 0 {
+		// The x-ray: a dark shadow of the body, white bones inside.
+		shade := [4]f32{0.08, 0.12, 0.2, 0.9}
+		disc_fill(r, q + {-f * rad * 0.45, 0}, rad * 0.62, shade)
+		disc_fill(r, q + {f * rad * 0.1, 0}, rad * 0.78, shade)
+		bone := [4]f32{0.95, 1, 0.9, 1}
+		thick_line(r, q + {-f * rad * 1.5, 0}, q + {f * rad * 0.35, 0}, line, bone) // the spine, into the tail
+		for i in 0 ..< 3 {
+			x := q.x + f * rad * (0.05 - f32(i) * 0.38)
+			thick_line(r, {x, q.y - rad * 0.5}, {x - f * rad * 0.15, q.y + rad * 0.5}, line, bone)
+		}
+		skull := q + {f * rad * 0.5, -rad * 0.05}
+		disc_fill(r, skull, rad * 0.3, bone)
+		disc_fill(r, skull + {f * rad * 0.05, -rad * 0.05}, rad * 0.12, shade) // its eye socket
+	} else {
+		// Lit up: the body glowing electric yellow-white.
+		col := [4]f32{1, 1, 0.55, 1}
+		disc_fill(r, q + {-f * rad * 0.45, 0}, rad * 0.62, col)
+		disc_fill(r, q + {f * rad * 0.1, 0}, rad * 0.78, col)
+		eye := q + {f * rad * 0.4, -rad * 0.18}
+		disc_fill(r, eye, rad * 0.24, {1, 1, 1, 1})
+		disc_fill(r, eye, rad * 0.08, {0.05, 0.05, 0.1, 1})
+	}
+	// Bolts jumping off it.
+	for i in 0 ..< 4 {
+		a := spark_rand(i * 17 + flick) * math.TAU
+		tip := q + Vec2{math.cos(a), math.sin(a)} * rad * (1.4 + 0.6 * spark_rand(i + flick * 5))
+		bolt(r, q, tip, 4, i * 5 + flick, 0.3, line, {0.85, 0.97, 1, 0.9})
 	}
 }
 

@@ -82,6 +82,7 @@ respawn :: proc(s: ^State) {
 	// Every finger starts over (the touches during the splat were ignored).
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	restore_crumbled(s)
+	s.remains = {} // corpses outlast an enemy's respawn, not Squishy's
 	reset_movers(s)
 	reset_logic(s)
 	note_input(s, "respawn")

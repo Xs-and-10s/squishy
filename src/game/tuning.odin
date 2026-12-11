@@ -187,6 +187,13 @@ Juice_Tuning :: struct {
 	squash_time:  f32,  // ...over this many s
 	ring:         f32,  // u the knockback ring spreads to...
 	ring_time:    f32,  // ...in this many s, fading
+	bits:         f32,  // bits a hit throws off an enemy (deaths.odin)
+	pop_bits:     f32,  // drops of juice a defeated enemy bursts into...
+	corpses:      bool, // ...leaving its skin, flattened (they outlast its respawn, not Squishy's)...
+	corpse_flat:  f32,  // ...s it takes to flatten once it lands
+	fish_float:   f32,  // u/s a frozen Nibbly floats up, belly-up (0 = stays put, upright)
+	bubbles:      f32,  // s between Nibbly's breaths of bubbles (0 = none)
+	zap:          f32,  // s a shocked Nibbly is electrocuted (shakes, x-ray bones) before it rolls belly-up (0 = none)
 }
 
 // Swimming (water.odin).
@@ -555,6 +562,7 @@ DEFAULT_TUNING :: Tuning {
 		on = true, stop = 0.05, stop_kill = 0.08, stop_hurt = 0.1, slow = 0.12, slow_scale = 0.35,
 		shake_hit = 0.12, shake_kill = 0.2, shake_hurt = 0.3, shake_thump = 0.25, shake_hazard = 0.1, shake_time = 0.25, shake_hz = 18,
 		flash = 0.3, flash_time = 0.06, squash = 0.05, squash_time = 0.2, ring = 1.6, ring_time = 0.15,
+		bits = 6, pop_bits = 14, corpses = true, corpse_flat = 0.12, fish_float = 0.8, bubbles = 2.5, zap = 0.7,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,

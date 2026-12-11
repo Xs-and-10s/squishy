@@ -249,6 +249,11 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Saw, f0 = 48, f1 = 36, dur = 1.1, gain = 0.15, lp = 220, attack = 0.2, delay = 0.1})
 	case .Roll_Tick:
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.015, gain = 0.05 + 0.05 * k, lp = 1600})
+	case .Fruit_Pop:
+		// A wet pop: a squelchy burst and a cork-like blip, then a splatter.
+		v(sy, {wave = .Sine, f0 = 900, f1 = 260, dur = 0.06, gain = 0.3, attack = 0.001})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.12, gain = 0.35, lp = 2200, delay = 0.01, curve = 2.5})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.18, gain = 0.15, lp = 1200, delay = 0.08, curve = 3})
 	case .Pierce:
 		// Tearing through: a ripping growl (low-passed saw harmonics, so a
 		// phone speaker hears it) and a torn-air hiss.
