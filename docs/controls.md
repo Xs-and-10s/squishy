@@ -722,7 +722,7 @@ rests, does the next: jump, duck, hops, a kick at a Smoothie that walks
 in, jump + flat disc, charge + dash, jump + Hang Tap + thump, a hit and
 heal (shrink, grow), strokes and sinking in the pool + the Shock, jump +
 Hang Tap + high jump, jump + vertical disc. The moves go through the same
-calls a player's gestures do. Tap anywhere to play: he jumps, Hang Taps
+calls a player's gestures do. The stage's ground and water are there but not drawn, so he moves on nothing against the dark. Tap anywhere to play: he jumps, Hang Taps
 and air-dashes east off the screen, and the seed's run starts. **NEW
 SEED** rolls another; **SANDBOX** goes to the test rooms with the debug
 overlay on. No haptics play on the title. Sideways, the stage is on the

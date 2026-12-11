@@ -6,7 +6,8 @@ player's gestures make. Tapping to play: jump, Hang Tap, air dash east,
 off the screen, and the run starts.
 
 The stage is its own little room (build_stage), with the camera held
-still on it. Haptics are dropped while it plays (the phone shouldn't buzz
+still on it. Its ground and water are there but not drawn: Squishy moves
+on nothing, against the dark (splashes and bubbles still show). Haptics are dropped while it plays (the phone shouldn't buzz
 in your hand on a menu); the sounds stay.
 */
 package game
