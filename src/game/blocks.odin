@@ -52,7 +52,7 @@ Block_Kind :: enum {
 	Belt,  // a conveyor: solid, its top carries you
 	Raft,  // top only, floats on water
 	// Level logic (logic.odin).
-	Switch,  // the "!" box: hit it, its channel flips
+	Switch,  // the "^" box: hit it, its channel flips
 	Toggle,  // there while its channel is want
 	Button,  // floor plate: its channel on for a while
 	Plate,   // thump plate: its channel on for good
@@ -84,6 +84,7 @@ Block :: struct {
 	pass:    f32,     // One_Way: the way you pass (+1 east, -1 west)
 	gate:    Gate_State,
 	at:      f32,     // Gate: 0 shut to 1 open
+	hold:    f32,     // Button: s it keeps its channel on (0 = logic.button_time)
 }
 
 Bumper :: struct {

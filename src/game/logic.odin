@@ -12,14 +12,14 @@ toggle, ghost blocks, one-way walls and the boss gate.
 Channels are level-local: each switch drives one (Red, Green, Purple), and
 toggle blocks and movers listen to one.
 
-- Switch box (the "!" block): bonk it from below with a jump, or hit it
+- Switch box (the "^" block: hit it from below): bonk it from below with a jump, or hit it
   like a breakable (a kick at it, N from below, S standing on it, a dash
   or thump into it), and its channel
   flips ON/OFF; the box shows which (red ON, blue OFF). Red blocks are
   there while it's ON, blue ones while it's OFF (the others are dashed
   outlines). It stays as you left it, also when you respawn.
 - Button (a floor plate): step onto it and its channel is on for
-  logic.button_time s (standing on it doesn't keep it on; step off and on
+  logic.button_time s, or its own time (standing on it doesn't keep it on; step off and on
   again to restart it); the blocks it brings flicker for the last
   logic.button_warn s, then go. Off again when you respawn.
 - Thump plate: a heavy plate only a thump presses. Its channel is on for
@@ -77,11 +77,12 @@ add_toggles :: proc(r: ^Room, rect: Rect, c: Channel, want: bool) {
 	}
 }
 
-add_plate :: proc(r: ^Room, kind: Block_Kind, rect: Rect, c: Channel) {
+// hold: a button's time on, s (0 = logic.button_time).
+add_plate :: proc(r: ^Room, kind: Block_Kind, rect: Rect, c: Channel, hold: f32 = 0) {
 	add_block(r, kind, rect)
 	if r.block_n > 0 {
 		k := &r.blocks[r.block_n - 1]
-		k.chan, k.home = c, rect
+		k.chan, k.home, k.hold = c, rect, hold
 	}
 }
 
@@ -139,7 +140,8 @@ press_plate :: proc(s: ^State, k: ^Block) {
 		k.gone_t = 0
 		if !fresh do return
 		s.room.channel[k.chan] = true
-		s.room.channel_t[k.chan] = lt.button_time
+		s.room.channel_len[k.chan] = k.hold > 0 ? k.hold : lt.button_time
+		s.room.channel_t[k.chan] = s.room.channel_len[k.chan]
 		k.t = 0
 		haptic(s, 0.5, 0.8)
 		note_input(s, "button: %v on", k.chan)
@@ -262,9 +264,11 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 			fill_rect(r, p, size, col)
 			fill_rect(r, p, {size.x, k * 0.1}, {1, 1, 1, 0.5})
 			fill_rect(r, p + {0, size.y - k * 0.1}, {size.x, k * 0.1}, {0, 0, 0, 0.3})
-			// "!"
-			fill_rect(r, p + {size.x * 0.42, size.y * 0.18}, {size.x * 0.16, size.y * 0.42}, {1, 1, 1, 1})
-			fill_rect(r, p + {size.x * 0.42, size.y * 0.68}, {size.x * 0.16, size.y * 0.14}, {1, 1, 1, 1})
+			// "^": hit it from below.
+			tip := p + {size.x * 0.5, size.y * 0.22}
+			thick_line(r, tip + {-size.x * 0.3, size.y * 0.42}, tip, size.x * 0.16, {1, 1, 1, 1})
+			thick_line(r, tip, tip + {size.x * 0.3, size.y * 0.42}, size.x * 0.16, {1, 1, 1, 1})
+			disc_fill(r, tip, size.x * 0.08, {1, 1, 1, 1})
 		case .Toggle:
 			col := toggle_col(b)
 			if b.gone {
@@ -287,7 +291,7 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 			if b.kind == .Plate {
 				// Heavy steel with a down arrow: thump it.
 				fill_rect(r, base - {k * 0.1, 0}, {size.x + k * 0.2, h}, {0.55, 0.57, 0.62, 1})
-				fill_rect(r, base, {size.x, max(k * 0.06, 2)}, col)
+				fill_rect(r, base, {size.x, max(k * 0.12, 4)}, col)
 				if !on {
 					c := p + {size.x * 0.5, -k * 0.7}
 					thick_line(r, c + {0, -k * 0.35}, c, line * 1.5, {col.r, col.g, col.b, 0.7})
@@ -299,7 +303,7 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 				fill_rect(r, base, {size.x, max(k * 0.05, 1.5)}, {1, 1, 1, 0.6})
 				// The time left, as a bar shrinking over it.
 				if left := s.room.channel_t[b.chan]; left > 0 {
-					fill_rect(r, p + {0, -k * 0.3}, {size.x * left / lt.button_time, k * 0.1}, {col.r, col.g, col.b, 0.8})
+					fill_rect(r, p + {0, -k * 0.3}, {size.x * left / max(s.room.channel_len[b.chan], 0.01), k * 0.1}, {col.r, col.g, col.b, 0.8})
 				}
 			}
 		case .Ghost:
@@ -327,6 +331,15 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 				thick_line(r, c + {d * 0.6, 0}, c + {-d * 0.6, k * 0.25}, line, {0.6, 0.9, 1, 0.7})
 			}
 		case .Gate:
+			// Its light, on the wall over it: green while you're free to go
+			// through, red once it's locked behind you.
+			led := world_to_px(s, {b.home.x + b.home.w * 0.5, b.home.y - 0.7})
+			lc := b.gate == .Locked ? [4]f32{1, 0.25, 0.2, 1} : [4]f32{0.3, 1, 0.45, 1}
+			pulse := 0.8 + 0.2 * math.sin(t * 4)
+			disc_fill(r, led, k * 0.5, {lc.r, lc.g, lc.b, 0.18 * pulse})
+			disc_fill(r, led, k * 0.28, {lc.r, lc.g, lc.b, 0.35 * pulse})
+			disc_fill(r, led, k * 0.15, lc)
+			disc_fill(r, led - {k * 0.04, k * 0.04}, k * 0.05, {1, 1, 1, 0.8})
 			if b.at >= 0.999 do continue
 			// A shutter: dark steel slats, yellow-black edge at the bottom.
 			fill_rect(r, p, size, {0.3, 0.32, 0.38, 1})
@@ -337,10 +350,6 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 			for x := f32(0); x < b.rect.w; x += 0.5 {
 				col := int(x * 2) % 2 == 0 ? [4]f32{0.95, 0.8, 0.2, 1} : [4]f32{0.1, 0.1, 0.1, 1}
 				fill_rect(r, edge + {x * k, 0}, {min(0.5, b.rect.w - x) * k, k * 0.25}, col)
-			}
-			if b.gate == .Locked {
-				c := world_to_px(s, {b.rect.x + b.rect.w * 0.5, b.rect.y + b.rect.h * 0.5})
-				disc_fill(r, c, k * 0.2, {0.9, 0.3, 0.3, 1})
 			}
 		}
 	}

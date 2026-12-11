@@ -68,7 +68,8 @@ Room :: struct {
 	lab2:       Vec2, // the LAB button's second drop point: the moving platforms
 	lab3:       Vec2, // ...and third: level logic
 	channel:    [Channel]bool, // level logic: which channels are on (logic.odin)...
-	channel_t:  [Channel]f32,  // ...and s left on a button's
+	channel_t:  [Channel]f32,  // ...s left on a button's...
+	channel_len: [Channel]f32, // ...out of this many
 	// Everything solid right now: the solids, then the blocks that are
 	// there (live_block: which block, -1 for a plain solid). Rebuilt when a
 	// block breaks, falls or grows back (refresh_live).
@@ -376,6 +377,7 @@ build_lab3 :: proc(r: ^Room) {
 	// red/blue flip. ON: a red bridge over the spikes, and the blue wall
 	// past them is gone.
 	add_switch(r, {181, 26, 1, 1}, .Red)
+	add_toggles(r, {179, 21, 5, 1}, .Red, false) // blue, out of reach: shows OFF at a glance
 	add_spikes(r, {184, 29.55, 10, 0.45}, {0, -1})
 	add_toggles(r, {184, 27, 10, 1}, .Red, true)
 	add_toggles(r, {195, 22, 1, 8}, .Red, false)
@@ -385,12 +387,12 @@ build_lab3 :: proc(r: ^Room) {
 	add_spikes(r, {198, 29.55, 14, 0.45}, {0, -1})
 	for i in 0 ..< 4 do add_ghost(r, {199 + f32(i) * 3.5, 27, 2, 1}, 3, 0.55, -f32(i) * 0.25)
 	add_mover(r, {199, 23, 2.5, 0.5}, {mode = .Shuttle, a = {199, 23}, b = {209.5, 23}, period = 7, chan = .Red})
-	// A button: for 6 s green steps lead up to a ledge. There a thump
+	// A button: for 12 s green steps lead up to a ledge. There a thump
 	// plate opens the purple door below for good.
 	add_plate(r, .Button, {213.5, 29.85, 2, 0.15}, .Green)
 	add_toggles(r, {216.5, 27, 2, 1}, .Green, true)
 	add_toggles(r, {219, 24, 2, 1}, .Green, true)
-	add_toggles(r, {221.5, 21, 2, 1}, .Green, true)
+	add_toggles(r, {221.5, 21, 2, 1}, .Green, true) // (add_plate's hold sets a button's own time)
 	add_solid(r, {224, 18, 5, 1})
 	add_plate(r, .Plate, {225.5, 17.85, 2, 0.15}, .Purple)
 	add_solid(r, {230, 2, 1, 20}) // over the door

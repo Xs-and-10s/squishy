@@ -378,10 +378,10 @@ channels (red, green, purple); toggle blocks and movers listen to one.
 
 - **One-way wall** (glassy, chevrons): you pass through it the way the
   arrows go; from the other side it's a wall (wall jumps work on it).
-- **Switch box** (the "!" block, red when ON, blue when OFF): bonk it from
+- **Switch box** (the "^" block, red when ON, blue when OFF; the "^" says hit it from below): bonk it from
   below with a jump, or hit it like a breakable (kick, dash, thump into
   it). Red blocks are there while it's ON, blue ones while it's OFF (the
-  others show as dashed outlines). Here ON makes a red bridge over the
+  others show as dashed outlines). A row of blue blocks over the box (out of reach) shows OFF at a glance. Here ON makes a red bridge over the
   spikes and takes away the blue wall past them. It stays as you left it,
   also after a respawn. A red shuttle over the ghost blocks runs only
   while it's ON (a switch-toggled moving platform: it stops where it is
@@ -390,7 +390,7 @@ channels (red, green, purple); toggle blocks and movers listen to one.
   gone for the rest, in a wave across the row. They flicker for
   `ghost_warn` (0.4 s) before they go.
 - **Button** (green floor plate): step onto it and green steps are there
-  for `button_time` (6 s; a bar over it shows the time left). They flicker
+  for `button_time` (12 s; a button can have its own time; a bar over it shows the time left). They flicker
   for the last `button_warn` (1.5 s), then go. Standing on it doesn't keep
   it on: step off and on again to restart it.
 - **Thump plate** (heavy steel, a down arrow): only a thump presses it
@@ -400,7 +400,8 @@ channels (red, green, purple); toggle blocks and movers listen to one.
   it.
 - **Boss gate** (Mega Man X shutter): roll into it from the front and it
   slides up (`gate_open` 0.5 s); once you're through it shuts behind you
-  and locks (the red dot). Buttons, thump plates and gates reset when you
+  and locks. Its light over it is green while you're free to go through,
+  red once it's locked. Buttons, thump plates and gates reset when you
   respawn.
 
 ## Resting on a ledge (`assist`)

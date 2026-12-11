@@ -18,11 +18,12 @@ switch_box_flips_red_and_blue :: proc(t: ^testing.T) {
 	defer free(s)
 	bridge := block_near(s, .Toggle, {188, 27})
 	wall := block_near(s, .Toggle, {195, 26})
-	testing.expect(t, !present(s, bridge) && present(s, wall), "OFF: no bridge, the blue wall")
+	over := block_near(s, .Toggle, {181, 21})
+	testing.expect(t, !present(s, bridge) && present(s, wall) && present(s, over), "OFF: no bridge, the blue wall, the blue row overhead")
 	game.swipe(s, dir_deg(-90), {len = 60})
 	run(s, 0.6)
 	testing.expect(t, s.room.channel[.Red], "bonked: ON")
-	testing.expect(t, present(s, bridge) && !present(s, wall), "ON: the bridge, no wall")
+	testing.expect(t, present(s, bridge) && !present(s, wall) && !present(s, over), "ON: the bridge, no wall, no blue row")
 	run(s, 0.5)
 	game.swipe(s, dir_deg(-90), {len = 60})
 	run(s, 0.6)
@@ -70,6 +71,15 @@ button_brings_green_steps :: proc(t: ^testing.T) {
 	testing.expect(t, present(s, step), "the steps are there")
 	run(s, s.tuning.logic.button_time + 0.3)
 	testing.expectf(t, !s.room.channel[.Green] && !present(s, step), "gone after %v s", s.tuning.logic.button_time)
+	// A button with its own time.
+	b := setup({212.7, 29.5})
+	defer free(b)
+	b.room.blocks[block_near(b, .Button, {213.5, 29.85})].hold = 3
+	b.key_move = 1
+	for i := 0; i < 240 && !b.room.channel[.Green]; i += 1 do game.tick(b, DT)
+	b.key_move = 0
+	run(b, 3.3)
+	testing.expect(t, !b.room.channel[.Green], "its own 3 s")
 }
 
 // [thump plate] Rolling or landing on the thump plate does nothing; a
