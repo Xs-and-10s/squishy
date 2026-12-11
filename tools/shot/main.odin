@@ -145,6 +145,9 @@ apply :: proc(s: ^game.State, act: string) {
 			s.life.mercy_t = 0
 			game.hurt(s)
 		}
+	case 'W':
+		// The goal reached (the banner).
+		s.level.done, s.level.time, s.level.pass_speed = true, 39.6, 17
 	case 'G':
 		// The generated level (G<seed>).
 		n, _ := strconv.parse_int(arg)
