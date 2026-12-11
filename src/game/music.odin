@@ -80,8 +80,8 @@ Music :: struct {
 	playing:    Zone, // (.Any: none)
 	clock:      f32, // s into the tune
 	step:       int,
-	lead_f, lead_ph, lead_env, lead_y: f32,
-	bass_f, bass_ph, bass_env: f32,
+	lead_f, lead_ph, lead_env, lead_y, lead_g: f32,
+	bass_f, bass_ph, bass_env, bass_g: f32, // (_g: the env smoothed, so a note's start doesn't click)
 	hat_env, hat_y: f32,
 	drum_f, drum_ph, drum_env, shake_env, shake_y: f32,
 }
@@ -143,13 +143,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			m.lead_y += lp_k(tune.lead_lp) * (x - m.lead_y)
 			x = m.lead_y
 		}
-		out += x * m.lead_env * 0.22
+		m.lead_g += (m.lead_env - m.lead_g) * lp_k(250)
+		out += x * m.lead_g * 0.22
 		m.lead_env *= 1 - dt / max(tune.lead_decay, 0.01) * 2.5
 	}
 	if m.bass_env > 0.001 {
 		m.bass_ph += m.bass_f * dt
 		m.bass_ph -= math.floor(m.bass_ph)
-		out += osc(tune.bass, m.bass_ph, sy) * m.bass_env * 0.25
+		m.bass_g += (m.bass_env - m.bass_g) * lp_k(250)
+		out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
 		m.bass_env *= 1 - dt / max(tune.bass_decay, 0.01) * 2.5
 	}
 	if m.hat_env > 0.001 {

@@ -232,3 +232,22 @@ rain_has_its_own_sound :: proc(t: ^testing.T) {
 	game.synth_render(sy, out)
 	testing.expectf(t, peak(out[4800:]) > 0.05, "audible (%v)", peak(out[4800:]))
 }
+
+// The music skips the bit-crusher: crushed, Dew's soft sustained notes kept
+// only ~30 levels and buzzed (Mark: "like the speakers are blown").
+@(test)
+music_is_not_crushed :: proc(t: ^testing.T) {
+	tn := game.DEFAULT_TUNING.sound
+	tn.crush = 0.75
+	sy := new(game.Synth)
+	defer free(sy)
+	game.synth_init(sy, tn)
+	sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
+	buf := make([]f32, game.SYNTH_RATE)
+	defer delete(buf)
+	for _ in 0 ..< 4 do game.synth_render(sy, buf)
+	seen := make(map[f32]bool)
+	defer delete(seen)
+	for x in buf do seen[x] = true
+	testing.expectf(t, len(seen) > 1000, "smooth, not stepped (%v levels)", len(seen))
+}

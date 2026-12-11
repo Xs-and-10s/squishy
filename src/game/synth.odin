@@ -79,6 +79,7 @@ Synth :: struct {
 	music:    Music,
 	// Master.
 	master_y: f32,
+	music_y:  f32, // the music's own muffle (it skips the crusher)
 	hold:     f32, // the crusher's held sample...
 	hold_n:   int, // ...for this many more samples
 }
@@ -189,7 +190,10 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 
 		mix: f32
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)
-		if t.music > 0 && (n.music > 0.0005 || b.music > 0) do mix += music_sample(sy, dt) * n.music * t.music
+		// The music skips the bit-crusher (it's chiptune already; crushed, its
+		// soft sustained notes kept only ~30 levels and buzzed: Mark).
+		mus: f32
+		if t.music > 0 && (n.music > 0.0005 || b.music > 0) do mus = music_sample(sy, dt) * n.music * t.music
 
 		// Rolling: goo on stone. A soft patter of tacky little contacts
 		// (short filtered grains, more of them the faster you go) over a
@@ -286,8 +290,10 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		if muffle < 19000 {
 			sy.master_y += lp_k(muffle) * (mix - sy.master_y)
 			mix = sy.master_y
+			sy.music_y += lp_k(muffle) * (mus - sy.music_y)
+			mus = sy.music_y
 		} else {
-			sy.master_y = mix
+			sy.master_y, sy.music_y = mix, mus
 		}
 		if t.crush > 0 {
 			// Fewer samples a second and fewer levels: the 8-bit ear.
@@ -299,7 +305,7 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			sy.hold_n -= 1
 			mix = sy.hold
 		}
-		out[out_i] = math.tanh(mix * t.volume)
+		out[out_i] = math.tanh((mix + mus) * t.volume)
 	}
 }
 
