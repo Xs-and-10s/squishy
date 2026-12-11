@@ -490,10 +490,17 @@ feel is `water.fountain_*`):
   the hitbox stays the same. For `mercy` (1.2 s) after a hit nothing hurts
   you: he flickers and passes through enemies. The pips at the top left
   show the hits you have left.
-- **The last hit** (`hits`, 2) splats him: goo droplets in slow motion
-  (`splat_time` 0.9 s, `splat_scale`), a fade (`fade_time`), and he reforms at the
-  last checkpoint, healed, with Hang Tap ready. No lives, no game over.
-  Touches during the splat are ignored.
+- **The last hit** (`hits`, 2) splats him (splat.odin). Drops of every size
+  burst out in slow motion (`splat_scale` for `splat_slow` 0.35 s, then easing
+  back to full speed) and stick where they land, flattening into splotches.
+  On a wall they run slowly down (`drip_speed`) and fall off the bottom; on a
+  ceiling they hang, then drip. After `splat_time` (1.2 s) the drops peel off
+  and fly back to the last checkpoint along arcs, a little after each other
+  (`fly_stagger`), at `fly_speed` (clamped to `fly_min`..`fly_max` s), with the
+  camera going along. They pull together into Squishy, who pops back up to
+  size with a wobble, healed, with Hang Tap ready. A checkpoint farther than
+  `fly_far` (30 u) fades out (`fade_time`), cuts, and the drops gather from
+  round it. No lives, no game over. Touches during the splat are ignored.
 - **Spikes** (floors, ceilings, walls; they point away from what they sit
   on; steel, in 1 u tiles of two teeth, the size of a block) kill in one hit, Mega Man X style (`spikes_kill`; false makes them an
   ordinary hit that throws you off). Mercy protects you from them. The

@@ -172,9 +172,16 @@ Health_Tuning :: struct {
 	mercy:       f32, // s after a hit when nothing hurts you (you pass through enemies)
 	wound_scale: f32, // wounded, the goo is drawn this big (the hitbox stays the same)
 	checkpoint_reach: f32, // u from a checkpoint post's foot that touches it
-	splat_time:  f32, // s the splat plays (slow motion)...
-	splat_scale: f32, // ...the world's clock times this meanwhile
-	fade_time:   f32, // s the screen fades out, then in again at the checkpoint
+	splat_time:  f32, // s the goo bursts, sticks and runs before it flies back...
+	splat_scale: f32, // ...the world's clock times this at first (slow motion)...
+	splat_slow:  f32, // ...for this many s, then it eases back to full speed
+	drip_speed:  f32, // u/s goo on a wall runs down it
+	fly_speed:   f32, // u/s the drops fly back to the checkpoint at (on average)...
+	fly_min:     f32, // ...taking at least this many s...
+	fly_max:     f32, // ...and at most this many
+	fly_stagger: f32, // how much of the flight the drops' starts are spread over (a swarm, not a block)
+	fly_far:     f32, // u: a checkpoint farther than this: the screen fades instead of flying
+	fade_time:   f32, // s the screen fades out, then in again (a far checkpoint)
 	respawn_mercy: f32, // s of mercy after reforming
 	spike_knock: f32, // u/s you're thrown off spikes
 	checkpoint_heals_once: bool, // each checkpoint heals once (no backtracking to heal); false = every touch heals
@@ -471,7 +478,8 @@ DEFAULT_TUNING :: Tuning {
 	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
-		splat_time = 0.9, splat_scale = 0.3, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,
+		splat_time = 1.2, splat_scale = 0.3, splat_slow = 0.35, drip_speed = 0.6,
+		fly_speed = 30, fly_min = 0.5, fly_max = 1.1, fly_stagger = 0.35, fly_far = 30, fade_time = 0.4, respawn_mercy = 0.6, spike_knock = 12, checkpoint_heals_once = true, spikes_kill = true,
 	},
 }
 

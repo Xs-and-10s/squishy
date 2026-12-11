@@ -15,6 +15,7 @@ many seconds:
 	H          hang tap (in the air)
 	D<deg>     spin gesture along <deg> (snaps to flat, 45 down-right, vertical, 45 down-left)
 	T          tap
+	X          splat (the last hit)
 	P<x>;<y>   put the ball at x, y (u), at rest
 
 e.g. "0:R,0.6:K90,1.1:D15" rolls right, jumps, then goes disc at 15° down-right.
@@ -127,6 +128,12 @@ apply :: proc(s: ^game.State, act: string) {
 		game.handle_gesture(s, {kind = .Spin, angle = deg})
 	case 'T':
 		game.handle_gesture(s, {kind = .Tap})
+	case 'X':
+		// The last hit: a splat.
+		for !s.life.dying {
+			s.life.mercy_t = 0
+			game.hurt(s)
+		}
 	case 'P':
 		xy := strings.split(arg, ";")
 		x, _ := strconv.parse_f32(xy[0])
