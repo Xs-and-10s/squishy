@@ -454,7 +454,7 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 	k := px_per_u(s)
 	bt := &s.tuning.blocks
 	t := f32(s.world_time)
-	line := max(k * 0.04, 1.5)
+	line := thin_line(s)
 	for b in s.room.blocks[:s.room.block_n] {
 		rect := b.rect
 		switch b.kind {

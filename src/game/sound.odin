@@ -67,6 +67,7 @@ sound_tick :: proc(s: ^State) {
 		bed.rain = max(bed.rain, clamp(1 - d / near, 0, 1) * min(k.t / 0.5, 1)) // (dies away at the end)
 	}
 	if b.hang_t > 0 do bed.hang = 1
+	bed.shock = shock_build(s)
 	for k in s.room.blocks[:s.room.block_n] {
 		if k.kind == .Gate && (k.gate == .Opening && k.at < 1 || k.gate == .Closing) do bed.rumble = 1
 	}
@@ -161,11 +162,16 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.12, gain = 0.15, lp = 900, attack = 0.03})
 		v(sy, {wave = .Sine, f0 = 240, f1 = 380, dur = 0.1, gain = 0.15})
 	case .Shock_Ready:
+		// The charge takes hold: a click and a little crackle (the buzz bed
+		// carries it from here).
 		v(sy, {wave = .Square, f0 = 1200, f1 = 1600, dur = 0.04, gain = 0.08, lp = 4000})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.06, gain = 0.15, lp = 6000})
 	case .Shock:
-		// A zap.
-		v(sy, {wave = .Saw, f0 = 90, f1 = 60, dur = 0.25, gain = 0.25, wobble = 0.3, wobble_hz = 50})
-		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.16, gain = 0.35, lp = 8000})
+		// The release: a crack, then a fat buzzing discharge dying down.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.08, gain = 0.5, lp = 9000, curve = 4})
+		v(sy, {wave = .Square, f0 = 130, f1 = 55, dur = 0.45, gain = 0.3, lp = 2400, wobble = 0.35, wobble_hz = 60})
+		v(sy, {wave = .Saw, f0 = 65, f1 = 45, dur = 0.4, gain = 0.25, lp = 900, wobble = 0.2, wobble_hz = 30})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.35, gain = 0.2, lp = 3000, attack = 0.02})
 	case .Spring:
 		// A big boing.
 		v(sy, {wave = .Sine, f0 = 150, f1 = 900, dur = 0.26, gain = 0.45, wobble = 0.12, wobble_hz = 24})

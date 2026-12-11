@@ -18,7 +18,7 @@ Under the events run the beds, continuous sounds that follow the game
 (Sound_Bed): rolling, air rushing past, being underwater, the Hang Tap's slow
 motion drone, a moving gate's rumble. The whole mix then goes through a
 master low-pass (muffled underwater and in slow motion), an optional
-bit-crusher (sound.crush, for the pixel look later) and a soft limiter.
+bit-crusher (sound.crush, for the pixel look) and a soft limiter.
 */
 
 SYNTH_RATE :: 48000
@@ -58,6 +58,7 @@ Sound_Bed :: struct {
 	hang:     f32, // 1 during the Hang Tap's slow motion
 	rumble:   f32, // 1 while a gate moves
 	rain:     f32, // 0..1: rain (1 in it, less the farther away)
+	shock:    f32, // 0..1: the shock charging (a rising electric buzz)
 }
 
 Synth :: struct {
@@ -69,6 +70,7 @@ Synth :: struct {
 	// Beds' own state.
 	roll_y, roll_y2, air_y, water_y, rumble_y: f32,
 	drone_ph, drone_ph2, drone_ph3, drone_y, rumble_ph: f32,
+	shock_ph, shock_am, shock_y: f32,
 	rain_y, rain_y2, drop_env, drop_f, drop_ph: f32,
 	// Master.
 	master_y: f32,
@@ -176,6 +178,7 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		n.hang += (b.hang - n.hang) * ease
 		n.rumble += (b.rumble - n.rumble) * ease
 		n.rain += (b.rain - n.rain) * ease
+		n.shock += (b.shock - n.shock) * min(ease * 4, 1) // (snappy: it stops when you let go)
 
 		mix: f32
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)
@@ -216,6 +219,21 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			sy.drone_y += lp_k(260) * (raw - sy.drone_y)
 			mix += sy.drone_y * t.drone * n.hang
 		}
+		// The shock charging: an electric buzz, a square at mains-hum
+		// rates rising with the charge, chopped at 60 Hz, with crackles.
+		if n.shock > 0.001 {
+			sy.shock_ph += (95 + 70 * n.shock) * dt
+			sy.shock_ph -= math.floor(sy.shock_ph)
+			sy.shock_am += 60 * dt
+			sy.shock_am -= math.floor(sy.shock_am)
+			sq: f32 = sy.shock_ph < 0.5 ? 1 : -1
+			chop: f32 = sy.shock_am < 0.55 ? 1 : 0.35
+			sy.shock_y += lp_k(1400 + 1600 * n.shock) * (sq * chop - sy.shock_y)
+			crackle := noise(sy)
+			crackle = abs(crackle) > 0.985 - 0.02 * n.shock ? crackle : 0
+			mix += (sy.shock_y * 0.12 + crackle * 0.35) * n.shock
+		}
+
 		// A gate on the move: a low grinding rumble.
 		if n.rumble > 0.001 {
 			sy.rumble_ph += 38 * dt

@@ -164,45 +164,193 @@ shock_build :: proc(s: ^State) -> f32 {
 	return clamp((held - wt.shock_show) / max(wt.shock_ramp, 0.01), 0, 1)
 }
 
+// A cheap hash to 0..1 (for flickering sparks that look random).
+spark_rand :: proc(n: int) -> f32 {
+	x := u32(n) * 2654435761
+	x ~= x >> 15
+	x *= 2246822519
+	x ~= x >> 13
+	return f32(x & 0xffff) / 65535
+}
+
+// A jagged bolt from a to b: segs pieces, each knee knocked sideways.
+bolt :: proc(r: ^sdl.Renderer, a, b: Vec2, segs, seed: int, jag, width: f32, col: [4]f32) {
+	d := b - a
+	side := linalg.normalize0(Vec2{-d.y, d.x}) * linalg.length(d) * jag
+	prev := a
+	for j in 1 ..= segs {
+		t := f32(j) / f32(segs)
+		off: f32 = j == segs ? 0 : spark_rand(seed * 31 + j) * 2 - 1
+		p := a + d * t + side * off
+		thick_line(r, prev, p, width, col)
+		prev = p
+	}
+}
+
 draw_shock :: proc(r: ^sdl.Renderer, s: ^State) {
 	b := &s.ball
 	wt := &s.tuning.water
+	ppu := px_per_u(s)
+	line := max(ppu * 0.04, s.pixel.block > 0 ? s.pixel.block : 1.5) // at least a block wide
+	ELECTRIC :: [4]f32{0.8, 0.97, 1, 1}
 	if k := shock_build(s); k > 0 && !s.life.dying {
-		// Building: crackling arcs round Squishy, brighter and busier.
-		ppu := px_per_u(s)
+		// Storing it: Squishy fills with light, sparks jump about inside
+		// him, and arcs crawl round his skin, all busier as it builds.
 		c := world_to_px(s, b.pos)
-		rad := ball_radius(s) * ppu * (1.25 + 0.15 * k)
+		br := ball_radius(s) * ppu
+		flick := int(s.frame_time * 24) // sparks re-jump 24 times a second
+		soft_ellipse(r, c, {br * (0.35 + 0.55 * k), 0}, {0, br * (0.35 + 0.55 * k)}, {0.85, 0.98, 1, 0.25 + 0.5 * k}, {0.6, 0.9, 1, 0})
+		for i in 0 ..< 2 + int(k * 5) {
+			seed := flick * 17 + i
+			a0 := spark_rand(seed) * math.TAU
+			p := c + Vec2{math.cos(a0), math.sin(a0)} * br * 0.75 * spark_rand(seed + 5)
+			a1 := a0 + math.PI * (0.6 + 0.8 * spark_rand(seed + 9))
+			q := c + Vec2{math.cos(a1), math.sin(a1)} * br * 0.7 * spark_rand(seed + 13)
+			bolt(r, p, q, 3, seed, 0.25, line, {1, 1, 1, 0.5 + 0.5 * k})
+		}
+		rad := br * (1.2 + 0.15 * k)
 		ft := f32(s.frame_time)
-		arcs := 3 + int(k * 4)
-		for i in 0 ..< arcs {
-			a0 := f32(i) / f32(arcs) * math.TAU + ft * 7 + math.sin(ft * 31 + f32(i) * 2.3)
+		for i in 0 ..< 3 + int(k * 4) {
+			a0 := f32(i) / f32(3 + int(k * 4)) * math.TAU + ft * 7 + math.sin(ft * 31 + f32(i) * 2.3)
 			prev := c + Vec2{math.cos(a0), math.sin(a0)} * rad
 			for j in 1 ..= 4 {
 				a := a0 + f32(j) * 0.22
 				jag := 1 + (j % 2 == 0 ? 0.12 : -0.08) * (0.6 + 0.4 * math.sin(ft * 53 + f32(i * 7 + j)))
 				p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
-				thick_line(r, prev, p, max(ppu * 0.035, 1.5), {0.8, 0.97, 1, 0.35 + 0.6 * k})
+				thick_line(r, prev, p, line, {0.8, 0.97, 1, 0.35 + 0.6 * k})
 				prev = p
 			}
 		}
-		soft_ellipse(r, c, {rad * 1.1, 0}, {0, rad * 1.1}, {0.6, 0.9, 1, 0.18 * k}, {0.6, 0.9, 1, 0})
 	}
 	T :: 0.3
 	if b.shock_fx < 0 || b.shock_fx > T || s.life.dying do return
+	// Releasing it: a flash and lightning out to the reach (and into every
+	// enemy it reaches), and a smooth ring (water.shock_ring): a shockwave
+	// spreading out quickly, or one at the reach's edge. (Mark dropped the
+	// zigzag ring: it read as a star.)
 	k := b.shock_fx / T
-	ppu := px_per_u(s)
-	rad := (ball_radius(s) + wt.shock_radius * (0.3 + 0.7 * k)) * ppu
 	c := world_to_px(s, b.pos)
-	N :: 28
-	prev: Vec2
-	for i in 0 ..= N {
-		a := f32(i) / N * math.TAU
-		jag: f32 = (i % 2 == 0) ? 1.08 : 0.92 // a zigzag ring: electric
-		p := c + Vec2{math.cos(a), math.sin(a)} * rad * jag
-		if i > 0 do thick_line(r, prev, p, max(ppu * 0.06, 2), {0.75, 0.95, 1, 0.9 * (1 - k)})
+	reach := (ball_radius(s) + wt.shock_radius) * ppu
+	fade := 1 - k
+	if k < 0.35 do soft_ellipse(r, c, {reach * 0.8, 0}, {0, reach * 0.8}, {0.9, 1, 1, 0.45 * (1 - k / 0.35)}, {0.6, 0.9, 1, 0})
+	flick := int(s.frame_time * 30)
+	for i in 0 ..< 8 {
+		a := (f32(i) + spark_rand(i * 7 + flick) * 0.6) / 8 * math.TAU
+		tip := c + Vec2{math.cos(a), math.sin(a)} * reach * (0.75 + 0.25 * spark_rand(i + flick * 3))
+		bolt(r, c, tip, 5, i + flick * 11, 0.18, line, {ELECTRIC.r, ELECTRIC.g, ELECTRIC.b, fade})
+	}
+	for e, i in s.enemies {
+		if !e.alive && e.respawn < s.tuning.enemy.respawn - T do continue
+		if linalg.length(e.pos - b.pos) - s.tuning.enemy.radius > wt.shock_radius + ball_radius(s) do continue
+		bolt(r, c, world_to_px(s, e.pos), 6, i * 5 + flick, 0.15, line * 1.5, {1, 1, 0.85, fade})
+	}
+	switch int(wt.shock_ring) {
+	case 1:
+		// A shockwave: out from his skin to the reach in shock_ring_time,
+		// easing out, then it fades over the rest.
+		u := clamp(b.shock_fx / max(wt.shock_ring_time, 0.01), 0, 1)
+		u = 1 - (1 - u) * (1 - u)
+		rad := (ball_radius(s) + wt.shock_radius * u) * ppu
+		circle_line(r, c, rad, line * (2 - u), {0.8, 0.97, 1, 0.95 * fade})
+	case 2:
+		// At the edge: the ring is there at once, marking the reach.
+		circle_line(r, c, reach, line * 1.5, {0.8, 0.97, 1, 0.95 * fade})
+	}
+}
+
+// A smooth circle outline, segment count from its size.
+circle_line :: proc(r: ^sdl.Renderer, c: Vec2, rad, w: f32, col: [4]f32) {
+	n := clamp(int(rad * 0.25), 24, 96)
+	prev := c + Vec2{rad, 0}
+	for i in 1 ..= n {
+		a := f32(i) / f32(n) * math.TAU
+		p := c + Vec2{math.cos(a), math.sin(a)} * rad
+		thick_line(r, prev, p, w, col)
 		prev = p
 	}
-	soft_ellipse(r, c, {rad * 0.9, 0}, {0, rad * 0.9}, {0.6, 0.9, 1, 0}, {0.6, 0.9, 1, 0.25 * (1 - k)})
+}
+
+// Where an upwelling breaks the surface under a fountain: the water domes
+// up and boils with foam, a jet of drops shoots up the column, and at the
+// top they spill out over both sides and fall back, like a fountain's
+// plume.
+draw_fountain_jet :: proc(r: ^sdl.Renderer, s: ^State, f: Flow) {
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	a := f.area
+	cx := a.x + a.w * 0.5
+	base := a.y + a.h // the surface
+	h := a.h
+	dot := max(k * 0.18, s.pixel.block * 2)
+	// The dome: the surface humps up over the upwelling, bobbing, with a
+	// bright rim like the surface line.
+	bob := 0.15 * math.sin(t * 9) + 0.07 * math.sin(t * 23)
+	dh := 0.8 + bob
+	hw := a.w * 0.5
+	// Drawn after Squishy and see-through like the water itself, so when he
+	// rides up through it he's inside the bulge, not behind or in front.
+	ROWS :: 16
+	verts: [ROWS * 3]sdl.Vertex
+	wc := sdl.FColor{0.2, 0.5, 0.9, 0.28} // the water's top colour (draw_water)
+	foot := world_to_px(s, {cx, base})
+	prev: Vec2
+	for j in 0 ..= ROWS {
+		u := f32(j) / ROWS * 2 - 1 // -1..1 across
+		q := world_to_px(s, {cx + u * hw, base - dh * (1 - u * u)})
+		if j > 0 {
+			verts[(j - 1) * 3 + 0] = {position = to_fp(foot), color = wc}
+			verts[(j - 1) * 3 + 1] = {position = to_fp(prev), color = wc}
+			verts[(j - 1) * 3 + 2] = {position = to_fp(q), color = wc}
+		}
+		prev = q
+	}
+	sdl.SetRenderDrawBlendMode(r, {.BLEND})
+	sdl.RenderGeometry(r, nil, &verts[0], ROWS * 3, nil, 0)
+	for j in 1 ..= ROWS {
+		u0 := f32(j - 1) / ROWS * 2 - 1
+		u1 := f32(j) / ROWS * 2 - 1
+		p0 := world_to_px(s, {cx + u0 * hw, base - dh * (1 - u0 * u0)})
+		p1 := world_to_px(s, {cx + u1 * hw, base - dh * (1 - u1 * u1)})
+		thick_line(r, p0, p1, thin_line(s) * 1.5, {0.8, 0.95, 1, 0.9})
+	}
+	// Foam: white blobs churning on the dome.
+	for i in 0 ..< 12 {
+		fi := f32(i)
+		u := math.mod(fi * 0.37 + t * (0.3 + 0.1 * math.mod(fi, 3)), 1) * 1.8 - 0.9
+		y := base - dh * (1 - u * u) + 0.05 - 0.15 * math.abs(math.sin(t * 7 + fi))
+		p := world_to_px(s, {cx + u * hw, y})
+		fill_rect(r, p - dot * 0.5, {dot, dot}, {1, 1, 1, 0.85})
+	}
+	// The jet: drops racing up the middle, thinning out as they rise...
+	N :: 36
+	for i in 0 ..< N {
+		fi := f32(i)
+		life := 0.55 + 0.25 * spark_rand(i * 3)
+		ph := math.mod(t / life + fi * 0.618, 1) // 0 at the surface, 1 back down
+		side: f32 = (i % 2 == 0) ? 1 : -1
+		x0 := cx + (spark_rand(i * 7) - 0.5) * a.w * 0.35
+		up := h * (0.85 + 0.2 * spark_rand(i * 11)) // how high it goes
+		// Up fast and straight, then at the top out over the side and down.
+		yy := base - up * (1 - (1 - ph) * (1 - ph) * (1 - ph)) // eases into the top
+		xx := x0
+		al: f32 = 0.8
+		if ph > 0.6 {
+			q := (ph - 0.6) / 0.4
+			xx = x0 + side * (a.w * 0.35 + 1.5 * spark_rand(i * 13)) * q
+			yy = base - up + up * 0.55 * q * q // spills back down outside the column
+			al = 0.8 * (1 - q)
+		}
+		p := world_to_px(s, {xx, yy})
+		sz := dot * (ph < 0.6 ? 1 : 0.8)
+		fill_rect(r, p - sz * 0.5, {sz, sz * (ph < 0.5 ? 2 : 1)}, {0.9, 0.98, 1, al})
+	}
+	// ...and a frothy crest where the jet tops out.
+	for i in 0 ..< 5 {
+		fi := f32(i)
+		c := Vec2{cx + (fi - 2) * a.w * 0.12, a.y + 0.6 + 0.25 * math.sin(t * 11 + fi * 1.7)}
+		rr := (0.5 + 0.15 * math.sin(t * 13 + fi)) * k
+		soft_ellipse(r, world_to_px(s, c), {rr, 0}, {0, rr * 0.8}, {1, 1, 1, 0.75}, {0.8, 0.95, 1, 0})
+	}
 }
 
 // The jellyfish bell: sinking flattens it a little (a target for the
@@ -330,7 +478,7 @@ fountain_forces :: proc(s: ^State, dt: f32) {
 draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 	k := px_per_u(s)
 	t := f32(s.world_time)
-	line := max(k * 0.05, 1.5)
+	line := max(k * 0.05, thin_line(s))
 	for f in s.room.flows[:s.room.flow_n] {
 		a := f.area
 		switch f.kind {
@@ -342,7 +490,7 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 			span := up ? a.h : a.w
 			n := int(max(a.w * a.h / (f.kind == .Fountain ? 2 : 6), 8))
 			col := f.kind == .Fountain ? [4]f32{0.85, 0.95, 1, 0.45} : [4]f32{0.7, 0.9, 1, 0.3}
-			if f.kind == .Fountain do fill_rect(r, world_to_px(s, {a.x, a.y}), Vec2{a.w, a.h} * k, {0.6, 0.85, 1, 0.07})
+			if f.kind == .Fountain && s.tuning.look.zone_tint > 0 do fill_rect(r, world_to_px(s, {a.x, a.y}), Vec2{a.w, a.h} * k, {0.6, 0.85, 1, 0.07})
 			for i in 0 ..< n {
 				fi := f32(i)
 				along := math.mod(t * spd * (0.7 + math.mod(fi * 0.31, 0.6)) + fi * 3.1, span)
@@ -356,6 +504,7 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 				p0 := world_to_px(s, q)
 				thick_line(r, p0, p0 - d * 0.9 * k, line, col)
 			}
+			if f.kind == .Fountain do draw_fountain_jet(r, s, f)
 		case .Whirlpool:
 			draw_whirlpool(r, s, f)
 		case .Vortex:

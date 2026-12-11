@@ -16,6 +16,7 @@ a swipe started.
 */
 package game
 
+import "core:math"
 import "core:math/linalg"
 
 import "../gestures"
@@ -246,6 +247,10 @@ Debug_Button :: enum {
 	Water,   // drop onto the east bank, by the water
 	Lab,     // drop into the platform lab (left of the island); from there the next lab, and the next
 	Tune,    // open the live tuning panel (tune.odin)
+	Pixel,   // cycle the pixelated look's block size (pixel.odin; 0 = smooth)
+	Crush,   // cycle the synth's bit-crusher (sound.crush; 0 = clean)
+	Ring,    // cycle the shock's release ring (water.shock_ring: spreading, edge, none)
+	Tint,    // flip the wind/fountain zones' tinted backdrop (look.zone_tint)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -259,6 +264,10 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	gap: f32 = 8
 	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
+	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
+	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
+	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
+	if b == .Tint do return {w - s.safe[2] - 5 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of RNG
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
@@ -267,10 +276,35 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		s.tune.open = !s.tune.open
 		return
 	}
+	if b == .Pixel {
+		cycle_pixel(s)
+		note_input(s, "debug: pixel %v pt", s.tuning.look.pixel)
+		return
+	}
+	if b == .Crush {
+		// 0 (clean), 0.25, 0.5, 0.75, 1 (the crunchiest), and round.
+		c := &s.tuning.sound.crush
+		c^ = c^ >= 0.99 ? 0 : math.round(c^ * 4 + 1) / 4
+		note_input(s, "debug: crush %v", c^)
+		buzz(s, .Spring) // a sound to hear it on
+		return
+	}
+	if b == .Tint {
+		s.tuning.look.zone_tint = s.tuning.look.zone_tint > 0 ? 0 : 1
+		note_input(s, "debug: zone tint %v", s.tuning.look.zone_tint)
+		return
+	}
+	if b == .Ring {
+		// 1 (a shockwave spreading out), 2 (at the reach's edge), 0 (none).
+		g := &s.tuning.water.shock_ring
+		g^ = f32((int(g^) + 1) % 3)
+		note_input(s, "debug: shock ring %v", g^)
+		return
+	}
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune:
+	case .Tune, .Pixel, .Crush, .Ring, .Tint:
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}

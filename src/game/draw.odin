@@ -24,6 +24,10 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	sdl.GetRenderOutputSize(r, &w, &h)
 	set_screen(s, {f32(w), f32(h)})
 
+	// The pixelated look (pixel.odin): the scene goes to a low-res target,
+	// with the camera on its block grid.
+	pixelated := pixel_begin(s, r)
+	cam := pixel_snap_camera(s)
 	gradient_rect(r, {0, 0}, s.screen, BG_TOP, BG_BOTTOM)
 	draw_grid(r, s)
 	draw_winds(r, s)
@@ -47,6 +51,8 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_shock(r, s)
 	draw_wall_hints(r, s)
 	draw_fade(r, s)
+	if pixelated do pixel_end(s, r)
+	s.camera = cam
 	draw_health(r, s)
 	if s.tuning.debug_overlay do draw_overlay(r, s)
 	if s.tuning.debug_overlay do draw_tune(r, s)
@@ -192,7 +198,7 @@ draw_winds :: proc(r: ^sdl.Renderer, s: ^State) {
 		p := world_to_px(s, {a.x, a.y})
 		up := abs(z.vel.y) >= abs(z.vel.x)
 		tint := up ? [4]f32{0.5, 0.9, 0.8, 0.06} : [4]f32{0.6, 0.8, 1, 0.05}
-		fill_rect(r, p, Vec2{a.w, a.h} * k, tint)
+		if s.tuning.look.zone_tint > 0 do fill_rect(r, p, Vec2{a.w, a.h} * k, tint)
 		// Streaks moving with the air, on the world's clock (they slow in
 		// a hang tap too).
 		spd := linalg.length(z.vel)
@@ -211,7 +217,8 @@ draw_winds :: proc(r: ^sdl.Renderer, s: ^State) {
 				q = {z.vel.x > 0 ? a.x + along : a.x + a.w - along, a.y + across}
 			}
 			p0 := world_to_px(s, q)
-			thick_line(r, p0, p0 - d * 0.8 * k, max(k * 0.05, 1.5), {0.6, 1, 0.9, 0.25})
+			// Without the backdrop the streaks alone show the wind, so a bit bolder.
+			thick_line(r, p0, p0 - d * 0.8 * k, max(k * 0.05, thin_line(s)), {0.6, 1, 0.9, s.tuning.look.zone_tint > 0 ? 0.25 : 0.4})
 		}
 	}
 }
@@ -253,10 +260,11 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 
 text :: proc(r: ^sdl.Renderer, s: ^State, x, y: f32, str: cstring, col: [4]f32) {
 	scale := text_scale(s)
-	sdl.SetRenderScale(r, scale, scale)
+	base := s.pixel.scale > 0 ? s.pixel.scale : 1 // (inside the pixel target: 1/block)
+	sdl.SetRenderScale(r, scale * base, scale * base)
 	set_color(r, col)
 	sdl.RenderDebugText(r, x / scale, y / scale, str)
-	sdl.SetRenderScale(r, 1, 1)
+	sdl.SetRenderScale(r, base, base)
 }
 
 text_scale :: proc(s: ^State) -> f32 {
@@ -383,7 +391,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

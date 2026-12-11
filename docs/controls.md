@@ -410,7 +410,8 @@ East of the moving-platform lab, through the gap under its far wall (or
 channels (red, green, purple); toggle blocks and movers listen to one.
 
 - **One-way wall** (glassy, chevrons): you pass through it the way the
-  arrows go; from the other side it's a wall (wall jumps work on it).
+  arrows go; from the other side it's a wall (wall jumps work on it). The
+  chevrons stay put and pulse a soft glow.
 - **Switch box** (the "^" block, red when ON, blue when OFF; the "^" says hit it from below): bonk it from
   below with a jump, or hit it like a breakable (kick, dash, thump into
   it). Red blocks are there while it's ON, blue ones while it's OFF (the
@@ -478,7 +479,12 @@ opening at its top, drop to the east bank and roll in. Numbers under
   lift fires it. A quick tap fires without the build-up showing; a swipe or
   a wiggle (the disc) never shows it and doesn't shock. It's an electric ring that hurts plain enemies within
   `shock_radius` of him and stuns and shoves spiked ones (`shock_cd`
-  apart). There's a plain and a spiked enemy on the seabed to try it on.
+  apart). While it charges, light builds inside the goo with sparks
+  jumping in it, a buzzing hum rises and the phone rumbles harder; on
+  release, jagged bolts crack out to the reach (and to each enemy in it), inside a smooth ring (`shock_ring`: 1 a
+  shockwave spreading out in `shock_ring_time` 0.1 s, 2 a ring at the
+  reach's edge, 0 none; the overlay's **RNG** button, left of CRU, cycles it)
+  with a buzzing zap and a rumbling haptic. There's a plain and a spiked enemy on the seabed to try it on.
 - **Surface hop:** an up-stroke with your center within `hop_depth` of the
   surface pops you out (`hop_speed`), enough to land on a bank at the
   waterline.
@@ -502,7 +508,13 @@ feel is `water.fountain_*`):
 - **Upwelling + fountain**: water rising from the seabed to the surface,
   then a column of spray above it that throws you past the semisolids.
   Steer out of it (hold a direction) onto the one either side; fall back in
-  and it lifts you again.
+  and it lifts you again. Where it breaks the surface the water domes up
+  and boils with foam, drops shoot up the column, and a frothy crest tops
+  it, spilling drops out over the sides (looks only). The dome is
+  see-through like the water and drawn over Squishy, so he rides up inside
+  it. Wind and fountain zones have no tinted backdrop by default (only
+  their particles show them); the overlay's **BG** button (left of RNG)
+  flips `look.zone_tint`.
 - **Whirlpool** in the west end: a funnel from the surface down to a spout
   in a shelf. It swings you side to side (its spin seen from the side; on
   the back half Squishy looks smaller and darker), wide and slow at the top,
@@ -681,3 +693,22 @@ numbers. Each value has − and + buttons, and the jump heights and run times
 those values produce are shown as you change them. COPY puts your changes
 on the clipboard. The panel and the measured numbers are described in
 docs/movement.md.
+
+## The pixel look (PIX)
+
+Like tinymonopole, the game is drawn pixelated: the scene goes into a
+low-res render target and is stretched over the screen with nearest
+sampling (`src/game/pixel.odin`). The block size is `look.pixel` in points
+(default 3, Mark's pick: 9 px blocks on a 3x iPhone, so Squishy is about
+9 blocks across). The health pips and the debug overlay stay crisp. While
+pixelated, the camera moves on the block grid, so the world scrolls whole
+blocks instead of shimmering. Stamps like the kettlebell's "100" use a 3x5
+pixel font, one font pixel per block. Thin outlines (blocks, toggles,
+movers) are at least one block thick so they don't break up.
+
+The overlay's **PIX** button (under WRP) cycles the block size: 4, 6, 0
+(smooth, for comparison), 2, 3.
+
+The synth's bit-crusher goes with it: `sound.crush` 0.75 (Mark's pick). The
+overlay's **CRU** button (under H2O) cycles it 1, 0 (clean), 0.25, 0.5,
+0.75, with a sound so you hear the change.

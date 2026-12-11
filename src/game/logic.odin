@@ -252,7 +252,7 @@ toggle_col :: proc(k: Block) -> [4]f32 {
 
 draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 	k := px_per_u(s)
-	line := max(k * 0.04, 1.5)
+	line := thin_line(s)
 	t := f32(s.world_time)
 	lt := &s.tuning.logic
 	for b in s.room.blocks[:s.room.block_n] {
@@ -275,7 +275,10 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 		case .Toggle:
 			col := toggle_col(b)
 			if b.gone {
-				dashed_rect(r, p, size, {col.r, col.g, col.b, 0.45}, line)
+				// Where it'll be: a dashed outline, a block thick when
+				// pixelated (thin_line), and a faint fill so it reads.
+				fill_rect(r, p, size, {col.r, col.g, col.b, 0.1})
+				dashed_rect(r, p, size, {col.r, col.g, col.b, 0.6}, line)
 				continue
 			}
 			a: f32 = 1
@@ -322,16 +325,19 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 			fill_rect(r, p, {size.x, k * 0.1}, {1, 1, 1, 0.8 * a})
 			dashed_rect(r, p, size, {1, 1, 1, 0.7 * a}, line)
 		case .One_Way:
-			// Glassy, with chevrons running the way you can go.
+			// Glassy, with chevrons pointing the way you can go: they stay
+			// put, and glow in a slow pulse.
 			fill_rect(r, p, size, {0.5, 0.8, 0.9, 0.18})
 			fill_rect(r, b.pass > 0 ? p + {size.x - line, 0} : p, {line, size.y}, {0.6, 0.9, 1, 0.8})
 			SP :: 1.2
-			off := math.mod(t * 1.5, SP)
-			for y := off; y < b.rect.h; y += SP {
+			pulse := 0.5 + 0.5 * math.sin(t * 3)
+			for y := f32(SP * 0.5); y < b.rect.h; y += SP {
 				c := world_to_px(s, {b.rect.x + b.rect.w * 0.5, b.rect.y + y})
 				d := b.pass * k * 0.25
-				thick_line(r, c + {-d * 0.6, -k * 0.25}, c + {d * 0.6, 0}, line, {0.6, 0.9, 1, 0.7})
-				thick_line(r, c + {d * 0.6, 0}, c + {-d * 0.6, k * 0.25}, line, {0.6, 0.9, 1, 0.7})
+				soft_ellipse(r, c, {k * 0.45, 0}, {0, k * 0.45}, {0.6, 0.95, 1, 0.12 + 0.25 * pulse}, {0.6, 0.95, 1, 0})
+				col := [4]f32{0.6 + 0.4 * pulse, 0.9 + 0.1 * pulse, 1, 0.55 + 0.45 * pulse}
+				thick_line(r, c + {-d * 0.6, -k * 0.25}, c + {d * 0.6, 0}, line, col)
+				thick_line(r, c + {d * 0.6, 0}, c + {-d * 0.6, k * 0.25}, line, col)
 			}
 		case .Gate:
 			// Its light, on the wall over it: green while you're free to go

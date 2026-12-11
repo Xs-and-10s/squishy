@@ -391,7 +391,7 @@ WOOD :: [4]f32{0.55, 0.38, 0.22, 1}
 
 draw_movers :: proc(r: ^sdl.Renderer, s: ^State) {
 	k := px_per_u(s)
-	line := max(k * 0.04, 1.5)
+	line := thin_line(s)
 	t := f32(s.world_time)
 	// Tracks first (under everything): where each mover goes.
 	for b in s.room.blocks[:s.room.block_n] {

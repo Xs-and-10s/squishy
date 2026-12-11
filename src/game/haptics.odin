@@ -141,8 +141,10 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 	case .Shock_Ready:
 		haptic(s, 0.3, 0.9)
 	case .Shock:
+		// The discharge: a hard crack, then a buzzing rumble dying away.
 		haptic(s, 1, 1)
-		haptic(s, 0.6, 1, 0.01, 0.12)
+		haptic(s, 0.8, 0.9, 0.01, 0.12)
+		for i in 0 ..< 5 do haptic(s, 0.7 - f32(i) * 0.12, 0.6, 0.14 + f32(i) * 0.06, 0.05)
 	case .Spring:
 		// A plunger: rising taps, then the launch.
 		haptic(s, 0.4, 0.5)
@@ -232,6 +234,16 @@ haptics_tick :: proc(s: ^State, dt: f32) {
 	} else {
 		h.tick = 1
 	}
+	// The shock charging: a buzzing rumble, stronger as it builds.
+	if k := shock_build(s); k > 0 {
+		h.shock -= dt
+		if h.shock <= 0 {
+			h.shock = 0.07
+			haptic(s, 0.15 + 0.45 * k, 0.75, 0, 0.07)
+		}
+	} else {
+		h.shock = 0
+	}
 	// A gate on the move: a low rumble.
 	moving := false
 	for k in s.room.blocks[:s.room.block_n] do if k.kind == .Gate && (k.gate == .Opening && k.at < 1 || k.gate == .Closing) do moving = true
@@ -251,6 +263,7 @@ Haptic_State :: struct {
 	beat:   f32, // s to the next heartbeat
 	tick:   f32, // s to the next timer tick
 	rumble: f32, // s to the next gate rumble
+	shock:  f32, // s to the next shock-charge buzz
 }
 
 _ :: math

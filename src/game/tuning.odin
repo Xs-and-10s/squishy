@@ -183,6 +183,8 @@ Water_Tuning :: struct {
 	shock_ramp:   f32, // ...and s more to full
 	shock_stun:   f32, // s a spiked enemy is stunned
 	shock_push:   f32, // u/s a spiked enemy is shoved away
+	shock_ring:   f32, // the release ring: 0 none, 1 a shockwave spreading out (in shock_ring_time), 2 at the reach's edge
+	shock_ring_time: f32, // s the shockwave takes to spread to the reach
 	hop_depth:    f32, // u: an up-stroke with your center this close under the surface hops out...
 	hop_speed:    f32, // ...this fast (u/s up)
 	entry_keep_x: f32, // the splash: sideways speed kept entering the water...
@@ -420,6 +422,8 @@ Look_Tuning :: struct {
 	disc_thin:       f32, // disc thickness, times the ball's diameter
 	morph:           f32, // 1/s: ball <-> disc morph speed
 	snap_time:       f32, // s: a snap (ledge pop, corner nudge) is drawn easing over: up with this time constant, sideways twice it
+	pixel:           f32, // the pixelated look: block size in points (pixel.odin; 0 = smooth)
+	zone_tint:       f32, // 1: wind and fountain zones get a tinted backdrop; 0: only their particles show them (the BG debug button)
 }
 
 DEFAULT_TUNING :: Tuning {
@@ -448,7 +452,7 @@ DEFAULT_TUNING :: Tuning {
 	debug_overlay    = true,
 	haptics          = true,
 	sounds           = true,
-	sound            = {volume = 0.8, roll = 1, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0},
+	sound            = {volume = 0.8, roll = 1, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.75},
 	haptic           = {strength = 1, roll = 0.18, roll_speed = 4, roll_tick = 1.4, heartbeat = 0.4, heartbeat_every = 0.45, tick = 0.3},
 	gestures         = gestures.DEFAULT_CONFIG,
 	ball = {
@@ -488,7 +492,7 @@ DEFAULT_TUNING :: Tuning {
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
 		stretch = 0.012, stretch_max = 0.25,
-		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035,
+		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035, pixel = 3, zone_tint = 0,
 	},
 	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true, super_jump = true},
 	assist = {
@@ -500,7 +504,7 @@ DEFAULT_TUNING :: Tuning {
 	water = {
 		gravity = 0.22, sink_max = 3, drag = 2.2, swim_speed = 5, swim_accel = 18,
 		stroke_speed = 7, stroke_dart = 8, stroke_dive = 7, stroke_keep = 0.3, stroke_cd = 0.15, stroke_queue_max = 8,
-		shock_radius = 2.5, shock_cd = 0.8, shock_show = 0.1, shock_ramp = 0.15, shock_stun = 1.5, shock_push = 6,
+		shock_radius = 2.5, shock_cd = 0.8, shock_show = 0.1, shock_ramp = 0.15, shock_stun = 1.5, shock_push = 6, shock_ring = 1, shock_ring_time = 0.1,
 		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
 		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
 		fountain_grip = 8, fountain_center = 6,

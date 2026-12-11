@@ -207,6 +207,7 @@ State :: struct {
 	audio_latency: f32,  // s from a sound to the ears (the app fills it in; debug overlay)
 	audio_bluetooth: bool,
 	tune:        Tune, // the live tuning panel (tune.odin)
+	pixel:       Pixel_Target, // the pixelated look's low-res target (pixel.odin)
 	stats:       struct {
 		kicks:     [Kick_Kind]int,
 		defeated:  int,
