@@ -5,32 +5,41 @@ import "core:testing"
 
 import game "../../src/game"
 
-// [level] A level is the Meadow (4 chunks, a checkpoint), then the Cliffs:
-// the disc shrine at its door, its chunks, the goal. Never another zone's
-// chunks in a zone.
+// [level] A level is its zones in order (LEVEL_ZONES): the Meadow (4
+// chunks, a checkpoint), the Cliffs (the disc shrine at its door, its
+// chunks, a checkpoint), the Lake (its chunks, the goal). Never another
+// zone's chunks in a zone, and at most one generic chunk in each.
 @(test)
 level_zones_in_order :: proc(t: ^testing.T) {
 	shrine := game.chunk_index("disc shrine")
+	zones := game.LEVEL_ZONES
 	for seed in u32(1) ..= 200 {
 		placed, n := game.level_plan(seed)
-		zone := game.Zone.Meadow
+		zi := 0
 		shrines, checkpoints := 0, 0
+		own: [len(game.LEVEL_ZONES)]int
 		for p, k in placed[:n] {
 			c := game.CHUNKS[p.chunk]
 			switch c.kind {
 			case .Checkpoint:
 				checkpoints += 1
-				testing.expectf(t, game.CHUNKS[placed[k + 1].chunk].kind == .Intro, "seed %v: the shrine right after the checkpoint", seed)
+				zi += 1
+				if zones[zi] == .Cliffs do testing.expectf(t, placed[k + 1].chunk == shrine, "seed %v: the shrine right after the checkpoint", seed)
 			case .Intro:
-				shrines += 1
-				testing.expect(t, p.chunk == shrine, "the disc shrine")
-				zone = .Cliffs
+				if zones[zi] == .Cliffs do shrines += 1
+				if zones[zi] == .Cliffs do testing.expect(t, p.chunk == shrine, "the disc shrine, at the Cliffs")
+				else do testing.expect(t, c.zone == zones[zi], "the zone's own door")
+			case .Outro:
+				testing.expect(t, c.zone == zones[zi], "the zone's own exit")
 			case .Plain:
-				testing.expectf(t, c.zone == .Any || c.zone == zone, "seed %v: %v in the %v", seed, c.name, zone)
+				testing.expectf(t, c.zone == .Any || c.zone == zones[zi], "seed %v: %v in the %v", seed, c.name, zones[zi])
+				if c.zone == zones[zi] do own[zi] += 1
 			case .Start, .Goal:
 			}
 		}
-		testing.expectf(t, shrines == 1 && checkpoints == 1, "seed %v: one shrine, one checkpoint", seed)
+		testing.expectf(t, shrines == 1 && checkpoints == len(zones) - 1, "seed %v: one shrine, a checkpoint between zones", seed)
+		// Mostly the zone's own chunks (at most LEVEL_GENERIC_MAX generic ones).
+		for k in own do testing.expectf(t, k >= game.LEVEL_PLAIN_PER_ZONE - game.LEVEL_GENERIC_MAX, "seed %v: the zones' own chunks %v", seed, own)
 		testing.expect(t, game.CHUNKS[placed[n - 1].chunk].kind == .Goal, "ends at the goal")
 	}
 }

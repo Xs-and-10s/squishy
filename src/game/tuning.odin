@@ -393,6 +393,10 @@ Enemy_Tuning :: struct {
 	stun:       f32, // s after a hit
 	respawn:    f32, // s after defeat
 	contact_cd: f32, // s between bumps
+	fish_speed: f32, // u/s Nibbly (the Lake fish) swims after Squishy (in its water)...
+	fish_turn:  f32, // ...1/s, how quickly it turns toward him (low: it overshoots)...
+	fish_home:  f32, // ...and u/s it drifts home when he's out of its water
+	fish_stun:  f32, // s the Shock freezes one (it can't be defeated: escape)
 }
 
 Look_Tuning :: struct {
@@ -488,7 +492,7 @@ DEFAULT_TUNING :: Tuning {
 		max_speed = 22, air_control = 6, enter_keep = 1,
 		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
 	},
-	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4},
+	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4, fish_speed = 3.5, fish_turn = 2.5, fish_home = 1.5, fish_stun = 7},
 	look = {
 		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6, kick_stretch = 0.3, kick_foot_reach = 1.25, kick_foot_size = 2.5, kick_foot_time = 0.2, kick_hang = 1.4,
 		detail = 96, blobs = 8,

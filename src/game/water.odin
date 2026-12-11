@@ -136,7 +136,12 @@ shock :: proc(s: ^State) -> bool {
 		d := e.pos - b.pos
 		if linalg.length(d) - s.tuning.enemy.radius > r do continue
 		away := linalg.normalize0(d)
-		if e.spiked {
+		if e.fish {
+			// Frozen for a while (it can't be defeated: escape).
+			e.stun = max(e.stun, s.tuning.enemy.fish_stun)
+			e.vel = away * 1.5
+			e.flash = 0.15
+		} else if e.spiked {
 			e.stun = max(e.stun, wt.shock_stun)
 			e.vel += away * wt.shock_push
 		} else {

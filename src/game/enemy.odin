@@ -28,6 +28,7 @@ Enemy :: struct {
 	contact_cd: f32,
 	saw:        int, // the seesaw it's standing on (+1; 0 none)
 	ground:     bool, // standing on something (a knocked one skids only then)
+	fish:       bool, // a Lake fish (fish_tick): swims after you, can't be hurt
 }
 
 spawn_enemy :: proc(s: ^State, e: Enemy) {
@@ -59,6 +60,10 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 		e.stun = max(e.stun - dt, 0)
 		e.flash = max(e.flash - dt, 0)
 		e.contact_cd = max(e.contact_cd - dt, 0)
+		if e.fish {
+			fish_tick(s, &e, dt)
+			continue
+		}
 
 		e.vel.y += s.tuning.ball.gravity * dt
 		slipping := e.saw > 0 && seesaw_enemy(s, &e, dt)
@@ -104,6 +109,7 @@ enemy_max_hp :: proc(s: ^State, e: ^Enemy) -> int {
 hit_enemy :: proc(s: ^State, i: int, dir: Vec2) {
 	e := &s.enemies[i]
 	et := &s.tuning.enemy
+	if e.fish do return // (nothing hurts a fish)
 	e.hp -= 1
 	e.vel = dir * s.tuning.kick.enemy_knock + Vec2{0, -4}
 	e.stun = et.stun
@@ -125,7 +131,13 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 	if d >= ball_radius(s) + s.tuning.enemy.radius || d < 1e-5 do return
 	n := v / d
 	if e.contact_cd > 0 do return
+	if e.fish && e.stun > 0 do return // frozen: swim past it
 	e.contact_cd = s.tuning.enemy.contact_cd
+	if e.fish {
+		// Nothing you do hurts a fish; touching one hurts you.
+		bump_off(s, n)
+		return
+	}
 
 	idx := 0
 	for &other, i in s.enemies do if &other == e do idx = i
@@ -244,7 +256,7 @@ thump_land :: proc(s: ^State) {
 	buzz(s, .Thump_Land)
 	if kt.thump_radius <= 0 do return
 	for &e, i in s.enemies {
-		if !e.alive || e.spiked && !kt.thump_hits_spiked do continue
+		if !e.alive || e.fish || e.spiked && !kt.thump_hits_spiked do continue
 		gap := linalg.length(e.pos - s.ball.pos) - ball_radius(s) - s.tuning.enemy.radius
 		if gap > kt.thump_radius do continue
 		hit_enemy(s, i, linalg.normalize0(e.pos - s.ball.pos + {0, -0.5}))
@@ -261,4 +273,42 @@ bump_off :: proc(s: ^State, n: Vec2) {
 	b.burst_t = 0
 	b.vel = n * bt.bump + Vec2{0, -bt.bump * 0.5}
 	hurt(s)
+}
+
+/*
+Nibbly, the Lake fish (Mark's third enemy): it lives in one pool of water and swims
+after Squishy while he's in that water, turning slowly (enemy.fish_turn),
+so a quick dodge makes it overshoot. It can't be defeated: nothing hurts
+it, and touching it hurts you. The Shock freezes it for enemy.fish_stun s
+(frozen, it's harmless): the way past is to escape. Once you're out of its
+water it drifts home.
+*/
+fish_tick :: proc(s: ^State, e: ^Enemy, dt: f32) {
+	et := &s.tuning.enemy
+	b := &s.ball
+	w, ok := water_at(s, e.home)
+	if !ok {
+		e.alive = false // (no water: no fish)
+		return
+	}
+	if e.stun > 0 {
+		// Frozen: it stops dead where the Shock caught it.
+		e.vel -= e.vel * min(6 * dt, 1)
+	} else {
+		chase := in_rect(w, b.pos) && !s.life.dying
+		target := chase ? b.pos : e.home
+		to := target - e.pos
+		want := linalg.normalize0(to) * (chase ? et.fish_speed : min(et.fish_home, linalg.length(to) * 2))
+		if !chase && linalg.length(to) < 0.2 do want = {0, 0.25 * math.sin(f32(s.world_time) * 2)} // idling: a slow bob
+		e.vel += (want - e.vel) * min(et.fish_turn * dt, 1)
+		if abs(e.vel.x) > 0.3 do e.facing = math.sign(e.vel.x)
+	}
+	e.pos += e.vel * dt
+	// It stays under the surface, in its own water, out of the walls.
+	m := et.radius
+	e.pos.x = clamp(e.pos.x, w.x + m, w.x + w.w - m)
+	e.pos.y = clamp(e.pos.y, w.y + m * 1.2, w.y + w.h - m)
+	contacts: [MAX_CONTACTS]Contact
+	collide_circle(s, &e.pos, &e.vel, m, contacts[:], 0, 6)
+	touch_enemy(s, e)
 }

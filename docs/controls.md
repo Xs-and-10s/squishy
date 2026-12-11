@@ -766,10 +766,12 @@ and on the goal banner.
   followed by an easier one, the same chunk never comes twice running, and
   the floor stays within 14 u of the start's.
 - Chunks belong to a zone (`Zone`: Meadow, Cliffs, Lake, Storm) or to any.
-  A level runs the zones in order (`LEVEL_ZONES`: the Meadow, then the
-  Cliffs for now): each zone is 4 chunks and ends at a checkpoint (the
-  last one at the goal), each a step harder than the last. A zone's own
-  chunks are 3x likelier than the generic ones (`ZONE_WEIGHT`).
+  A level runs the zones in order (`LEVEL_ZONES`: the Meadow, the
+  Cliffs, then the Lake for now): each zone is 4 chunks and ends at a
+  checkpoint (the last one at the goal), each a step harder than the
+  last. A zone's own chunks are 3x likelier than the generic ones
+  (`ZONE_WEIGHT`), and a zone has at most one generic chunk
+  (`LEVEL_GENERIC_MAX`).
   Meadow chunks: a breakable wall, a Smoothie pair, a Smoothie on a mesa,
   a spring at the foot of a cliff, cloud steps over a pit, a semisolid
   climb, a crumbling bridge, and a wall climb (a cliff with a pillar
@@ -787,6 +789,33 @@ and on the goal banner.
   springs up two cliffs), spring gap (a spring throws you over a pit),
   cloud ladder, updraft cliff (13 u: go disc in the updraft and steer
   out over the top), wall chimney (wall jumps, no aids), crumble steps.
+- **The Lake** is one big body of water (Mark: less runner, more of what
+  the sandbox promised, SMW and Sonic underwater in Squishy's way). The
+  lake shore steps 6 u down into it, then four lake rooms (`Chunk.wet`:
+  water from the surface to `LAKE_BED`, 26 u deep, at both ends, so they
+  join; never one twice) and the lake exit, whose upwelling and fountain
+  throw you 6 u up onto the far bank. No generic chunks there, no air
+  meter. The rooms (each flippable; flows mirror):
+  - rock gate: a rock wall out of the water, too tall to jump: dive under.
+  - river tunnel: a shelf splits the lake; the river under it runs your
+    way at 8 u/s (a Sonic tube), two Nibblies patrol above. Flipped, the
+    river runs against you: go over the top.
+  - vortex garden: three vortices in a chain down to the gap under a wall.
+  - whirlpool drop: a whirlpool swings you down to its spout under the
+    wall; an upwelling past it brings you back up.
+  - shock gate: a wall all the way down, plugged with breakables at the
+    bottom: Shock it open (one Shock can freeze its Nibbly guard too).
+  - diving bell: swim under its wall into the air pocket, hop out and
+    double jump to the doorway in the rock wall. A Nibbly lurks over it.
+  Rock is drawn again over the water, so walls stay solid-looking.
+- **Nibbly**, the Lake fish (the Lake's enemy; `Enemy.fish` in the code), lives in one pool. While
+  Squishy is in its water it swims after him (`enemy.fish_speed` 3.5 u/s;
+  holding a direction swims 5, so you can outswim it), turning slowly
+  (`fish_turn`) so a quick dodge makes it overshoot. It can't be defeated
+  (Mark's call): nothing hurts it, and touching it hurts you. The Shock
+  freezes it for `fish_stun` (7 s): pale, still, its eye an x, sparks on
+  it, flickering as it thaws. Frozen, it's harmless: swim past. Out of
+  its water it drifts home (`fish_home`). Kicks never target one.
 - Ground reaches down to the level's bottom; falling past it (a pit)
   splats you back to the last checkpoint.
 - Landing on a Smoothie from a jump or a fall defeats it and pops you off
