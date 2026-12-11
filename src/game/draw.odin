@@ -31,7 +31,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	gradient_rect(r, {0, 0}, s.screen, BG_TOP, BG_BOTTOM)
 	draw_grid(r, s)
 	draw_winds(r, s)
-	draw_solids(r, s)
+	if !s.run.stage do draw_solids(r, s) // (the title's stage is there, unseen: Squishy on nothing)
 	draw_blocks(r, s)
 	draw_movers(r, s)
 	draw_weights(r, s)
@@ -49,17 +49,18 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		draw_goal_burst(r, s)
 	}
 	draw_splat(r, s)
-	draw_water(r, s)
+	if !s.run.stage do draw_water(r, s)
 	draw_flows(r, s)
 	draw_shock(r, s)
 	draw_fade(r, s)
 	if pixelated do pixel_end(s, r)
 	s.camera = cam
 	draw_wall_hints(r, s) // crisp, over the pixelated scene: its words must read
-	draw_health(r, s)
+	if s.run.mode == .Play || s.run.mode == .Paused do draw_health(r, s)
 	draw_level_banner(r, s)
-	if s.tuning.debug_overlay do draw_overlay(r, s)
-	if s.tuning.debug_overlay do draw_tune(r, s)
+	draw_frame(r, s) // the HUD, or a menu (frame.odin)
+	if s.tuning.debug_overlay && s.run.mode == .Play do draw_overlay(r, s)
+	if s.tuning.debug_overlay && s.run.mode == .Play do draw_tune(r, s)
 	sdl.RenderPresent(r)
 }
 

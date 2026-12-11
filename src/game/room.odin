@@ -81,6 +81,10 @@ Room :: struct {
 }
 
 build_room :: proc(s: ^State) {
+	if s.run.stage {
+		build_stage(s) // the title's (demo.odin)
+		return
+	}
 	if s.level.on {
 		build_level(s)
 		return

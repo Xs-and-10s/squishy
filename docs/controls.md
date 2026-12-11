@@ -713,6 +713,38 @@ The synth's bit-crusher goes with it: `sound.crush` 0.75 (Mark's pick). The
 overlay's **CRU** button (under H2O) cycles it 1, 0 (clean), 0.25, 0.5,
 0.75, with a sound so you hear the change.
 
+## The run frame (title, HUD, pause, end screen)
+
+`src/game/frame.odin`. The app opens on the **title**: the name, the seed
+the run will use, and the real Squishy on a little stage (a floor with a
+pool; `src/game/demo.odin`) showing his moves. He rests, does a move,
+rests, does the next: jump, duck, hops, a kick at a Smoothie that walks
+in, jump + flat disc, charge + dash, jump + Hang Tap + thump, a hit and
+heal (shrink, grow), strokes and sinking in the pool + the Shock, jump +
+Hang Tap + high jump, jump + vertical disc. The moves go through the same
+calls a player's gestures do. The stage's ground and water are there but not drawn, so he moves on nothing against the dark. Tap anywhere to play: he jumps, Hang Taps
+and air-dashes east off the screen, and the seed's run starts. **NEW
+SEED** rolls another; **SANDBOX** goes to the test rooms with the debug
+overlay on. No haptics play on the title. Sideways, the stage is on the
+left and the name and buttons on the right.
+
+- **HUD:** the health pips (top left), the run timer and zone (top
+  middle, under the island), and the **pause** button (top right; under
+  the debug buttons while they're up).
+- **The debug overlay is hidden in a run.** Three quick taps on the timer
+  bring it up (and three more hide it); F1 on desktop.
+- **Pause:** the world stops and goes quiet, and held thumbs are let go.
+  RESUME, RESTART (the same seed from the start), QUIT (to the title).
+- **End screen**, 1.2 s after the goal: the time (and NEW BEST or the best
+  for this seed, this session), the speed through the ring, splats,
+  enemies defeated, and the seed. PLAY AGAIN (same seed), NEW LEVEL,
+  TITLE.
+- Menus act on a lift over the button the touch went down on, and only
+  for touches that began after the menu opened, so a thumb still down
+  from play can't press anything.
+- Escape on desktop (Back on Android) pauses, resumes, and goes back to
+  the title; at the title it quits.
+
 ## The generated level (LVL)
 
 The vertical slice's level is built by a seeded generator from hand-made
@@ -755,8 +787,8 @@ and on the goal banner.
   through the ring while it's edge-on (it looks like a line, give or take:
   `GOAL_EDGE_ON`) to finish; past it while it looks like a full circle and
   it bounces you back off its face (with a flash), so try again. It brightens while it's
-  open. A Hang Tap slows its turning too. The banner shows your time, how
-  fast you went through, and the seed.
+  open. A Hang Tap slows its turning too. GOAL! shows, then the end screen
+  (below).
 - Checkpoints are stone doorways seen half side-on: two posts and a
   lintel. Go through between the posts (in front of the back one, behind
   the near one). You can stand on the lintel, and landing on it doesn't

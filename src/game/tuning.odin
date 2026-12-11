@@ -452,7 +452,7 @@ DEFAULT_TUNING :: Tuning {
 	neutral_pt       = 30,
 	neutral_speed_pt = 3,
 	neutral_lead     = 0.15,
-	debug_overlay    = true,
+	debug_overlay    = false,
 	haptics          = true,
 	sounds           = true,
 	sound            = {volume = 0.8, roll = 0.5, air = 1, drone = 0.09, rain = 1, rain_drops = 30, rain_near = 10, slow_muffle = 1400, slow_pitch = 0.85, water_muffle = 900, crush = 0.75},

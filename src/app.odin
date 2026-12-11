@@ -97,6 +97,7 @@ app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.A
 
 	game.init(&app.game, game.load_tuning())
 	update_scale(app)
+	game.open_title(&app.game)
 	platform_init(app.window, &app.game)
 	audio_init(&app.audio, app.game.tuning.sound)
 
@@ -139,8 +140,8 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 	case .KEY_DOWN, .KEY_UP:
 		if event.type == .KEY_DOWN && !event.key.repeat {
 			switch event.key.key {
-			case sdl.K_ESCAPE, sdl.K_AC_BACK: // Escape on desktop, Back on Android
-				return .SUCCESS
+			case sdl.K_ESCAPE, sdl.K_AC_BACK: // Escape on desktop, Back on Android: pause, resume, back; quit from the title
+				if !game.back(&app.game) do return .SUCCESS
 			case sdl.K_F1: // touch / gesture overlay
 				app.game.tuning.debug_overlay = !app.game.tuning.debug_overlay
 			case sdl.K_R:

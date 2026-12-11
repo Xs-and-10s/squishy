@@ -524,15 +524,9 @@ draw_goal_burst :: proc(r: ^sdl.Renderer, s: ^State) {
 // the pixelated scene).
 draw_level_banner :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
-	if !lv.on || !lv.done do return
-	// Two short lines, so it fits a phone held upright.
-	msg := fmt.ctprintf("%.1fs @ %.0fu/s seed %v", lv.time, lv.pass_speed, lv.seed)
-	ts := text_scale(s) * 8 // px per character
-	w := f32(len(string(msg))) * ts
-	y := s.screen.y * 0.3
-	fill_rect(r, {s.screen.x * 0.5 - w * 0.5 - ts, y - ts}, {w + 2 * ts, 4.6 * ts}, {0, 0, 0, 0.55})
-	text(r, s, s.screen.x * 0.5 - 2 * ts, y, "GOAL", {1, 0.95, 0.55, 1})
-	text(r, s, s.screen.x * 0.5 - w * 0.5, y + 1.8 * ts, msg, {1, 0.95, 0.55, 1})
+	if !lv.on || !lv.done || s.run.mode != .Play do return
+	// Until the end screen (frame.odin) comes up.
+	text_mid(r, s, s.screen.x * 0.5, s.screen.y * 0.3, "GOAL!", 4, {1, 0.95, 0.55, 1})
 }
 
 _ :: linalg

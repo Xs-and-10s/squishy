@@ -12,6 +12,7 @@ DT :: f32(1.0 / 120.0)
 setup :: proc(pos: game.Vec2) -> ^game.State {
 	s := new(game.State)
 	game.init(s, game.DEFAULT_TUNING)
+	s.tuning.debug_overlay = true // (the sandbox's tests press its debug buttons)
 	s.ball.pos = pos
 	run(s, 0.1) // settle: contacts are known after a tick
 	return s

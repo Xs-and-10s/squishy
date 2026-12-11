@@ -209,6 +209,7 @@ State :: struct {
 	tune:        Tune, // the live tuning panel (tune.odin)
 	pixel:       Pixel_Target, // the pixelated look's low-res target (pixel.odin)
 	level:       Level, // the vertical slice's generated level (level.odin); off = the sandbox
+	run:         Run,   // the frame around it: title, pause, end screen (frame.odin)
 	stats:       struct {
 		kicks:     [Kick_Kind]int,
 		defeated:  int,
@@ -234,6 +235,13 @@ reset_ball :: proc(s: ^State) {
 
 update :: proc(s: ^State, dt: f64) {
 	s.frame_time += dt
+	if s.run.mode != .Play && s.run.mode != .Title {
+		// A menu is up: the world waits (and goes quiet).
+		s.accumulator = 0
+		s.bed = {}
+		tune_tick(s, f32(dt))
+		return
+	}
 	step := 1.0 / f64(s.tuning.sim_hz)
 	s.accumulator += dt
 	n := 0
@@ -248,6 +256,11 @@ update :: proc(s: ^State, dt: f64) {
 	}
 	look_update(s, f32(dt) * world_scale(s))
 	tune_tick(s, f32(dt))
+	if s.run.mode == .Title {
+		demo_tick(s, f32(dt)) // Squishy's moves (demo.odin)
+		if s.run.mode == .Title do s.camera = stage_camera(s)
+	}
+	frame_tick(s)
 }
 
 // How fast the world's clock runs: kick.hang_scale during a hang tap (heavy

@@ -42,7 +42,7 @@
   neutral_speed_pt: 3,    // at speed, the column for touches landing there is wider by this per u/s...
   neutral_lead: 0.15,     // ...and stretches this many s ahead of Squishy (where a thumb aiming at a
                           // moving Squishy lands)
-  debug_overlay: true,    // finger rings, move line, gesture/kick log (F1 on desktop)
+  debug_overlay: false,    // finger rings, move line, gesture/kick log, debug buttons (F1 on desktop; triple-tap the run timer; SANDBOX turns it on)
   haptics: true,          // iPhone only
   // The haptic vocabulary (haptics.odin): every event its own pattern.
   haptic: {
