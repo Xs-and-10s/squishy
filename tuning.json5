@@ -457,6 +457,12 @@
     trail: 5,             // ...this many (0 = none)...
     trail_gap: 0.03,      // ...this many s apart
     chain: true,          // air attacks in one airtime play rising tones (SMW-like)
+    goal_slow: 0.6,       // s of slow motion going through a Lollipop...
+    goal_slow_scale: 0.3, // ...at this speed
+    glint: 1,             // a Lollipop's glint as its open moment comes round (0 = none; level.odin)
+    flag: true,           // a checkered race-flag strip on the ground from the run-up to past the Lollipops
+    splash: 10,           // drops thrown going into or out of the water (water.odin)
+    water_wave: 1.5,      // pt the picture waves side to side while Squishy is underwater (pixel look only)
   },
   health: {
     hits: 2,              // hits you can take; the last sends you to the checkpoint

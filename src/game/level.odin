@@ -418,9 +418,10 @@ CHUNKS := [?]Chunk {
 		lake_room(c)
 		cb_ground(c, 10, 17, 22)
 		cb_solid(c, {30, -40, 2, 58}) // (down to y 18)
-		cb_flow(c, {kind = .Vortex, area = {3, 4, 8, 8}, spin = 6, core = 1.2, inflow = 1.2})
-		cb_flow(c, {kind = .Vortex, area = {14, 9, 8, 8}, spin = 6, core = 1.2, inflow = 1.2})
-		cb_flow(c, {kind = .Vortex, area = {21, 15, 7, 7}, spin = 6, core = 1.2, inflow = 1.2})
+		// (Mark: far stronger than at first, 6 / 1.2 / 1.2: he swam straight through.)
+		cb_flow(c, {kind = .Vortex, area = {3, 4, 8, 8}, spin = 10, core = 1.5, inflow = 3})
+		cb_flow(c, {kind = .Vortex, area = {14, 9, 8, 8}, spin = 10, core = 1.5, inflow = 3})
+		cb_flow(c, {kind = .Vortex, area = {21, 15, 7, 7}, spin = 10, core = 1.5, inflow = 3})
 		cb_fish(c, 36, 22)
 	}},
 	// A whirlpool swings you down to its spout, under the rock wall it
@@ -815,7 +816,8 @@ level_tick :: proc(s: ^State, dt: f32) {
 				lv.done, lv.done_at = true, s.frame_time
 				lv.pass_speed = linalg.length(s.ball.vel)
 			}
-			buzz(s, .Checkpoint)
+			buzz(s, .Fanfare, f32(lv.rings) / GOAL_RINGS) // (a bigger one for each)
+			goal_slow_mo(s)
 			note_input(s, "level: Lollipop %v (%v) in %.1f s at %.1f u/s", i + 1, lv.rings, lv.time, linalg.length(s.ball.vel))
 		} else if !lv.done {
 			// Into a ring's face: it bounces you back (and you try again).
@@ -847,11 +849,6 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on do return
 	k := px_per_u(s)
-	// The takeoff mark: a little lit strip in the ground (the triple's jump
-	// leaves from here, at critical speed).
-	arc := GOAL_ARC
-	mark := world_to_px(s, lv.ring_feet[0] - {arc[0].x + 0.4, 0})
-	fill_rect(r, mark, {0.8 * k, max(0.12 * k, thin_line(s))}, {1, 0.75, 0.9, 0.55 + 0.25 * math.sin(f32(s.frame_time) * 4)})
 	for i in 0 ..< GOAL_RINGS {
 		foot := world_to_px(s, lv.ring_feet[i])
 		ring := world_to_px(s, goal_ring_center(s, i))
@@ -861,6 +858,11 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 		wx := goal_ring_width(s, i)
 		if !lv.passed[i] && wx < GOAL_EDGE_ON do col = {0.75, 1, 1, 1} // open: brighter
 		if f32(s.frame_time - lv.miss_at) < 0.2 do col = {1, 1, 1, 1} // just bounced off: a flash
+		// The glint: as its open moment comes round, a star flashes on it.
+		if g := s.tuning.juice.glint; s.tuning.juice.on && g > 0 && !lv.passed[i] && wx < GOAL_EDGE_ON {
+			k2 := 1 - (wx - 0.12) / (GOAL_EDGE_ON - 0.12) // (0.12: its narrowest)
+			starburst(r, s, ring + {0, -GOAL_RING * k * 0.7}, 0.45 * k * g, 1.2 * k2 * k2)
+		}
 		N :: 32
 		prev: Vec2
 		for j in 0 ..= N {
@@ -869,6 +871,34 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 			if j > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
 			prev = p
 		}
+	}
+}
+
+GOAL_FLAG_LEAD :: 9 // u before the takeoff mark the checkered strip starts (the run-up: a warning to time the jump)
+GOAL_FLAG_TAIL :: 4 // u past the last Lollipop it ends
+
+// What's painted on the goal's ground (drawn after the rock, which is
+// drawn again over the water): the race flag, a black and white checkered
+// strip from the run-up to past the last Lollipop, and the takeoff mark, a
+// lit strip where the triple's jump leaves (at critical speed).
+draw_goal_ground :: proc(r: ^sdl.Renderer, s: ^State) {
+	lv := &s.level
+	if !lv.on || lv.ring_feet[0] == {} do return
+	arc := GOAL_ARC
+	k := px_per_u(s)
+	defer {
+		mark := world_to_px(s, lv.ring_feet[0] - {arc[0].x + 0.4, 0})
+		fill_rect(r, mark, {0.8 * k, max(0.12 * k, thin_line(s))}, {1, 0.75, 0.9, 0.55 + 0.25 * math.sin(f32(s.frame_time) * 4)})
+	}
+	if !s.tuning.juice.on || !s.tuning.juice.flag do return
+	x0 := lv.ring_feet[0].x - arc[0].x - GOAL_FLAG_LEAD
+	x1 := lv.ring_feet[GOAL_RINGS - 1].x + GOAL_FLAG_TAIL
+	y := lv.ring_feet[0].y
+	SQ :: 0.5 // u: a square
+	n := int((x1 - x0) / SQ)
+	for i in 0 ..< n do for row in 0 ..< 2 {
+		col := (i + row) % 2 == 0 ? [4]f32{0.95, 0.95, 0.95, 1} : [4]f32{0.08, 0.08, 0.1, 1}
+		fill_rect(r, world_to_px(s, {x0 + f32(i) * SQ, y + f32(row) * SQ}), {SQ * k + 0.5, SQ * k + 0.5}, col)
 	}
 }
 

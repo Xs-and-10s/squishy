@@ -71,6 +71,7 @@ Synth :: struct {
 	rng:      u32,
 	// Beds' own state.
 	roll_y, roll_y2, air_y, water_y, rumble_y: f32,
+	roll_env, roll_hp, roll_amp: f32, // the rolling patter's grain
 	drone_ph, drone_ph2, drone_ph3, drone_y, rumble_ph: f32,
 	shock_ph, shock_am, shock_y: f32,
 	rain_y, rain_y2, drop_env, drop_f, drop_ph: f32,
@@ -189,10 +190,20 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)
 		if t.music > 0 && (n.music > 0.0005 || b.music > 0) do mix += music_sample(sy, dt) * n.music * t.music
 
-		// Rolling: soft grit, brighter the faster you go.
+		// Rolling: goo on stone. A soft patter of tacky little contacts
+		// (short filtered grains, more of them the faster you go) over a
+		// faint low body; no whoosh (Mark: the old one was far too loud).
 		if n.roll > 0.001 {
-			sy.roll_y += lp_k(250 + 900 * n.roll) * (noise(sy) - sy.roll_y)
-			mix += sy.roll_y * t.roll * n.roll * 0.5
+			rate := 18 + 110 * n.roll // grains per s
+			if (noise(sy) * 0.5 + 0.5) < rate * dt {
+				sy.roll_env = 1
+				sy.roll_amp = 0.5 + 0.5 * (noise(sy) * 0.5 + 0.5)
+			}
+			sy.roll_env *= 1 - lp_k(260) // ~4 ms grains
+			g := noise(sy) * sy.roll_env * sy.roll_amp
+			sy.roll_hp += lp_k(700) * (g - sy.roll_hp) // (high-passed: a tick, not a thump)
+			sy.roll_y += lp_k(140) * (noise(sy) - sy.roll_y)
+			mix += ((g - sy.roll_hp) * 0.35 + sy.roll_y * 0.25) * t.roll * n.roll
 		}
 		// Ice: a thin, high hiss.
 		if n.roll_ice > 0.001 {

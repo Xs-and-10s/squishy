@@ -42,7 +42,8 @@ IMPACT_RINGS :: 8
 
 Impact :: struct {
 	stop:       f32, // s of freeze left
-	slow:       f32, // s of slow-mo left
+	slow:       f32, // s of slow-mo left...
+	slow_k:     f32, // ...at this speed (0 = juice.slow_scale)
 	shake:      f32, // u now
 	shake_full: f32, // ...at its start (it dies away linearly from there)
 	flash:      f32, // s left
@@ -74,7 +75,7 @@ impact :: proc(s: ^State, kind: Impact_Kind, at: Vec2, dir: Vec2 = {}) {
 	}
 	if stop > 0 && !s.life.dying {
 		im.stop = max(im.stop, stop)
-		im.slow = max(im.slow, jt.slow)
+		if im.slow < jt.slow do im.slow, im.slow_k = jt.slow, 0
 	}
 	if shake > im.shake {
 		im.shake, im.shake_full = shake, shake
@@ -84,6 +85,13 @@ impact :: proc(s: ^State, kind: Impact_Kind, at: Vec2, dir: Vec2 = {}) {
 		im.rings[im.ring_next] = {at = at, t = 0, big = big}
 		im.ring_next = (im.ring_next + 1) % IMPACT_RINGS
 	}
+}
+
+// Through a Lollipop: a slow-mo moment (juice.goal_slow s at goal_slow_scale).
+goal_slow_mo :: proc(s: ^State) {
+	jt := &s.tuning.juice
+	if !jt.on || jt.goal_slow <= 0 do return
+	s.impact.slow, s.impact.slow_k = jt.goal_slow, max(jt.goal_slow_scale, 0.01)
 }
 
 // Squishy was knocked back by a hit, along dir: the whole picture stretches
@@ -120,6 +128,7 @@ impact_tick :: proc(s: ^State, dt: f32) -> bool {
 		return true
 	}
 	im.slow = max(im.slow - dt, 0)
+	if im.slow == 0 do im.slow_k = 0
 	return false
 }
 
@@ -127,7 +136,7 @@ impact_tick :: proc(s: ^State, dt: f32) -> bool {
 impact_scale :: proc(s: ^State) -> f32 {
 	im := &s.impact
 	if im.stop > 0 do return 0
-	if im.slow > 0 do return clamp(s.tuning.juice.slow_scale, 0.01, 1)
+	if im.slow > 0 do return clamp(im.slow_k > 0 ? im.slow_k : s.tuning.juice.slow_scale, 0.01, 1)
 	return 1
 }
 

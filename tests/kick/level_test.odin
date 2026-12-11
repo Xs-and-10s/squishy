@@ -391,7 +391,7 @@ goal_triple_lollipop :: proc(t: ^testing.T) {
 		arrive := game.GOAL_ARRIVE
 		s.world_time = ring_time(0, true) - f64(arrive[0]) + early
 		game.swipe(s, {0, -1}, {len = 1000})
-		run(s, 2)
+		run(s, 3) // (the Lollipop's slow-mo stretches it)
 		s.key_move = 0
 		return s.level.rings
 	}

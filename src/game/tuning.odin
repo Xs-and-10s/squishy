@@ -201,6 +201,12 @@ Juice_Tuning :: struct {
 	trail:        f32,  // ...this many (0 = none)...
 	trail_gap:    f32,  // ...this many s apart
 	chain:        bool, // air attacks in one airtime play rising tones (SMW-like)
+	goal_slow:    f32,  // s of slow motion going through a Lollipop...
+	goal_slow_scale: f32, // ...at this speed
+	glint:        f32,  // a Lollipop's glint as its open moment comes round (0 = none; level.odin)
+	flag:         bool, // a checkered race-flag strip on the ground from the run-up to past the Lollipops
+	splash:       f32,  // drops thrown going into or out of the water (water.odin)
+	water_wave:   f32,  // pt the picture waves side to side while Squishy is underwater (pixel look only)
 }
 
 // Swimming (water.odin).
@@ -571,6 +577,7 @@ DEFAULT_TUNING :: Tuning {
 		flash = 0.3, flash_time = 0.06, squash = 0.05, squash_time = 0.2, ring = 1.6, ring_time = 0.15,
 		bits = 6, pop_bits = 14, corpses = true, corpse_flat = 0.12, fish_float = 0.8, bubbles = 2.5, zap = 0.7,
 		kick_into = 0.5, kick_star = 0.22, kick_star_time = 0.14, trail_speed = 13, trail = 5, trail_gap = 0.03, chain = true,
+		goal_slow = 0.6, goal_slow_scale = 0.3, glint = 1, flag = true, splash = 10, water_wave = 1.5,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,

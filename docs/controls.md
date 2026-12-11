@@ -743,6 +743,28 @@ Under `juice`, off with JUI.
   enemy (stomp, air kick, thump, dash, double-jump ram) plays a note a step
   up the major scale from C5. Landing starts over; the Shock doesn't count.
 
+## Goal and world (juice pass 2, part 4)
+
+Under `juice`, off with JUI.
+
+- **Lollipop glint:** a star flashes on a Lollipop while it's open (`glint`).
+- **Fanfare:** each Lollipop gone through plays a trumpet ta-ta-ta-TAAA, a
+  third higher for each in the run; the triple adds a trill on top.
+- **Lollipop slow-mo:** `goal_slow` 0.6 s at `goal_slow_scale` 0.3.
+- **Race flag** (`flag`): a black and white checkered strip on the ground from
+  `GOAL_FLAG_LEAD` 9 u before the takeoff mark to 4 u past the last Lollipop.
+  (The takeoff mark is drawn over the rock again: the Lake's redrawn rock had
+  hidden it.)
+- **Splash:** `splash` 10 drops thrown out of the water at whichever side he
+  crosses, going in or out (sideways at an air pocket), with a lighter sound
+  coming out.
+- **Underwater waves:** while Squishy is in water the picture waves side to
+  side, strip by strip (`water_wave` 1.5 pt; pixel look only).
+- **Vortex:** far stronger in the vortex garden (spin 10, core 1.5, inflow 3;
+  was 6 / 1.2 / 1.2), with foam spiralling in and a dark, pulsing eye.
+- **Rolling sound:** the whoosh is gone. It's a soft patter of tacky little
+  contacts, more the faster you go, over a faint low body.
+
 ## Live tuning (TUN)
 
 The debug overlay's TUN button opens a live tuning panel for the movement

@@ -68,6 +68,7 @@ Buzz :: enum u8 {
 	Pierce,       // a Hang Tap dash plows through an enemy (juice.odin)
 	Fruit_Pop,    // a defeated enemy pops like a fruit (deaths.odin)
 	Chain,        // an air-attack chain's next link (flair.odin; scale = link / 16)
+	Fanfare,      // through a Lollipop: a trumpet trill (scale = Lollipops / 3)
 }
 
 // One tap or buzz, at strength.
@@ -196,6 +197,12 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 	case .Rain_Start:
 		// Far thunder.
 		haptic(s, 0.3, 0.05, 0.05, 0.4)
+	case .Fanfare:
+		// Ta-da: three quick taps and a held swell.
+		haptic(s, 0.5, 0.8)
+		haptic(s, 0.6, 0.85, 0.09)
+		haptic(s, 0.8, 0.9, 0.18)
+		haptic(s, 0.5 + 0.4 * k, 0.4, 0.27, 0.2)
 	case .Chain:
 		// A bright tick, crisper up the chain.
 		haptic(s, 0.3 + 0.3 * k, 0.95)
