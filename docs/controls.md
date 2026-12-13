@@ -874,8 +874,8 @@ Bot tests: `tests/kick/zone1_test.odin`.
 **Zone 2, the Cliffs' lessons** (the disc and the dashes): the **shrine
 well** (the disc's shrine at the foot of a slick well with an updraft: go
 flat and ride it out, 17 u up); the **crawl wall** (climb over, or duck
-and slide through the 0.7 u crawlway: the shortcut); the **low roof
-canyon** (an 8 u canyon under hanging spikes: hop, Hang Tap, dash E under
+and slide through the 0.7 u crawlway: the shortcut); a post; the **low roof
+canyon** (a 6 u canyon under hanging spikes: hop, Hang Tap, dash E under
 them; fall in and the near wall climbs back out; its spikes run on past
 the far lip and down the far wall under it, which closes Mark's fast
 roll-off-and-double-jump skip); a post; the **canyon

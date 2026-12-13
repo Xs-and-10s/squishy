@@ -12,7 +12,7 @@ import game "../../src/game"
 @(test)
 zone2_is_the_lessons :: proc(t: ^testing.T) {
 	a, n := game.level_plan(game.MAIN_RUN)
-	want := []string{"shrine well", "crawl wall", "low roof canyon", "cliff post", "canyon glide", "cliff post", "dash wall", "smoothie drop", "cliff post", "wind bridge", "checkpoint"}
+	want := []string{"shrine well", "crawl wall", "cliff post", "low roof canyon", "cliff post", "canyon glide", "cliff post", "dash wall", "smoothie drop", "cliff post", "wind bridge", "checkpoint"}
 	first := -1
 	for p, i in a[:n] do if game.CHUNKS[p.chunk].name == "shrine well" {
 		first = i
@@ -91,6 +91,8 @@ zone2_crawl_wall :: proc(t: ^testing.T) {
 	testing.expect(t, z1_roll(s, x0, y0, 14, 3) == false, "a roll doesn't fit under")
 }
 
+CANYON_TAKEOFFS := []f32{10.5, 11, 11.5, 12, 12.5, 13, 13.5} // (3 u of runway to hop from)
+
 // [11 air dash] The low roof canyon: a hop and a Hang Tap dash E fly under
 // the spikes; rolling, a critical hop and the basic bot don't get across.
 @(test)
@@ -105,7 +107,7 @@ zone2_low_roof_canyon :: proc(t: ^testing.T) {
 	}
 	x0, y0 := teach_with(s, "low roof canyon")
 	testing.expect(t, !basic_bot(s, x0, y0, 10), "the basic bot can't get across")
-	for to in ([]f32{12, 13, 13.5}) {
+	for to in CANYON_TAKEOFFS {
 		x0, y0 = teach_with(s, "low roof canyon")
 		hopped, dashed, ok := false, false, false
 		for tt := f32(0); tt < 6 && !ok; tt += DT {

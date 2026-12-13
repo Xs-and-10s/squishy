@@ -883,7 +883,7 @@ DASH_ROOF :: 1.6 // u from the dash pit's floor to its roof (its spikes reach do
 DASH_GAP :: 3.0 // u across the dash pit
 // Zone 2's.
 CRAWL_H :: 0.7 // u: the crawlway under the crawl wall
-CANYON_W :: 8 // u across the low-roof canyon
+CANYON_W :: 6 // u across the low-roof canyon (Mark: 8 was too hard)
 CANYON_ROOF :: 2.7 // u from its floors to its roof (the spikes reach down to 2.25)
 CANYON_LIP :: 3.0 // u of spikes down its far wall from the lip
 DROP_X :: 12 // u into the smoothie drop: its Smoothie's post...
@@ -907,7 +907,7 @@ LEVEL_RUN := [?]Run_Step{
 	{name = "post"}, {name = "dash pit"}, {name = "charge shaft"}, {name = "hatch"}, {name = "thump pit"},
 	{name = "checkpoint"},
 	// Zone 2, the Cliffs: the disc and the dashes.
-	{name = "shrine well"}, {name = "crawl wall"}, {name = "low roof canyon"},
+	{name = "shrine well"}, {name = "crawl wall"}, {name = "cliff post"}, {name = "low roof canyon"},
 	{name = "cliff post"}, {name = "canyon glide"},
 	{name = "cliff post"}, {name = "dash wall"}, {name = "smoothie drop"},
 	{name = "cliff post"}, {name = "wind bridge"},
