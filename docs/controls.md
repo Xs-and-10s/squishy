@@ -924,6 +924,12 @@ banded stone three rows deep: thump, pop, Hang Tap, thump); the storm post;
 the wind shaft; the ghost stairs (their cliff is slick now); the storm
 deck; the storm lift. Bot tests: `tests/kick/zone4_test.odin`.
 
+**Thump onto a spring** (Mark's idea): a super spring, `blocks.spring_thump`
+34 (about 20 u straight up, past the boost's 13), and like every bounce your
+air moves come back, Hang Tap included. In the thump door, once the lid is
+gone, it gets you up the cliff alone (the boost and a Hang Tap N still
+work too).
+
 **A thump digs a hole you fit**: a thump now hits every breakable or
 strong block your width lands on, not just the ones touched, so a dig
 never leaves a one-block hole you'd snag on.

@@ -252,3 +252,36 @@ zone4_thump_door :: proc(t: ^testing.T) {
 	testing.expect(t, !past_chunk(s, x0, y0) && s.ball.pos.y > y0 - game.THUMP_UP, "off the lid, a jump and a double jump: short")
 }
 
+
+// [springs] A thump onto a spring (Mark's idea): a super spring, about 20 u
+// straight up (higher than the boost), and the Hang Tap's back. In the
+// thump door, with the lid gone, it gets you up the cliff on its own.
+@(test)
+zone4_thump_spring :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	x0, y0 := teach_with(s, "thump door")
+	s.room.channel[.Purple] = true // (the plate's thumped: the lid's gone)
+	run(s, 0.1)
+	s.ball.pos, s.ball.vel = {x0 + 17.5, y0 - 6}, {}
+	run(s, 0.1)
+	game.start_hang(s)
+	game.handle_gesture(s, {kind = .Swipe, dir = {0, 1}, len = 1000})
+	top := s.ball.pos.y
+	bounced := false
+	for i := 0; i < 240; i += 1 {
+		game.tick(s, DT)
+		if s.ball.vel.y < -5 do bounced = true
+		if bounced {
+			top = min(top, s.ball.pos.y)
+			if s.ball.vel.y > 0 do break
+		}
+	}
+	h := y0 - 0.5 - top
+	testing.expectf(t, h > 18 && h < 23, "a thump onto the spring: about 20 u up (%v)", h)
+	testing.expect(t, !s.ball.used_hang, "the Hang Tap's back")
+	s.key_move = 1
+	run(s, 1.5)
+	s.key_move = 0
+	testing.expectf(t, past_chunk(s, x0, y0), "and over the cliff (at %v)", s.ball.pos - {x0, y0})
+}
