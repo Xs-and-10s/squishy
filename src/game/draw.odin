@@ -211,9 +211,13 @@ draw_wall_hints :: proc(r: ^sdl.Renderer, s: ^State) {
 	}
 	// Stacked on the open side, each labelled underneath.
 	ts := text_scale(s) * 8 // px per character
+	// Climb: a swipe up (or S); with kick.up_climbs off, only S, so the
+	// arrow points down.
 	base := c + {-sd * 1.3 * k, -1.6 * k}
-	arrow(r, base, {0, 1}, 0.8 * k, w, col)
+	if s.tuning.kick.up_climbs do arrow(r, base + {0, 0.8 * k}, {0, -1}, 0.8 * k, w, col)
+	else do arrow(r, base, {0, 1}, 0.8 * k, w, col)
 	text(r, s, base.x - 2.5 * ts, base.y + 0.9 * k, "climb", col)
+	if s.ball.grounded do return // (on the ground: climb, by jumping up it; the leap is for the air)
 	base2 := base + {0, 1.9 * k}
 	d2 := linalg.normalize(Vec2{sd, 1})
 	arrow(r, base2 - d2 * 0.4 * k, d2, 0.8 * k, w, col)

@@ -35,6 +35,8 @@ level_zones_in_order :: proc(t: ^testing.T) {
 				testing.expectf(t, c.zone == .Any || c.zone == zones[zi], "seed %v: %v in the %v", seed, c.name, zones[zi])
 				if c.zone == zones[zi] do own[zi] += 1
 			case .Start, .Goal:
+			case .Lesson:
+				testing.expectf(t, false, "seed %v: a main-run lesson (%v) in a remix", seed, c.name)
 			}
 		}
 		testing.expectf(t, shrines == 1 && checkpoints == len(zones) - 1, "seed %v: one shrine, a checkpoint between zones", seed)

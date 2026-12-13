@@ -21,6 +21,8 @@ behind it are solved so the game hits the new value:
 	run speed, time    ball.run_max, ball.run_accel (time to run speed)
 	stop distance      ball.ground_friction (letting go at run speed)
 	turn time          ball.air_brake (air turnaround at air_max)
+	swing reach        ball.air_accel (the wall swing: off a wall's bottom end,
+	                   holding into it, how far under it you get by 3 u down)
 
 A change keeps everything else you can feel where it was: a floatier jump
 time re-solves gravity and then every launch speed, so all the heights
@@ -44,6 +46,7 @@ Feel :: enum u8 {
 	Run_Time,
 	Stop_Distance,
 	Turn_Time,
+	Swing_Reach,
 }
 
 FEEL_NAMES := [Feel]string {
@@ -62,6 +65,7 @@ FEEL_NAMES := [Feel]string {
 	.Run_Time        = "run time",
 	.Stop_Distance   = "stop distance",
 	.Turn_Time       = "turn time",
+	.Swing_Reach     = "swing reach",
 }
 
 // Units, as shown.
@@ -69,6 +73,7 @@ FEEL_UNITS := [Feel]string {
 	.Jump_Height = "u", .Jump_Time = "s", .Fall_Weight = "x", .Hop_Height = "u", .Double_Height = "u",
 	.Super_Height = "u", .Critical_Height = "u", .Hang_Height = "u", .Climb_Height = "u",
 	.Roll_Speed = "u/s", .Roll_Time = "s", .Run_Speed = "u/s", .Run_Time = "s", .Stop_Distance = "u", .Turn_Time = "s",
+	.Swing_Reach = "u",
 }
 
 // − / + steps.
@@ -76,7 +81,7 @@ FEEL_STEPS := [Feel]f32 {
 	.Jump_Height = 0.25, .Jump_Time = 0.02, .Fall_Weight = 0.05, .Hop_Height = 0.25,
 	.Double_Height = 0.25, .Super_Height = 0.25, .Critical_Height = 0.25, .Hang_Height = 0.25,
 	.Climb_Height = 0.1, .Roll_Speed = 0.5, .Roll_Time = 0.02, .Run_Speed = 0.5, .Run_Time = 0.05,
-	.Stop_Distance = 0.25, .Turn_Time = 0.02,
+	.Stop_Distance = 0.25, .Turn_Time = 0.02, .Swing_Reach = 0.1,
 }
 
 @(private = "file")
@@ -180,6 +185,21 @@ feel_measure :: proc(t: Tuning, f: Feel) -> f32 {
 			if s.ball.vel.x <= -bt.air_max + 0.05 do break
 		}
 		return tt
+	case .Swing_Reach:
+		// Sliding down a wall that ends in mid-air (its face at x 0, its
+		// end at y 10), holding into it: how far under it you've swung by
+		// 3 u below its end.
+		s := flat_state(t)
+		defer free(s)
+		add_solid(&s.room, {-4, 0, 4, 10})
+		refresh_live(&s.room)
+		s.ball.pos, s.ball.vel, s.ball.grounded = {bt.radius, 6}, {0, bt.wall_slide}, false
+		s.key_move = -1
+		for _ in 0 ..< t.sim_hz * 5 {
+			tick(s, dt_of(t))
+			if s.ball.pos.y >= 13 || s.ball.grounded do break
+		}
+		return -s.ball.pos.x
 	}
 	return 0
 }
@@ -199,6 +219,7 @@ feel_knob :: proc(t: ^Tuning, f: Feel) -> (p: ^f32, lo, hi: f32) {
 	case .Run_Time:        return &t.ball.run_accel, 0.05, 400
 	case .Stop_Distance:   return &t.ball.ground_friction, 0.5, 1000
 	case .Turn_Time:       return &t.ball.air_brake, 1, 3000
+	case .Swing_Reach:     return &t.ball.air_accel, 1, 400
 	case .Jump_Time:       return &t.ball.gravity, 5, 300
 	case .Fall_Weight:     return &t.ball.fall_gravity, 0.1, 5
 	case .Roll_Speed:      return &t.ball.roll_max, 0.5, 60
@@ -245,12 +266,12 @@ feel_set :: proc(t: ^Tuning, f: Feel, value: f32) {
 	case .Jump_Time:
 		solve_feel(t, .Jump_Time, value, before[.Jump_Height])
 	case .Jump_Height, .Hop_Height, .Double_Height, .Super_Height, .Critical_Height, .Hang_Height,
-	     .Climb_Height, .Roll_Time, .Run_Time, .Stop_Distance, .Turn_Time:
+	     .Climb_Height, .Roll_Time, .Run_Time, .Stop_Distance, .Turn_Time, .Swing_Reach:
 		solve_feel(t, f, value)
 		before[f] = value
 	}
 	// Everything else back where it was.
-	keep := [?]Feel{.Jump_Height, .Hop_Height, .Double_Height, .Super_Height, .Critical_Height, .Hang_Height, .Climb_Height, .Roll_Time, .Run_Time, .Stop_Distance}
+	keep := [?]Feel{.Jump_Height, .Hop_Height, .Double_Height, .Super_Height, .Critical_Height, .Hang_Height, .Climb_Height, .Roll_Time, .Run_Time, .Stop_Distance, .Swing_Reach}
 	for g in keep {
 		if g == f do continue
 		if abs(feel_measure(t^, g) - before[g]) > 0.01 do solve_feel(t, g, before[g])
@@ -273,7 +294,7 @@ feel_solved :: proc(name: string) -> bool {
 	switch name {
 	case "kick.full_jump_speed", "ball.gravity", "ball.fall_gravity", "kick.ground_speed", "kick.double_jump_speed",
 	     "kick.super_jump", "ball.critical_jump", "kick.hang_high_carry", "kick.samewall_up", "ball.roll_max",
-	     "ball.roll_accel", "ball.run_max", "ball.run_accel", "ball.ground_friction", "ball.air_brake":
+	     "ball.roll_accel", "ball.run_max", "ball.run_accel", "ball.ground_friction", "ball.air_brake", "ball.air_accel":
 		return true
 	}
 	return false

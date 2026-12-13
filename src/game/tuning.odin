@@ -91,6 +91,7 @@ Block_Tuning :: struct {
 	bumper_speed:   f32, // ...then carrying on at this
 	rain_time:      f32, // s a dark cloud rains after you land on it (and while you stand there)...
 	rain_speed:     f32, // ...a downdraft this fast (u/s) down to the first solid below
+	kicker_up:      f32, // u/s up a kicker pad throws you (at critical speed; level.odin's runway shelf is built for it)
 	strong_pop:     f32, // u/s a strong block pops you back off it when an attack breaks it (the attack ends)
 }
 
@@ -394,6 +395,7 @@ Kick_Tuning :: struct {
 	wall_coyote:    f32, // s after leaving a wall (not by jumping) that a wall jump still works
 	wall_stick:     f32, // s a wall holds you while you hold away from it (in the air)
 	wall_snap:      bool, // a same-wall jump puts you right against the wall first
+	up_climbs:      bool, // on a wall in the air, N climbs it too (a same-wall jump, like S), instead of the double jump
 	wall_flicks:    bool, // on a wall, a held thumb can flick S/SE/SW (wall jumps without lifting)
 	wall_hints:     bool, // on a wall, faint arrows show the wall-jump swipes (rooms that allow it)
 	wall_aid_height: f32, // u: the glow and arrows only beside walls at least this tall (not platform edges)
@@ -537,7 +539,7 @@ DEFAULT_TUNING :: Tuning {
 		thump_speed = 32, thump_radius = 1.5, thump_hits_spiked = false,
 		attack_pop = 20, stomp_pop = 14, dash_pop_side = 7, plow_refreshes_hang = true, double_jump_attacks = true, double_jump_attacks_need_hang = true, air_dash_needs_hang = true,
 		samewall_up = 10.6, samewall_in = 2, oppo_up = 14, oppo_out = 10, wall_bounce = 12,
-		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false, ground_band_waits = true,
+		wall_coyote = 0.1, wall_stick = 0.15, wall_snap = true, up_climbs = true, wall_flicks = true, wall_hints = true, wall_aid_height = 3, hang_on_wall = false, ground_band_waits = true,
 		double_jump_speed = 18.8, double_jump_side = 8, dash_hits = true, enemy_refresh = true, dash_speed = 15, dash_time = 0.2,
 		ceiling_speed = 18,
 		enemy_knock = 14, enemy_recoil = 0, enemy_pop = 0, ram_recoil = 5, ram_pop = 9, slide_pop_speed = 3, slide_pop = 14,
@@ -572,7 +574,7 @@ DEFAULT_TUNING :: Tuning {
 		fountain_grip = 8, fountain_center = 6,
 		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, vortex_blow = 1.2, whirl_depth_cue = 0.15,
 	},
-	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8, strong_pop = 9},
+	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8, strong_pop = 9, kicker_up = 32},
 	movers = {
 		carry_x = 1, carry_up = 1, ride_delay = 0.25, ride_speed = 4, ride_return = 1,
 		raft_float = 0.4, raft_sink = 0.35, raft_sink_rate = 1.2, raft_bob = 0.08, raft_bob_period = 2.2, raft_drift = 0.8,

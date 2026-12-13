@@ -178,6 +178,7 @@
     wall_bounce: 12,
     wall_coyote: 0.1,     // s after drifting off a wall that a wall jump still works
     wall_stick: 0.15,     // s a wall holds you while you hold away from it
+    up_climbs: true,      // on a wall in the air, a swipe up climbs it too (like S), instead of the double jump
     wall_snap: true,      // a same-wall jump presses you right back against the wall
     wall_flicks: true,    // on a wall, a resting thumb can flick down (S/SE/SW) to wall-jump
     wall_hints: true,     // on a wall, faint arrows show the wall-jump swipes (climb, leap), in rooms
@@ -381,6 +382,7 @@
     bumper_speed: 15,     // ...then carrying on at this (straight away from its middle)
     rain_time: 4,         // s a dark cloud rains after you land on it (and while you stand there)...
     rain_speed: 8,        // ...a downdraft this fast down to the first solid below (pushes the disc, a rising ball)
+    kicker_up: 32,        // u/s up a kicker pad (Meadow) throws you when you cross it at critical speed
     strong_pop: 9,        // u/s a strong block (banded stone) pops you back when an attack breaks it: one block
                           // per hit, the attack ends, and your air moves come back (thump, pop, Hang Tap, thump)
   },

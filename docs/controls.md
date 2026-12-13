@@ -846,7 +846,36 @@ wind shaft) are always there. The app's title plays it by default and
 shows MAIN RUN. **REMIX** on the title (and on the end screen) rolls a
 seed for the generator below; on a remix the title shows REMIX <seed>
 and a **MAIN RUN** button goes back. Until the zone rebuilds land, the
-main run uses the slice's existing chunks. `tools/shot` `G0` builds it.
+main run uses the slice's existing chunks for zones 2 to 4. `tools/shot` `G0` builds it.
+
+**Zone 1, the Meadow's lessons** (`.Lesson` chunks: main run only, never in
+a remix). One teach spot per move, each safe to fail:
+burrow (roll out; a 1.3 u roof), the mesa and the rock you roll under;
+kerb ledge (a flick under a low roof, then a floating ledge only a full
+swipe reaches); Smoothie corridor (kick it: no room to jump); a post; plank room (S drops through); well (wall
+jumps); swing ledge (the **wall swing**: slide down an overhang's face
+holding into it and air control carries you under it onto the ledge;
+FEEL's **swing reach**, solved through `ball.air_accel`, guards it);
+island (double jump); runway shelf (the **kicker pad**: cross it at
+critical speed and it throws you up at `blocks.kicker_up` onto the shelf;
+slower, it's floor; its chevrons light gold when you're fast enough), then
+a Spiky; a post; the **dash pit** (Mark's idea: a 3 u gap with spikes on
+its floor, its far wall and the roof over it, 1.6 u up: rolling falls in,
+jumps rise into the roof's spikes; only the charged ground dash, flying
+flat, crosses); the **charge shaft** (Mark's idea: S through a plank under a
+low roof into a closed, slick room whose way out is 13.5 u up: a double
+jump or a super jump alone falls short, a super jump plus a double jump
+gets there; a Hang Tap N off a full jump does too, the expert's way); the **hatch** (a fast ghost block, open 0.04 s of every
+0.1 s: drawn as a blur in real time, as it is in a Hang Tap's slow-mo;
+jump, Hang Tap, swipe up as it opens); the thump pit (the zone's practice
+Lollipop, then thump through a breakable floor into zone 2).
+Bot tests: `tests/kick/zone1_test.odin`.
+
+**Climbing with up-swipes** (`kick.up_climbs`, on): in the air on a wall, a
+swipe up is a same-wall jump too, like S (Mark climbs with up-swipes), so
+a double jump beside a wall becomes a climb. The wall aids' climb arrow
+points up, and the hints show on the ground against a wall too (climb
+only; the leap is for the air).
 
 The vertical slice's level is built by a seeded generator from hand-made
 chunks (`src/game/level.odin`). The overlay's **LVL** button (right of LAB)
