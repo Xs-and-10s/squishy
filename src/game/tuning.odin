@@ -171,6 +171,10 @@ Logic_Tuning :: struct {
 	hurry_at:    f32, // s left when it hurries: the clock turns red...
 	hurry_tempo: f32, // ...and the music plays this much faster
 	disc_show:   bool, // taking the disc plays its show (show.odin): the controls go away for a moment
+	murals:      bool, // move murals (teach.odin): a pictogram of the move before each teach spot
+	ghost:       bool, // the ghost demo (teach.odin): a see-through Squishy acts the move out...
+	ghost_fails: int,  // ...after this many splats at a teach spot...
+	ghost_idle:  f32,  // ...or this many s there without getting past it
 }
 
 // Juice pass 2: impact (juice.odin). 0 turns an effect off.
@@ -586,7 +590,7 @@ DEFAULT_TUNING :: Tuning {
 		seesaw_slide = 0.5, seesaw_grip = 0.25, seesaw_thump_stick = 1.2, seesaw_enemy = 0.4, seesaw_slip = 18, seesaw_fling_omega = 2.5, seesaw_fling = 20, seesaw_fling_max = 30, seesaw_mass_power = 0.15, seesaw_slam = 0.16, weight_home_time = 3, seesaw_fling_out = 1.15,
 		raft_thump = 6, raft_land = 0.05, raft_spring = 80, raft_damp = 5, raft_dip_max = 0.6,
 	},
-	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5, time_limit = 600, hurry_at = 60, hurry_tempo = 1.25, disc_show = true},
+	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5, time_limit = 600, hurry_at = 60, hurry_tempo = 1.25, disc_show = true, murals = true, ghost = true, ghost_fails = 3, ghost_idle = 10},
 	juice = {
 		on = true, stop = 0.05, stop_kill = 0.08, stop_hurt = 0.1, slow = 0.12, slow_scale = 0.35,
 		shake_hit = 0.12, shake_kill = 0.2, shake_hurt = 0.3, shake_thump = 0.25, shake_hazard = 0.1, shake_time = 0.25, shake_hz = 18,

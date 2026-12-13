@@ -264,6 +264,7 @@ Debug_Button :: enum {
 	Level,   // build the vertical slice's level from a new seed (level.odin)
 	Juice,   // flip juice pass 2 on and off (juice.on), for an A/B
 	Zone,    // in a level: skip to the next zone's checkpoint (testing; the clock starts over)
+	Teach,   // cycle the teach aids (teach.odin): murals and ghost, murals, ghost, neither
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -278,6 +279,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
 	if b == .Level do return {s.safe[0] + 72 + DEBUG_BUTTON_PT + gap, 4, DEBUG_BUTTON_PT, 32} // right of LAB
 	if b == .Zone do return {s.safe[0] + 72 + 2 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of LVL
+	if b == .Teach do return {s.safe[0] + 72 + 3 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of ZON
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
@@ -305,6 +307,10 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		buzz(s, .Spring) // a sound to hear it on
 		return
 	}
+	if b == .Teach {
+		teach_cycle(s)
+		return
+	}
 	if b == .Juice {
 		s.tuning.juice.on = !s.tuning.juice.on
 		note_input(s, "debug: juice %s", s.tuning.juice.on ? "ON" : "off")
@@ -325,7 +331,7 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune, .Pixel, .Crush, .Ring, .Tint, .Juice:
+	case .Tune, .Pixel, .Crush, .Ring, .Tint, .Juice, .Teach:
 	case .Level:
 		begin_run(s, level_new_seed(s))
 	case .Zone:

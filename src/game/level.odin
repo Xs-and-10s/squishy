@@ -119,6 +119,7 @@ Level :: struct {
 	practice:   [MAX_PRACTICE]Practice,
 	practice_n: int,
 	practice_skip: bool, // (building: the lake exit has its own, so the next checkpoint doesn't)
+	teach:   Teach_State, // move murals and the ghost demo (teach.odin)
 }
 
 MAX_PRACTICE :: 4
@@ -1201,6 +1202,7 @@ build_level :: proc(s: ^State) {
 	merge_ground(r)
 	refresh_live(r)
 	lv.prev_x = r.start.x
+	teach_build(s)
 }
 
 // Ground pieces side by side at the same height become one (no seam to
@@ -1393,6 +1395,7 @@ level_tick :: proc(s: ^State, dt: f32) {
 	lv := &s.level
 	if !lv.on do return
 	if !lv.done && !lv.show.on do lv.time += dt // (the show stops the clock)
+	teach_tick(s, dt)
 	if lim := s.tuning.logic.time_limit; lim > 0 && !lv.done && lv.time >= lim && !lv.time_up {
 		lv.time_up = true
 		note_input(s, "level: time up")

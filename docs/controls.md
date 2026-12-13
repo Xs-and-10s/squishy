@@ -1122,3 +1122,11 @@ and on the goal banner.
   every chunk's steps and gaps are checked against the measured jump and
   run; and a bot that just holds right and jumps at what's ahead beats
   every difficulty 1 and 2 chunk, both ways round.
+
+## Move murals and the ghost demo (TCH)
+
+Two fallback teaching aids on the main run, to try out and then keep some, all or none of.
+
+- **Move murals.** A stone tablet in the background just before a teach spot, with pictograms and no words. A circle is Squishy, a dot is a touch, an arrow is a swipe (a doubled arrow is the double jump), a zigzag is a wiggle, rings are slow-mo (Hang Tap), a bolt is Shock, and a dot between panels means "then". There are 15 of them, from the plank room to the sealed grotto. The shrine well has none, because its disc show already teaches the disc.
+- **Ghost demo.** After `logic.ghost_fails` (3) splats at a teach spot, or `logic.ghost_idle` (10) s spent at one, a see-through Squishy acts out the move from the spot's start, with a touch ripple where the finger goes. It loops while you're at that spot. It's recorded by running the real game on a copy of the state, so it always shows a solve that works. The smoothie drop and the sealed grotto have murals only, with no ghost.
+- **TCH** (debug row, right of ZON) cycles through: both on, murals only, ghost only, and none. The toggles are `logic.murals` and `logic.ghost`.
