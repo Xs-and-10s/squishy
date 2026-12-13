@@ -31,5 +31,5 @@ frame_pace_steady :: proc(t: ^testing.T) {
 	before := s.tick
 	game.update(s, 2.0 / 60 + 0.0003)
 	testing.expect_value(t, s.tick - before, 4)
-	testing.expect_value(t, game.snap_frame(0.020, 60), 0.020) // far from a refresh: as measured
+	testing.expect_value(t, game.snap_frame(0.0255, 60), 0.0255) // far from a refresh: as measured
 }

@@ -581,8 +581,12 @@ set_screen :: proc(s: ^State, size: Vec2) {
 	}
 }
 
-// The audio delay, when the app knows it (debug overlay).
+// The audio delay, when the app knows it, and the frame pacing of the
+// last few seconds (debug overlay): "60Hz j1.2 d0 u0 w17" = jitter up to
+// 1.2 ms, no dropped frames, no uneven ones, the longest 17 ms.
 audio_note :: proc(s: ^State) -> string {
-	if s.audio_latency <= 0 do return ""
-	return fmt.tprintf("  audio %dms%s", int(s.audio_latency * 1000 + 0.5), s.audio_bluetooth ? " BT" : "")
+	f := &s.frame_stats
+	pace := fmt.tprintf("  %.0fHz j%.1f d%d u%d w%.0f", s.display_hz, f.shown[0] * 1000, int(f.shown[1]), int(f.shown[2]), f.shown_worst * 1000)
+	if s.audio_latency <= 0 do return pace
+	return fmt.tprintf("%s  audio %dms%s", pace, int(s.audio_latency * 1000 + 0.5), s.audio_bluetooth ? " BT" : "")
 }

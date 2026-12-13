@@ -193,6 +193,7 @@ State :: struct {
 	// Clock.
 	tick:        u64,
 	accumulator: f64,
+	frame_stats: Frame_Stats,
 	display_hz:  f64, // the screen's refresh rate (the app sets it; 0 = unknown): frame times snap to it
 	frame_time:  f64,
 	world_time:  f64, // the world's clock: slows with the hang tap (world_scale)
@@ -251,13 +252,45 @@ reset_ball :: proc(s: ^State) {
 // tick's edge every so often: 1 tick one frame, 3 the next, a visible
 // stutter (Mark, 2026-12-13). Snapped, a 60 Hz screen gets exactly 2 ticks
 // a frame; a really slow frame still counts as 2 (or 3...) refreshes.
-VSYNC_SNAP :: 0.0005 // s
+VSYNC_SNAP :: 0.25 // of a refresh: a frame measured within this of a whole number of them snaps
+// (on a phone the frame callback itself wanders by a ms or two: Mark still
+// saw hitches with 0.5 ms, 2026-12-13)
 
 snap_frame :: proc(dt, hz: f64) -> f64 {
 	if hz <= 0 do return dt
 	n := math.round(dt * hz)
-	if n >= 1 && abs(dt - n / hz) < VSYNC_SNAP do return n / hz
+	if n >= 1 && abs(dt - n / hz) < VSYNC_SNAP / hz do return n / hz
 	return dt
+}
+
+// Frame pacing, for the debug overlay: what the last few seconds' frames
+// looked like.
+Frame_Stats :: struct {
+	window:    f64, // s into this window (FRAME_WINDOW)
+	jitter:    f64, // the most a frame's measured time was off its snapped time (s)
+	hitches:   int, // frames longer than 1.5 refreshes (dropped)
+	uneven:    int, // frames that ran a different number of ticks than the one before
+	last_ticks: int,
+	shown:     [3]f64, // the last full window's jitter, hitches, uneven
+	worst:     f64, // the longest frame in the window (s)
+	shown_worst: f64,
+}
+
+FRAME_WINDOW :: 5 // s
+
+frame_stats_tick :: proc(s: ^State, dt_in, dt: f64, ticks: int) {
+	f := &s.frame_stats
+	f.window += dt_in
+	f.jitter = max(f.jitter, abs(dt_in - dt))
+	f.worst = max(f.worst, dt_in)
+	if s.display_hz > 0 && dt_in > 1.5 / s.display_hz do f.hitches += 1
+	if ticks != f.last_ticks do f.uneven += 1
+	f.last_ticks = ticks
+	if f.window >= FRAME_WINDOW {
+		f.shown = {f.jitter, f64(f.hitches), f64(f.uneven)}
+		f.shown_worst = f.worst
+		f.window, f.jitter, f.hitches, f.uneven, f.worst = 0, 0, 0, 0, 0
+	}
 }
 
 update :: proc(s: ^State, dt_in: f64) {
@@ -283,6 +316,7 @@ update :: proc(s: ^State, dt_in: f64) {
 			break
 		}
 	}
+	frame_stats_tick(s, dt_in, dt, n)
 	look_update(s, max(f32(dt) * world_scale(s), 1e-5)) // (a hit's freeze: the goo holds, but a kick's foot still shows)
 	tune_tick(s, f32(dt))
 	if s.run.mode == .Title {

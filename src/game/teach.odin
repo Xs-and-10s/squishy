@@ -162,6 +162,22 @@ Teach_State :: struct {
 	ripple_n: int,
 	play_t:   f32, // s into the playback
 	made_it:  bool, // the recording got past the spot (tests)
+	// A recording under way, a little each tick (so it never stalls a frame,
+	// Mark's stutter hunt, 2026-12-13): the world's copy it plays in, owned
+	// by the State whose address is rec_owner (a copied State leaves it be).
+	rec:       ^State,
+	rec_owner: ^State,
+	rec_spot:  int, // (+1)
+	run:       Ghost_Run, // (in the copy: where its script is)
+}
+
+GHOST_TICKS_PER_TICK :: 24 // the recording's sim ticks per game tick (all 15 s in ~0.6 s)
+
+// Drops a recording under way (this State's own only).
+ghost_drop :: proc(s: ^State) {
+	t := &s.level.teach
+	if t.rec != nil && t.rec_owner == s do free(t.rec)
+	t.rec, t.rec_owner, t.rec_spot = nil, nil, 0
 }
 
 teach_spot_of :: proc(name: string) -> int {
@@ -173,6 +189,7 @@ teach_spot_of :: proc(name: string) -> int {
 teach_build :: proc(s: ^State) {
 	t := &s.level.teach
 	sim := t.sim
+	ghost_drop(s)
 	t^ = {}
 	t.sim = sim
 	for p in s.level.placed[:s.level.n] {
@@ -201,6 +218,7 @@ teach_here :: proc(s: ^State) -> (spot, placed: int) {
 // the ghost once they're enough.
 teach_tick :: proc(s: ^State, dt: f32) {
 	t := &s.level.teach
+	if t.rec != nil && t.rec_owner != s do t.rec, t.rec_owner, t.rec_spot = nil, nil, 0 // (a copy: the recording's the original's)
 	if t.sim || !s.level.on || s.level.done do return
 	lt := &s.tuning.logic
 	here, placed := teach_here(s)
@@ -217,10 +235,26 @@ teach_tick :: proc(s: ^State, dt: f32) {
 	t.idle += dt
 	i := here - 1
 	if (t.fails[i] >= lt.ghost_fails && lt.ghost_fails > 0) || (t.idle >= lt.ghost_idle && lt.ghost_idle > 0) do t.unlocked += {i}
+	if t.rec != nil && t.rec_spot != here do ghost_drop(s) // (moved on)
 	if !lt.ghost || i not_in t.unlocked || len(TEACH_SPOTS[i].script) == 0 do return
 	if t.ghost != here {
-		ghost_record(s, i, placed)
-		t.play_t = 0
+		if t.rec == nil {
+			p := s.level.placed[placed]
+			t.rec, t.rec_owner, t.rec_spot = new(State), s, here
+			t.rec^ = s^
+			t.rec.level.teach.rec, t.rec.level.teach.rec_owner = nil, nil
+			ghost_start(t.rec, i, {p.x, p.y}, CHUNKS[p.chunk].w)
+		}
+		if done, ok := ghost_steps(t.rec, GHOST_TICKS_PER_TICK); done {
+			g := &t.rec.level.teach
+			t.frames, t.frame_n = g.frames, g.frame_n
+			t.ripples, t.ripple_n = g.ripples, g.ripple_n
+			t.ghost, t.made_it = here, ok
+			note_input(s, "teach: ghost for the %v (%v frames, %s)", TEACH_SPOTS[i].chunk, t.frame_n, ok ? "made it" : "fell short")
+			ghost_drop(s)
+			t.play_t = 0
+		}
+		return
 	}
 	t.play_t += dt
 }
@@ -234,6 +268,7 @@ ghost_record :: proc(s: ^State, spot, placed: int) {
 	g^ = s^
 	p := s.level.placed[placed]
 	c := CHUNKS[p.chunk]
+	g.level.teach.rec, g.level.teach.rec_owner = nil, nil
 	ok := ghost_play(g, spot, {p.x, p.y}, c.w)
 	t.frames, t.frame_n = g.level.teach.frames, g.level.teach.frame_n
 	t.ripples, t.ripple_n = g.level.teach.ripples, g.level.teach.ripple_n
@@ -245,7 +280,28 @@ ghost_record :: proc(s: ^State, spot, placed: int) {
 // and entry floor at o, w wide), recording the ghost into g's own teach
 // state. Returns true if it got past the chunk.
 ghost_play :: proc(g: ^State, spot: int, o: Vec2, w: f32) -> bool {
+	ghost_start(g, spot, o, w)
+	for {
+		if done, ok := ghost_steps(g, GHOST_FRAMES); done do return ok
+	}
+}
+
+// Where a recording's script is (between ghost_steps).
+Ghost_Run :: struct {
+	spot:          int,
+	o:             Vec2,
+	w:             f32,
+	k:             int,
+	move, cap, hover: f32,
+	climb_cool, waited: f32,
+	after:         int, // frames left once past (-1: not yet)
+}
+
+// Sets g (a copy of the world) up to record spot's ghost from its chunk's
+// left edge and entry floor at o (w wide).
+ghost_start :: proc(g: ^State, spot: int, o: Vec2, w: f32) {
 	t := &g.level.teach
+	t.run = {spot = spot, o = o, w = w, cap = -1, hover = -9999, after = -1}
 	t.sim = true
 	t.frame_n, t.ripple_n = 0, 0
 	g.level.show = {}
@@ -255,18 +311,26 @@ ghost_play :: proc(g: ^State, spot: int, o: Vec2, w: f32) -> bool {
 	g.key_move = 0
 	gestures.init(&g.recognizer, g.tuning.gestures)
 	g.camera = g.ball.pos
-	script := TEACH_SPOTS[spot].script
+}
+
+// Plays up to n ticks of g's recording. done once it's over: ok if it got
+// past the spot (it's recorded into g's own teach state).
+ghost_steps :: proc(g: ^State, n: int) -> (done, ok: bool) {
+	t := &g.level.teach
+	rn := &t.run
+	o, w := rn.o, rn.w
+	script := TEACH_SPOTS[rn.spot].script
 	dt := 1 / f32(g.tuning.sim_hz)
-	k := 0
-	move, cap, hover: f32 = 0, -1, -9999
-	climb_cool, waited: f32
-	after := -1 // frames left once past
-	for t.frame_n < GHOST_FRAMES {
+	k, move, cap, hover := rn.k, rn.move, rn.cap, rn.hover
+	climb_cool, waited, after := rn.climb_cool, rn.waited, rn.after
+	defer rn^ = {rn.spot, o, w, k, move, cap, hover, climb_cool, waited, after}
+	for _ in 0 ..< n {
+		if t.frame_n >= GHOST_FRAMES do return true, false
 		b := &g.ball
-		if g.life.dying do return false
+		if g.life.dying do return true, false
 		past := b.pos.x > o.x + w + 0.5
 		if past && after < 0 do after = int(0.4 / dt)
-		if after == 0 do return true
+		if after == 0 do return true, true
 		if after > 0 do after -= 1
 		// The script: acts at once, waits till they pass.
 		for k < len(script) {
@@ -352,7 +416,7 @@ ghost_play :: proc(g: ^State, spot: int, o: Vec2, w: f32) -> bool {
 		t.frames[t.frame_n] = {g.ball.pos, g.ball.form, g.ball.tilt, g.ball.hang_t > 0}
 		t.frame_n += 1
 	}
-	return false
+	return t.frame_n >= GHOST_FRAMES, false
 }
 
 // The TCH debug button: both, murals only, ghost only, neither, and round.
