@@ -6,12 +6,18 @@ the vocabulary without the game (16-bit mono, game.SYNTH_RATE).
 
 With "music": the zone tunes instead, each for 9 s, changing tune as a
 level does (fading through silence).
+
+	odin run tools/sfx -- <out.wav> [crush] form <zone> <parts> <secs>
+
+With "form": one zone's tune for secs, through the form given as parts and
+loops, e.g. "A4,B4,C2" (or "-" for the song's own form).
 */
 package sfx
 
 import "core:fmt"
 import "core:os"
 import "core:strconv"
+import "core:strings"
 
 import game "../../src/game"
 
@@ -23,6 +29,31 @@ main :: proc() {
 	game.synth_init(sy, t)
 	gap := game.SYNTH_RATE * 9 / 10
 	samples: [dynamic]i16
+	if len(os.args) > 6 && os.args[3] == "form" {
+		z := game.Zone.Meadow
+		switch os.args[4] {
+		case "cliffs": z = .Cliffs
+		case "lake":   z = .Lake
+		case "storm":  z = .Storm
+		}
+		if os.args[5] != "-" {
+			game.TUNES[z].form = {}
+			for part, i in strings.split(os.args[5], ",") {
+				p: game.Part = part[0] == 'B' ? .B : part[0] == 'C' ? .C : .A
+				n, _ := strconv.parse_int(part[1:])
+				game.TUNES[z].form[i] = {p, u8(n)}
+			}
+		}
+		secs, _ := strconv.parse_int(os.args[6])
+		sec := make([]f32, game.SYNTH_RATE)
+		sy.bed = {tune = f32(z), music = 1}
+		for _ in 0 ..< secs {
+			game.synth_render(sy, sec)
+			for x in sec do append(&samples, i16(clamp(x, -1, 1) * 32767))
+		}
+		write_wav(out, samples[:])
+		return
+	}
 	if len(os.args) > 3 && os.args[3] == "music" {
 		sec := make([]f32, game.SYNTH_RATE)
 		for z in ([]game.Zone{.Meadow, .Cliffs, .Lake, .Storm}) {

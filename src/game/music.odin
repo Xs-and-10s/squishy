@@ -14,6 +14,18 @@ The title plays the Meadow's tune; the sandbox plays none.
 
 R :: 99 // a rest
 
+// A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
+// loops each, round and round. A: the tune. B: with its harmony. C: the
+// tune much quieter, alone (a breather before A comes back).
+Part :: enum u8 {A, B, C}
+
+Form_Part :: struct {
+	part:  Part,
+	loops: u8, // (0: the form ends here)
+}
+
+C_LEVEL :: 0.3 // the lead in part C
+
 Song :: struct {
 	bpm:        f32,
 	root:       f32, // Hz of semitone 0
@@ -27,6 +39,8 @@ Song :: struct {
 	calypso:    bool, // bongos, conga and a shaker (CALYPSO) instead of the hat
 	melody:     [32]i8, // semitones from the root, a sixteenth each (R: rest)
 	bass_line:  [32]i8,
+	harmony:    [32]i8, // part B's second voice (a soft sine)
+	form:       [6]Form_Part, // (all zero: plain A, looped)
 }
 
 // Mark's picks (2026-12-11): the Meadow (and the title) plays "Dew", the
@@ -37,7 +51,10 @@ TUNES := [Zone]Song {
 	// (the raised fourth: wonder, not sweetness).
 	.Meadow = Song{bpm = 96, root = 523.25, lead = .Triangle, lead_decay = 0.5, bass = .Sine, bass_decay = 0.8,
 		melody = {0, R, 4, R, 6, R, 7, R, 11, R, R, 9, 7, R, R, R, 4, R, 6, R, 7, R, 9, R, 7, R, R, R, 2, R, 4, R},
-		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -22, R, R, R, -15, R, R, R, -22, R, R, R, -15, R, R, R}},
+		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -22, R, R, R, -15, R, R, R, -22, R, R, R, -15, R, R, R},
+		// Diatonic thirds under the tune (C lydian), the last one let ring.
+		harmony = {-3, R, 0, R, 2, R, 4, R, 7, R, R, 6, 4, R, R, R, 0, R, 2, R, 4, R, 6, R, 4, R, R, R, -1, R, 2, R},
+		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}},
 	// Dorian, a little heroic, a pulse lead.
 	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
 		melody = {0, R, 3, 5, 7, R, 5, 3, 0, R, R, -2, 0, R, 3, R, 5, R, 7, R, 10, R, 7, 5, 3, R, 5, R, 0, R, R, R},
@@ -83,6 +100,9 @@ Music :: struct {
 	lead_f, lead_ph, lead_env, lead_y, lead_g: f32,
 	bass_f, bass_ph, bass_env, bass_g: f32, // (_g: the env smoothed, so a note's start doesn't click)
 	hat_env, hat_y: f32,
+	harm_f, harm_ph, harm_env, harm_g: f32,
+	loop:       int, // loops played of the current form part...
+	part:       int, // ...which is this one (an index into the song's form)
 	drum_f, drum_ph, drum_env, shake_env, shake_y: f32,
 }
 
@@ -112,7 +132,20 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	step_len := 60 / tune.bpm / 4
 	m.clock += dt * (sy.bed.tempo > 0 ? sy.bed.tempo : 1)
 	if s := int(m.clock / step_len) % 32; s != m.step {
+		if s < m.step {
+			// Round the loop: on through the form.
+			m.loop += 1
+			if tune.form[m.part].loops > 0 && m.loop >= int(tune.form[m.part].loops) {
+				m.loop = 0
+				m.part += 1
+				if m.part >= len(tune.form) || tune.form[m.part].loops == 0 do m.part = 0
+			}
+		}
 		m.step = s
+		part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
+		if n := tune.harmony[s]; n != R && part == .B {
+			m.harm_f, m.harm_env = semi(tune.root, n), 1
+		}
 		if n := tune.melody[s]; n != R {
 			m.lead_f, m.lead_env = semi(tune.root, n), 1
 		}
@@ -144,8 +177,17 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			x = m.lead_y
 		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(250)
-		out += x * m.lead_g * 0.22
+		lvl: f32 = 1
+		if tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do lvl = C_LEVEL
+		out += x * m.lead_g * 0.22 * lvl
 		m.lead_env *= 1 - dt / max(tune.lead_decay, 0.01) * 2.5
+	}
+	if m.harm_env > 0.001 {
+		m.harm_ph += m.harm_f * dt
+		m.harm_ph -= math.floor(m.harm_ph)
+		m.harm_g += (m.harm_env - m.harm_g) * lp_k(250)
+		out += math.sin(math.TAU * m.harm_ph) * m.harm_g * 0.16
+		m.harm_env *= 1 - dt / max(tune.lead_decay * 1.4, 0.01) * 2.5
 	}
 	if m.bass_env > 0.001 {
 		m.bass_ph += m.bass_f * dt
