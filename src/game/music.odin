@@ -44,7 +44,9 @@ Song :: struct {
 	b_echo:     i8,  // part B: an echo voice plays the tune this many semitones off (0: none)...
 	b_echo_lag: i8,  // ...this many sixteenths late
 	c_lead:     f32, // part C: the lead's level (0: out)
-	c_half:     bool, // part C: half time (the bass on the half bar only)
+	c_harm:     f32,  // part C: the harmony's level (0: out)
+	c_half:     bool, // part C: half time (the bass on the half bar only)...
+	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
 }
 
@@ -72,10 +74,10 @@ TUNES := [Zone]Song {
 	.Lake = Song{bpm = 108, root = 523.25, lead = .Sine, lead_decay = 0.3, pan = true, bass = .Triangle, bass_decay = 0.16, calypso = true,
 		melody = {0, R, R, 3, R, 5, R, R, 7, R, 5, 3, R, 0, R, R, 10, R, R, 7, R, 5, R, 3, 5, R, R, R, R, R, -2, R},
 		bass_line = {-24, R, -12, R, R, -24, R, -21, -19, R, -7, R, R, -19, R, -17, -24, R, -12, R, R, -24, R, -21, -22, R, -10, R, -19, R, -17, R},
-		// B: a second pan, an octave down, answers in the tune's gaps. C: a
-		// drum break (bongos, conga, shaker and bass).
+		// B: a second pan, an octave down, answers in the tune's gaps. C:
+		// that answer alone, quieter (Mark), over the drums and bass.
 		harmony = {R, R, -5, R, R, R, -2, -5, R, R, R, R, R, R, -7, -5, R, R, 0, R, R, R, R, R, R, R, -2, -5, -7, -9, R, R},
-		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}},
+		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, c_harm = 0.5},
 	// Phrygian, driving eighths, a dark saw.
 	.Storm = Song{bpm = 144, root = 329.63, lead = .Saw, lead_decay = 0.15, lead_lp = 1500, bass = .Square, bass_decay = 0.12, hat = true,
 		melody = {0, 0, R, 1, R, 0, R, R, 3, R, 1, R, 0, R, -2, R, 0, 0, R, 1, R, 3, R, 5, 7, R, 5, R, 3, R, 1, R},
@@ -84,7 +86,7 @@ TUNES := [Zone]Song {
 		// it (tension). C: half time, the bass on the half bar and a low
 		// thunder drum.
 		harmony = {-12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -11, -7, -4, 1, -9, -5, 0, 3, -7, -4, 1, 5, -5, 0, 3, 7},
-		form = {{.A, 6}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_echo = -12, c_half = true, c_boom = true},
+		form = {{.A, 6}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
 }
 
 // Tunes kept for later stages (not played yet; Mark, 2026-12-11).
@@ -163,7 +165,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.step = s
 		part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
 		shift: i8 = part == .B ? tune.b_shift : 0
-		if n := tune.harmony[s]; n != R && part == .B {
+		if n := tune.harmony[s]; n != R && (part == .B || (part == .C && tune.c_harm > 0)) {
 			m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 		}
 		if part == .B && tune.b_echo != 0 {
@@ -174,8 +176,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		if n := tune.melody[s]; n != R {
 			m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
 		}
-		half_skip := part == .C && tune.c_half && s % 16 != 0 && s % 16 != 8
-		if n := tune.bass_line[s]; n != R && !half_skip {
+		half := part == .C && tune.c_half
+		if half && s % 8 == 0 {
+			// Half time: the bass on the half bar only (in the minor: the
+			// bass line's passing G# held there sounded major, Mark).
+			n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
+			if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
+		} else if n := tune.bass_line[s]; n != R && !half {
 			m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 		}
 		if part == .C && tune.c_boom && s % 16 == 0 do m.boom_env = 1
@@ -218,7 +225,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			e := m.harm_env
 			x += 0.5 * math.sin(math.TAU * m.harm_ph * 2) * e * e + 0.3 * math.sin(math.TAU * m.harm_ph * 3) * e * e * e
 		}
-		out += x * m.harm_g * 0.16
+		hl: f32 = 1
+		if tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do hl = tune.c_harm
+		out += x * m.harm_g * 0.16 * hl
 		m.harm_env *= 1 - dt / max(tune.lead_decay * 1.4, 0.01) * 2.5
 	}
 	if m.echo_env > 0.001 {
