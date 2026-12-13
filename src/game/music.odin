@@ -17,7 +17,7 @@ R :: 99 // a rest
 // A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
 // loops each, round and round. A: the tune. B: with its harmony. C: the
 // tune much quieter, alone (a breather before A comes back).
-Part :: enum u8 {A, B, Bp, Bpp, C, Cp} // (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony)
+Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp} // (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
 
 Form_Part :: struct {
 	part:  Part,
@@ -90,10 +90,11 @@ TUNES := [Zone]Song {
 		harmony = {-12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -11, -7, -4, 1, -9, -5, 0, 3, -7, -4, 1, 5, -5, 0, 3, 7},
 		// Mark's form (2026-12-13): A2 B2 B'2 B2 C2, B' a half step up (the
 		// phrygian's own half step, lifted).
-		// Then Mark's pick (2026-12-13): A2 B2 B'2 B''2 C'2, B'' a whole
-		// step over home (a half step past B'), C' the breakdown still up
-		// there with the arpeggio, then straight back home into A.
-		form = {{.A, 2}, {.B, 2}, {.Bp, 2}, {.Bpp, 2}, {.Cp, 2}, {}}, bp_shift = 1, bpp_shift = 2, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
+		// Mark's form (2026-12-13): A2 B4 B'2 C'1 C''1. B' a half step up,
+		// C' the half-time breakdown a whole step up (B'''s key) with the
+		// arpeggio, C'' the same but its last two arpeggios step down a half
+		// step each (+2, +1, home): a chromatic slide back into A.
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.Cp, 1}, {.Cpp, 1}, {}}, bp_shift = 1, bpp_shift = 2, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
 }
 
 // Tunes kept for later stages (not played yet; Mark, 2026-12-11).
@@ -172,11 +173,12 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.step = s
 		part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
 		b := part == .B || part == .Bp || part == .Bpp
-		cc := part == .C || part == .Cp
+		cc := part == .C || part == .Cp || part == .Cpp
 		shift: i8 = b ? tune.b_shift : 0
 		if part == .Bp do shift += tune.bp_shift
-		if part == .Bpp || part == .Cp do shift = tune.b_shift + tune.bpp_shift
-		if n := tune.harmony[s]; n != R && (b || part == .Cp || (part == .C && tune.c_harm > 0)) {
+		if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
+		if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
+		if n := tune.harmony[s]; n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 			m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 		}
 		if b && tune.b_echo != 0 {
@@ -223,7 +225,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(250)
 		lvl: f32 = 1
-		if tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp) do lvl = tune.c_lead
+		if tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp || tune.form[m.part].part == .Cpp) do lvl = tune.c_lead
 		out += x * m.lead_g * 0.22 * lvl
 		m.lead_env *= 1 - dt / max(tune.lead_decay, 0.01) * 2.5
 	}
