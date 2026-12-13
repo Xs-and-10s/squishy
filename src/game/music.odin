@@ -90,10 +90,10 @@ TUNES := [Zone]Song {
 		harmony = {-12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -11, -7, -4, 1, -9, -5, 0, 3, -7, -4, 1, 5, -5, 0, 3, 7},
 		// Mark's form (2026-12-13): A2 B2 B'2 B2 C2, B' a half step up (the
 		// phrygian's own half step, lifted).
-		// Then Mark's next try (2026-12-13): A2 B2 B'2 B''2 C'1 C1, B'' a
-		// whole step past B' (a minor third over home), C' the breakdown
-		// still up there with the arpeggio, C back home (into A).
-		form = {{.A, 2}, {.B, 2}, {.Bp, 2}, {.Bpp, 2}, {.Cp, 1}, {.C, 1}}, bp_shift = 1, bpp_shift = 3, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
+		// Then Mark's pick (2026-12-13): A2 B2 B'2 B''2 C'2, B'' a whole
+		// step over home (a half step past B'), C' the breakdown still up
+		// there with the arpeggio, then straight back home into A.
+		form = {{.A, 2}, {.B, 2}, {.Bp, 2}, {.Bpp, 2}, {.Cp, 2}, {}}, bp_shift = 1, bpp_shift = 2, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
 }
 
 // Tunes kept for later stages (not played yet; Mark, 2026-12-11).
