@@ -69,6 +69,7 @@ Buzz :: enum u8 {
 	Fruit_Pop,    // a defeated enemy pops like a fruit (deaths.odin)
 	Chain,        // an air-attack chain's next link (flair.odin; scale = link / 16)
 	Fanfare,      // through a Lollipop: a trumpet trill (scale = Lollipops / 3)
+	Cue_Tick,     // the takeoff cue's countdown (scale 1/3, 2/3, then 1 on the mark: the TOCK)
 }
 
 // One tap or buzz, at strength.
@@ -181,6 +182,9 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 		haptic(s, 0.5, 0.2, 0.01, 0.1)
 	case .Timer_Tick:
 		haptic(s, ht.tick, 1)
+	case .Cue_Tick:
+		if k >= 0.99 do haptic(s, 0.8, 0.9)
+		else do haptic(s, 0.3 + 0.2 * k, 1)
 	case .Heartbeat:
 		haptic(s, ht.heartbeat, 0.15)
 		haptic(s, ht.heartbeat * 0.7, 0.15, 0.13)

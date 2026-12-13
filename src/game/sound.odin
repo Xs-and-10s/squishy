@@ -247,6 +247,14 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.1, gain = 0.3, lp = 1000})
 	case .Timer_Tick:
 		v(sy, {wave = .Triangle, f0 = 1800, f1 = 1700, dur = 0.025, gain = 0.12})
+	case .Cue_Tick:
+		// tick, tick, TOCK: rising, the last a woodblock knock.
+		if k >= 0.99 {
+			v(sy, {wave = .Triangle, f0 = 1320, f1 = 1250, dur = 0.06, gain = 0.25})
+			v(sy, {wave = .Sine, f0 = 660, f1 = 620, dur = 0.08, gain = 0.2})
+		} else {
+			v(sy, {wave = .Triangle, f0 = 880 + 220 * k, f1 = 860 + 220 * k, dur = 0.03, gain = 0.14})
+		}
 	case .Heartbeat:
 		v(sy, {wave = .Sine, f0 = 62, f1 = 45, dur = 0.1, gain = 0.4})
 		v(sy, {wave = .Sine, f0 = 58, f1 = 42, dur = 0.1, gain = 0.28, delay = 0.13})

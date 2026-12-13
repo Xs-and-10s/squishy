@@ -499,9 +499,29 @@ draw_end :: proc(r: ^sdl.Renderer, s: ^State) {
 		text_mid(r, s, cx, y, "TRIPLE LOLLIPOP!", 1.4, {1, 0.75, 0.9, 1})
 		y += ts * 2.2
 	}
+	// The three Lollipops: filled gold for each one gone through, an
+	// outline for each missed (a player who got one learns there are three).
+	{
+		k := ts * 1.1
+		for i in 0 ..< GOAL_RINGS {
+			c := Vec2{cx + (f32(i) - 1) * k * 3.2, y + k * 0.9}
+			got := lv.passed[i]
+			col := got ? [4]f32{1, 0.9, 0.5, 1} : [4]f32{1, 1, 1, 0.45}
+			thick_line(r, c + {0, k * 0.9}, c + {0, k * 2.2}, max(k * 0.18, 1), col)
+			if got do disc_fill(r, c, k * 0.95, col)
+			N :: 24
+			prev: Vec2
+			for j in 0 ..= N {
+				a := f32(j) / N * math.TAU
+				p := c + Vec2{math.cos(a), math.sin(a)} * k * 0.95
+				if j > 0 do thick_line(r, prev, p, max(k * 0.2, 1), col)
+				prev = p
+			}
+		}
+		y += k * 4.2
+	}
 	gap: f32 = land ? 1.6 : 2.4
 	lines := [?]cstring{
-		fmt.ctprintf("LOLLIPOPS  %d / %d", lv.rings, GOAL_RINGS),
 		fmt.ctprintf("THROUGH THE RING  %.0f u/s", lv.pass_speed),
 		fmt.ctprintf("SPLATS  %d", s.run.splats),
 		fmt.ctprintf("DEFEATED  %d", run_defeated(s)),

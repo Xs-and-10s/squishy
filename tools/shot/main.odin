@@ -20,7 +20,7 @@ many seconds:
 	V          the tuning panel in A/B mode
 	P<x>;<y>   put the ball at x, y (u), at rest
 	G<seed>    the generated level (G0: the main run)
-	W          the goal reached (the end screen follows)
+	W<n>       the goal reached through n Lollipops (default 3; the end screen follows)
 	M<n>       the run frame: 0 title, 1 pause, 2 a run
 
 e.g. "0:R,0.6:K90,1.1:D15" rolls right, jumps, then goes disc at 15° down-right.
@@ -151,7 +151,10 @@ apply :: proc(s: ^game.State, act: string) {
 	case 'W':
 		// The goal reached (the banner).
 		s.level.done, s.level.time, s.level.pass_speed, s.level.done_at = true, 39.6, 17, s.frame_time
-		s.level.rings = 3
+		n, ok := strconv.parse_int(arg)
+		if !ok do n = 3 // W<n>: through n of the three
+		s.level.rings = n
+		for i in 0 ..< 3 do s.level.passed[i] = i < n
 		s.run.splats, s.stats.defeated = 2, s.run.defeated0 + 5
 	case 'M':
 		// The run frame: M0 the title, M1 paused, M2 a run (begin_run).

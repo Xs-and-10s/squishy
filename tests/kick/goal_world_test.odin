@@ -112,3 +112,112 @@ phone_vortex_traps_then_shock_blows_out :: proc(t: ^testing.T) {
 	d2 := linalg.length(s.ball.pos - c)
 	testing.expectf(t, d2 > d + 1.5, "pushed out (%v -> %v)", d, d2)
 }
+
+// A goal level: the start and the goal; the goal chunk's left edge (the
+// checkered strip's start) and the takeoff mark.
+goal_level :: proc(s: ^game.State) -> (strip, mark: f32) {
+	game.start_level_with(s, {game.chunk_index("start"), game.chunk_index("goal")}, {false, false})
+	run(s, 0.1)
+	return 14, 14 + game.GOAL_TAKEOFF
+}
+
+// Runs at speed v along the runway from x (held there like a thumb on the
+// fence) and jumps a full jump on the mark (jump = false: rolls on through).
+runway :: proc(s: ^game.State, x, mark, v: f32, jump: bool, phase: f64) {
+	s.world_time += phase
+	s.ball.pos, s.ball.vel = {x, -0.45}, {v, 0}
+	s.level.prev_x = x
+	jumped := false
+	for _ in 0 ..< 1200 { // (10 s)
+		if s.level.done && s.level.rings == 3 do break
+		if !jumped && s.ball.grounded do s.ball.vel.x = v
+		if jump && !jumped && s.ball.pos.x >= mark - 0.05 {
+			s.key_move = 1
+			game.swipe(s, {0, -1}, {len = 1000})
+			jumped = true
+		}
+		game.tick(s, DT)
+	}
+	s.key_move = 0
+}
+
+// [goal] Rolling through, at any speed and any moment, ring 3 (on the
+// ground) turns edge-on for you: the run finishes.
+@(test)
+goal_roller_always_finishes :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for v in ([]f32{5, 9, 13.5}) do for ph in ([]f64{0, 0.4, 0.9, 1.5}) {
+		strip, mark := goal_level(s)
+		runway(s, strip, mark, v, false, ph)
+		testing.expectf(t, s.level.done && s.level.passed[2], "rolling at %v u/s (phase %v): through ring 3", v, ph)
+	}
+}
+
+// [goal] The race start: from the strip at critical speed, jumping on the
+// mark goes through all three, whatever the rings' phase when you came.
+@(test)
+goal_triple_from_the_runway :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for ph in ([]f64{0, 0.3, 0.7, 1.1, 1.6}) {
+		strip, mark := goal_level(s)
+		runway(s, strip, mark, 13.5, true, ph)
+		testing.expectf(t, s.level.rings == 3, "phase %v: a triple (%v)", ph, s.level.rings)
+	}
+}
+
+// [goal] The takeoff cue: at critical speed it lights, ticks three times
+// and springs on the mark; too slow, it stays grey and silent.
+@(test)
+goal_cue_counts_down :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	strip, mark := goal_level(s)
+	s.ball.pos, s.ball.vel = {strip, -0.45}, {13.3, 0}
+	lit := false
+	for s.ball.pos.x < mark + 0.5 {
+		s.ball.vel.x = 13.3
+		game.tick(s, DT)
+		if s.level.cue_lit do lit = true
+	}
+	testing.expect(t, lit && s.level.cue_ticks == 3, "lit, three ticks (the last on the mark)")
+	strip, mark = goal_level(s)
+	s.ball.pos, s.ball.vel = {strip, -0.45}, {8, 0}
+	lit = false
+	for s.ball.pos.x < mark + 0.5 {
+		s.ball.vel.x = 8
+		game.tick(s, DT)
+		if s.level.cue_lit do lit = true
+	}
+	testing.expect(t, !lit && s.level.cue_ticks == 0, "too slow: grey, no ticks")
+}
+
+// [goal] Practice Lollipops: one at each zone's end in the main run (the
+// Meadow's on the ground, the Cliffs' up a jump, the Lake's over the
+// fountain's bank). Through one edge-on: passed, but the run goes on;
+// into its face: bounced back.
+@(test)
+goal_practice_lollipops :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.start_level(s, game.MAIN_RUN)
+	lv := &s.level
+	testing.expectf(t, lv.practice_n == 3, "three practice Lollipops (%v)", lv.practice_n)
+	p := lv.practice[0]
+	testing.expect(t, abs(p.foot.y - p.center.y - game.GOAL_RING) < 0.01, "the first sits on the ground")
+	testing.expect(t, p.foot.y - lv.practice[1].center.y > 3, "the second is up a jump")
+	// Through it edge-on.
+	for game.practice_width(s, 0) >= game.GOAL_EDGE_ON * 0.5 do s.world_time += 0.01
+	s.ball.pos, s.ball.vel = {p.center.x - 0.3, p.foot.y - 0.45}, {8, 0}
+	lv.prev_x = s.ball.pos.x
+	run(s, 0.05)
+	testing.expect(t, lv.practice[0].passed && !lv.done, "passed; the run goes on")
+	// Face-on: a bounce.
+	game.start_level(s, game.MAIN_RUN)
+	for game.practice_width(s, 0) < 0.9 do s.world_time += 0.01
+	s.ball.pos, s.ball.vel = {p.center.x - 0.3, p.foot.y - 0.45}, {8, 0}
+	lv.prev_x = s.ball.pos.x
+	run(s, 0.05)
+	testing.expect(t, !lv.practice[0].passed && s.ball.vel.x < 0, "face-on: bounced back")
+}
