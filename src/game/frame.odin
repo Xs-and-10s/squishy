@@ -226,8 +226,21 @@ timer_rect :: proc(s: ^State) -> Rect {
 	return {w * 0.5 - 70, y, 140, 48}
 }
 
+// A build for playtesters (iOS Release passes -define:TESTER_BUILD=true):
+// the main run only. No REMIX or SANDBOX buttons, and no hidden overlay
+// toggle on the timer, so testers all play the same level with no debug
+// tools. Debug builds from Xcode and desktop builds keep everything.
+TESTER_BUILD :: #config(TESTER_BUILD, false)
+
 menu_items :: proc(s: ^State) -> []Menu_Item {
 	m := s.run.mode
+	when TESTER_BUILD {
+		@(static) t_end := [?]Menu_Item{.Again, .Title}
+		#partial switch m {
+		case .Title:  return nil
+		case .End:    return t_end[:]
+		}
+	}
 	@(static) title := [?]Menu_Item{.New_Seed, .Sandbox}
 	@(static) title_remix := [?]Menu_Item{.Main_Run, .New_Seed, .Sandbox}
 	@(static) paused := [?]Menu_Item{.Resume, .Restart, .Quit}
@@ -357,7 +370,7 @@ frame_touch :: proc(s: ^State, e: Touch_Event) -> bool {
 		pause(s)
 		return true
 	}
-	if s.level.on && in_rect(timer_rect(s), e.pos) {
+	if !TESTER_BUILD && s.level.on && in_rect(timer_rect(s), e.pos) {
 		r := &s.run
 		r.taps[0], r.taps[1], r.taps[2] = r.taps[1], r.taps[2], s.frame_time
 		if r.taps[0] > 0 && s.frame_time - r.taps[0] <= TOGGLE_TAPS {

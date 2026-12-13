@@ -22,6 +22,7 @@ targets:
       - path: main.c
       - path: platform.m                  # haptics, system gestures (src/platform.odin)
       - path: PrivacyInfo.xcprivacy       # privacy manifest: required for TestFlight uploads
+      - path: Assets.xcassets             # app icon (one 1024 px image; Xcode makes the sizes)
 
     preBuildScripts:
       - name: Build Odin library
@@ -70,6 +71,7 @@ targets:
         LIBRARY_SEARCH_PATHS: "$(SRCROOT)/../build/ios/$(PLATFORM_NAME)"
         OTHER_LDFLAGS: "-lsquishy"
         CLANG_ENABLE_OBJC_ARC: "YES"         # ios/platform.m
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # ios/Assets.xcassets, required for uploads
         # The pre-build script writes to ../build, outside the sandbox.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         # One arch per platform keeps the Odin build simple.
