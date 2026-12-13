@@ -1,6 +1,7 @@
 // Zone 4, the Storm works (level.odin): tall rooms of machinery.
 package kick_test
 
+import "core:fmt"
 import "core:math"
 import "core:math/linalg"
 import "core:testing"
@@ -21,14 +22,14 @@ storm_with :: proc(s: ^game.State, room: string, flip := false) -> (x0, y0: f32)
 // floor), and what to do there.
 Step :: struct {
 	p:   Vec2,
-	act: u8, // 0: go on; 'T' thump (Hang Tap + S); 'S' swipe up (a spring's boost); 'D' the disc (flat); 'W' wait t s (still)
+	act: u8, // 0: go on; 'T' thump (Hang Tap + S); 'S' swipe up (a spring's boost); 'D' the disc (flat); 'W' wait t s (still); 'P' down through a plank; 'J' jump straight up; 'H' Hang Tap N
 	t:   f32,
 }
 
 // A land bot: heads for each step in turn (holding toward it; on the
 // ground, a full jump toward it when it's above; near the top of a jump, a
 // double jump toward it), does its act there, then holds right to the goal.
-route_bot :: proc(s: ^game.State, x0, y0: f32, steps: []Step, secs: f32) -> bool {
+route_bot :: proc(s: ^game.State, x0, y0: f32, steps: []Step, secs: f32, trace := false) -> bool {
 	k := 0
 	wait: f32
 	cool: f32
@@ -36,6 +37,7 @@ route_bot :: proc(s: ^game.State, x0, y0: f32, steps: []Step, secs: f32) -> bool
 		b := &s.ball
 		if s.level.done || b.pos.x > s.level.goal.x do return true
 		cool = max(cool - DT, 0)
+		if trace && int(t / DT + 0.5) % 8 == 0 do fmt.println("#", k, b.pos - {x0, y0}, b.vel, b.grounded, s.room.channel[.Red])
 		if s.life.dying {
 			game.tick(s, DT)
 			continue
@@ -51,7 +53,7 @@ route_bot :: proc(s: ^game.State, x0, y0: f32, steps: []Step, secs: f32) -> bool
 			st := steps[k]
 			target := Vec2{x0, y0} + st.p
 			d := target - b.pos
-			if abs(d.x) < 0.7 && abs(d.y) < 1.0 {
+			if abs(d.x) < 0.7 && abs(d.y) < 1.0 && (st.act != 'J' || b.grounded) {
 				switch st.act {
 				case 'T':
 					game.start_hang(s)
@@ -60,6 +62,15 @@ route_bot :: proc(s: ^game.State, x0, y0: f32, steps: []Step, secs: f32) -> bool
 					game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
 				case 'D':
 					game.spin(s, 0)
+				case 'H':
+					game.start_hang(s)
+					for _ in 0 ..< 6 do game.tick(s, DT)
+					game.swipe(s, {0, -1}) // Hang Tap N
+				case 'J':
+					game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000}) // straight up (then drift to the next)
+					cool = 0.2
+				case 'P':
+					game.handle_gesture(s, {kind = .Swipe, dir = {0, 1}, len = 1000}) // down through a plank
 				case 'W':
 					wait = st.t
 				}
@@ -101,7 +112,7 @@ storm_route :: proc(room: string) -> (out: [12]Step, n: int) {
 	case "button sprint":
 		steps = {{p = {4, -0.5}}, {p = {9, -3.5}}, {p = {13, -6.5}}, {p = {17, -9.5}}, {p = {23, -12.5}}}
 	case "thump door":
-		steps = {{p = {6, -0.5}}, {p = {6, -3}, act = 'T'}, {p = {11.5, -2.5}}, {p = {18, -1}, act = 'S'}, {p = {23, -12.5}}}
+		steps = {{p = {6, -0.5}}, {p = {6, -3}, act = 'T'}, {p = {11.5, -2.5}}, {p = {17.5, -1}, act = 'S'}, {p = {17.5, -8}, act = 'H'}, {p = {24, -game.THUMP_UP - 0.5}}}
 	case "wind shaft":
 		steps = {{p = {10.5, -3}, act = 'D'}, {p = {18, -14.5}}}
 	case "belt works":
@@ -169,7 +180,7 @@ thump_door_opens :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
 	x0, y0 := storm_with(s, "thump door")
-	lid := Vec2{x0 + 18, y0 - 2.5}
+	lid := Vec2{x0 + 17.5, y0 - 1}
 	s.ball.pos, s.ball.vel, s.ball.grounded = {x0 + 6, y0 - 3}, {}, false
 	run(s, 0.6)
 	testing.expect(t, inside_solid(s, lid), "a plain landing: the lid stays")
@@ -216,7 +227,7 @@ phone_thump_door :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
 	x0, y0 := storm_with(s, "thump door")
-	lid := Vec2{x0 + 18, y0 - 2.5}
+	lid := Vec2{x0 + 17.5, y0 - 1}
 	s.ball.pos, s.ball.vel, s.ball.grounded = {x0 + 6, y0 - 0.5}, {}, true
 	for _ in 0 ..< 10 do thumb_frame(s)
 	j := thumb_down(s, 1, ball_pt(s) + {60, 140})

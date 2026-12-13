@@ -30,7 +30,7 @@ import "core:math/linalg"
 import sdl "vendor:sdl3"
 
 CHUNK_EDGE :: 3 // u of flat ground at both ends of every chunk
-MAX_LEVEL_CHUNKS :: 48
+MAX_LEVEL_CHUNKS :: 64
 
 // The zones (the plan: Meadow, Cliffs, Lake, Storm works). A chunk for
 // .Any fits every zone.
@@ -835,15 +835,18 @@ CHUNKS := [?]Chunk {
 		cb_toggles(c, {12, -6, 2, 1}, .Green, true)
 		cb_toggles(c, {16, -9, 2, 1}, .Green, true)
 	}},
-	// A thump door: a purple lid covers the spring at the cliff's foot.
-	// Thump the plate (Hang Tap, then S) and the lid goes for good; the
-	// spring's boost (swipe up on it) throws you up to the ledge.
-	{name = "thump door", kind = .Plain, zone = .Storm, diff = 3, w = 28, rise = -12, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 20, 0)
-		cb_ground(c, 20, 28, -12)
+	// A thump door: a purple lid covers the spring at the cliff's foot (flush
+	// on it: no standing on it for a higher jump). Thump the plate (Hang Tap,
+	// then S) and the lid goes for good; the spring's boost (swipe up on it)
+	// and a Hang Tap up get you up the slick cliff, past any jump and double
+	// jump (a critical one too).
+	{name = "thump door", kind = .Plain, zone = .Storm, diff = 3, w = 28, rise = -THUMP_UP, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 20.5, 0)
+		cb_ground(c, 20.5, 28, -THUMP_UP)
+		cb_slick(c, {19.5, -THUMP_UP, 1, THUMP_UP})
 		cb_plate(c, .Plate, {5, -0.15, 2, 0.15}, .Purple)
-		cb_block(c, .Spring, {17, -0.5, 2, 0.5})
-		cb_toggles(c, {16, -3, 4, 1}, .Purple, false) // the lid
+		cb_block(c, .Spring, {16.5, -0.5, 2, 0.5})
+		cb_toggles(c, {15.5, -1.5, 4, 1}, .Purple, false) // the lid
 		cb_spikes(c, 10, 3, 0)
 	}},
 	// A wind shaft: an updraft up a cliff too tall to jump, with a gust
@@ -868,12 +871,13 @@ CHUNKS := [?]Chunk {
 		cb_belt(c, {15, -1.5, 5, 0.8}, 6)
 		cb_mover(c, {21.5, -1, 3, 0.5}, {mode = .Shuttle, a = {21.5, -1}, b = {24.5, -1}, period = 3})
 	}},
-	// Ghost stairs: ghost blocks up a cliff in a wave; a one-way wall shuts
-	// the way back, and a Spiky paces the floor under them.
+	// Ghost stairs: ghost blocks up a slick cliff in a wave; a one-way wall
+	// shuts the way back, and a Spiky paces the floor under them.
 	{name = "ghost stairs", kind = .Plain, zone = .Storm, diff = 2, w = 26, rise = -10, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 18, 0)
 		cb_ground(c, 18, 26, -10)
 		cb_one_way(c, {3, -12, 1, 12}, 1)
+		cb_slick(c, {17.5, -10, 0.5, 10}) // (no climbing the cliff past them)
 		for i in 0 ..< 3 do cb_ghost(c, {6 + f32(i) * 4, -2.5 - f32(i) * 2.5, 2.5, 1}, 3, 0.6, -f32(i) * 0.3)
 		cb_enemy(c, 12, 0, 8, 16, true)
 	}},
@@ -886,6 +890,73 @@ CHUNKS := [?]Chunk {
 		cb_block(c, .Storm, {19.5, -2, 4, 0.5})
 		cb_ground(c, 25, 30, 0)
 		cb_enemy(c, 15, -4, 13.4, 16.6) // (on the middle cloud: stomp it or hop it)
+	}},
+
+	// Zone 4's exam (the main run): each room asks for two moves you
+	// learned, and most have a machine. Slick wet metal stops wall-climb skips.
+	// A checkpoint partway through the Storm works.
+	{name = "storm post", kind = .Lesson, zone = .Storm, w = 14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 14, 0)
+		add_checkpoint(&c.s.room, cb_point(c, {7, 0}))
+	}},
+	// [exam: S drop, switch, double jump] Under a low roof, a plank: drop
+	// through it into a slick pit. Jump into the switch box: red steps
+	// come, and they (and a double jump) climb out. Without them the way
+	// on is past a jump and a double jump, even a critical one.
+	{name = "switch drop", kind = .Lesson, zone = .Storm, w = 30, rise = -SWITCH_UP, deep = SWITCH_PIT, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 4, 0)
+		cb_semi(c, {4, 0, 5, 0.35}) // the plank
+		cb_slick(c, {0, -20, 1, 18}) // the low roof (2 u over the plank)...
+		cb_solid(c, {1, -20, 8, 18})
+		cb_slick(c, {9, -20, 1, 21}) // ...its far end down past the plank (into the pit only through it)
+		cb_ground(c, 4, 25, SWITCH_PIT)
+		cb_switch(c, {10.5, SWITCH_PIT - 5, 1, 1}, .Red)
+		cb_toggles(c, {14, SWITCH_PIT - 4, 2.5, 1}, .Red, true)
+		cb_toggles(c, {17.5, SWITCH_PIT - 8, 2.5, 1}, .Red, true)
+		cb_toggles(c, {21, SWITCH_PIT - 12, 2.5, 1}, .Red, true)
+		cb_slick(c, {24, -SWITCH_UP, 1, SWITCH_UP + SWITCH_PIT})
+		cb_ground(c, 25, 30, -SWITCH_UP)
+	}},
+	// [exam: Hang Tap dashes on enemies] A ledge under a low roof over a
+	// spiked pit; two Smoothies on posts, down and across. Hang Tap dash
+	// SE into the first (the pop gives the Hang Tap back), dash SE into
+	// the second, then Hang Tap up and over to the way on.
+	{name = "smoothie ladder", kind = .Lesson, zone = .Storm, w = 40, rise = -LADDER_UP, deep = LADDER_PIT, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 7, 0)
+		cb_slick(c, {7, 0, 1, LADDER_PIT})
+		cb_slick(c, {0, -16, 1, 16 - DASH_ROOF})
+		cb_solid(c, {1, -16, 9, 16 - DASH_ROOF})
+		cb_slick(c, {10, -16, 1, 16 - DASH_ROOF})
+		cb_spikes(c, 8, int(LADDER_WALL) - 8, LADDER_PIT)
+		cb_ground(c, 8, LADDER_WALL, LADDER_PIT)
+		cb_solid(c, {LADDER_A.x, LADDER_A.y, 1, 1})
+		cb_enemy(c, LADDER_A.x + 0.5, LADDER_A.y, LADDER_A.x + 0.5, LADDER_A.x + 0.5)
+		cb_solid(c, {LADDER_B.x, LADDER_B.y, 1, 1})
+		cb_enemy(c, LADDER_B.x + 0.5, LADDER_B.y, LADDER_B.x + 0.5, LADDER_B.x + 0.5)
+		cb_slick(c, {LADDER_WALL, -LADDER_UP, 1, LADDER_UP + LADDER_PIT})
+		cb_ground(c, LADDER_WALL + 1, 40, -LADDER_UP)
+	}},
+	// [exam: wall swing] A well with a spiked floor, and slick metal across
+	// it. The way on is back under the ledge you came off: drop off it, hold
+	// back into its face, slide down it and swing under its end onto the
+	// floor tucked beneath, then roll on under the well.
+	{name = "spike well", kind = .Lesson, zone = .Storm, w = 26, rise = WELL_FLOOR, deep = WELL_FLOOR, build = proc(c: ^Chunk_Builder) {
+		cb_solid(c, {0, 0, WELL_X, WELL_ROCK}) // the ledge (its face down to WELL_ROCK)
+		cb_ground(c, 0, 26, WELL_FLOOR) // the tucked floor, on under the well
+		cb_solid(c, {WELL_X, WELL_SPIKES, WELL_W, 1}) // the well's floor...
+		cb_spikes(c, WELL_X, int(WELL_W), WELL_SPIKES) // ...spiked
+		cb_slick(c, {WELL_X + WELL_W, -20, 1, 20 + WELL_SPIKES + 1}) // across the well: slick, down to its floor
+		cb_enemy(c, 20, WELL_FLOOR, 18, 24)
+	}},
+	// [exam: thump, strong blocks] A floor of banded stone three rows deep
+	// under a slick wall: thump, pop, Hang Tap, thump, three times, and drop
+	// through to the floor below.
+	{name = "strong dig", kind = .Lesson, zone = .Storm, w = 26, rise = DIG_FLOOR, deep = DIG_FLOOR, build = proc(c: ^Chunk_Builder) {
+		cb_solid(c, {0, 0, 8, DIG_FLOOR})
+		cb_strongs(c, {8, 0, 6, 3})
+		cb_slick(c, {14, -20, 1, 20 + DIG_FLOOR - 3}) // the wall (a doorway 3 u high under it)
+		cb_ground(c, 8, 26, DIG_FLOOR)
+		cb_enemy(c, 20, DIG_FLOOR, 17, 24)
 	}},
 }
 
@@ -940,6 +1011,21 @@ DROP_PIT :: 12 // u down to its spikes
 DROP_UP :: 13 - DROP_POST // u up to the way on (13 over the post: more than a jump and a double jump, or one Hang Tap)
 BRIDGE_ROOF :: 3 // u over the ledge: the wind bridge's roof
 BRIDGE_FLOOR :: 4 // u under it: its floor
+// Zone 4's.
+THUMP_UP :: 16 // u up the thump door's cliff (the spring's boost and a Hang Tap N)
+SWITCH_PIT :: 5 // u down the switch drop's plank to its pit
+SWITCH_UP :: 12 // u up from its entry to the way on (17 over the pit: past a critical jump and a double jump)
+LADDER_PIT :: 16 // u down to the smoothie ladder's spikes
+LADDER_A :: Vec2{12, 5} // its first Smoothie's post (top left)...
+LADDER_B :: Vec2{20, 8} // ...and its second's
+LADDER_WALL :: 28 // u in: its far wall (slick)...
+LADDER_UP :: 4.5 // ...and up from the entry to its top (12.5 over the second post: past a jump and a double jump from it)
+WELL_X :: 10 // u in: the spike well's near lip (the ledge's face)...
+WELL_ROCK :: 6 // ...down to here
+WELL_W :: 6 // u across the well
+WELL_SPIKES :: 12 // its spiked floor (6 u under the ledge's face: room to swing in)
+WELL_FLOOR :: 15.5 // the floor tucked under the ledge (and on under the well)
+DIG_FLOOR :: 8 // u down: the strong dig's floor
 // Zone 3's.
 GROTTO_FLOW :: 14 // u/s: the sealed grotto's current (no stroking back against it)
 NIBBLY_TOP :: 20 // y of the Nibbly tunnel's roof (it's 2 u high)
@@ -974,7 +1060,10 @@ LEVEL_RUN := [?]Run_Step{
 	{name = "lake exit"},
 	{name = "checkpoint"},
 	// Zone 4, the Storm works.
-	{name = "storm gate"}, {name = "switch tower"}, {name = "thump door"}, {name = "wind shaft"}, {name = "ghost stairs"}, {name = "storm lift"},
+	{name = "storm gate"}, {name = "switch drop"}, {name = "smoothie ladder"},
+	{name = "storm post"}, {name = "thump door"}, {name = "spike well"}, {name = "strong dig"},
+	{name = "storm post"}, {name = "wind shaft"}, {name = "ghost stairs"}, {name = "storm deck"},
+	{name = "storm lift"},
 	{name = "goal"},
 }
 

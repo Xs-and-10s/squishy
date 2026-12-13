@@ -318,10 +318,21 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 	if attack && b.thump {
 		// A thump slams down on everything under you (two blocks, if you
 		// sit between them).
-		for c in contacts do if c.block >= 0 && c.normal.y < -0.6 && hittable(s.room.blocks[c.block], {0, 1}) {
-			if hit_block(s, c.block) {
-				broke = true
-				if s.room.blocks[c.block].kind == .Strong do strong = true
+		// Every block your width lands on, not only the ones touched: so
+		// you dig a hole you fit (in a hole one block wide you'd snag on
+		// its sides).
+		landed := aim >= 0 && contacts[aim].normal.y < -0.6 // (the aimed one's broken already)
+		for c in contacts do if c.block >= 0 && c.normal.y < -0.6 && hittable(s.room.blocks[c.block], {0, 1}) do landed = true
+		if landed {
+			r := ball_radius(s)
+			foot := b.pos.y + r
+			for &k, i in s.room.blocks[:s.room.block_n] {
+				if !hittable(k, {0, 1}) || abs(k.rect.y - foot) > 0.3 do continue
+				if k.rect.x >= b.pos.x + r || k.rect.x + k.rect.w <= b.pos.x - r do continue
+				if hit_block(s, i) {
+					broke = true
+					if k.kind == .Strong do strong = true
+				}
 			}
 		}
 	}

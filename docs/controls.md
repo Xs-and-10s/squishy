@@ -905,6 +905,29 @@ corridor before the doorway; its eye holds you and flushes you back;
 Shock inside it to blow out); the lake exit. Bot tests:
 `tests/kick/zone3_test.odin`.
 
+**Zone 4, the Storm works' exam** (each room asks for two moves you
+learned, most with a machine; slick wet metal stops wall climbs): the storm
+gate; the **switch drop** (S drop through a plank under a low roof into a
+slick pit; jump into the switch box and its red steps come; up them with
+jumps and double jumps: 17 u, past a critical jump and a double jump); the
+**smoothie ladder** (a ledge under a low roof over a spiked pit, two
+Smoothies on posts down and across: Hang Tap dash SE into the first, its
+pop onto the second (dash or stomp), then a jump off its post and Hang Tap
+N up to the way on, 12.5 u over it); the **storm post** (a checkpoint);
+the **thump door** (the lid now sits flush on the spring, and the cliff is
+slick and 16 u: thump the plate, then the spring's boost and a Hang Tap N;
+no jumping off the lid, no critical jump); the **spike well** (wall swing:
+the way on is back under the ledge you came off: drop off, hold back into
+its face, slide down and swing under its end onto the floor beneath; a
+Smoothie in the low way on: kick it); the **strong dig** (thump through
+banded stone three rows deep: thump, pop, Hang Tap, thump); the storm post;
+the wind shaft; the ghost stairs (their cliff is slick now); the storm
+deck; the storm lift. Bot tests: `tests/kick/zone4_test.odin`.
+
+**A thump digs a hole you fit**: a thump now hits every breakable or
+strong block your width lands on, not just the ones touched, so a dig
+never leaves a one-block hole you'd snag on.
+
 **Shock crystals** (`Block_Kind.Crystal`): yellow glass with a bolt inside.
 Solid; only a Shock breaks them (strokes and attacks don't). While a Shock
 charges (a finger on Squishy's column in the water) they light up and
