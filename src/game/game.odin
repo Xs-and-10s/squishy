@@ -10,6 +10,7 @@ screen, so a swipe's direction is used as-is.
 package game
 
 import "core:fmt"
+import "core:math"
 import "core:math/linalg"
 
 import "../gestures"
@@ -192,6 +193,8 @@ State :: struct {
 	// Clock.
 	tick:        u64,
 	accumulator: f64,
+	frame_stats: Frame_Stats,
+	display_hz:  f64, // the screen's refresh rate (the app sets it; 0 = unknown): frame times snap to it
 	frame_time:  f64,
 	world_time:  f64, // the world's clock: slows with the hang tap (world_scale)
 	flash:       f32, // the Storm works' lightning, 1 at the strike, fading (zones.odin)
@@ -215,7 +218,8 @@ State :: struct {
 	audio_latency: f32,  // s from a sound to the ears (the app fills it in; debug overlay)
 	audio_bluetooth: bool,
 	tune:        Tune, // the live tuning panel (tune.odin)
-	pixel:       Pixel_Target, // the pixelated look's low-res target (pixel.odin)
+	pixel:       Pixel_Target,
+	light:       Light_Target, // the light map (color.odin) // the pixelated look's low-res target (pixel.odin)
 	level:       Level, // the vertical slice's generated level (level.odin); off = the sandbox
 	run:         Run,   // the frame around it: title, pause, end screen (frame.odin)
 	stats:       struct {
@@ -230,6 +234,7 @@ init :: proc(s: ^State, t: Tuning) {
 	s^ = {}
 	s.tuning = t
 	s.px_per_pt = 1
+	s.accumulator = 0.5 / f64(t.sim_hz) // (half a tick: see snap_frame)
 	gestures.init(&s.recognizer, t.gestures)
 	build_room(s)
 	reset_ball(s)
@@ -241,16 +246,65 @@ reset_ball :: proc(s: ^State) {
 	camera_reset(s, s.room.start)
 }
 
-update :: proc(s: ^State, dt: f64) {
+// A frame's measured time, snapped to a whole number of the screen's
+// refreshes when it's within VSYNC_SNAP of one. The clock's jitter (a frame
+// of 16.5 ms, then 16.8) otherwise tips the fixed step's leftover over a
+// tick's edge every so often: 1 tick one frame, 3 the next, a visible
+// stutter (Mark, 2026-12-13). Snapped, a 60 Hz screen gets exactly 2 ticks
+// a frame; a really slow frame still counts as 2 (or 3...) refreshes.
+VSYNC_SNAP :: 0.25 // of a refresh: a frame measured within this of a whole number of them snaps
+// (on a phone the frame callback itself wanders by a ms or two: Mark still
+// saw hitches with 0.5 ms, 2026-12-13)
+
+snap_frame :: proc(dt, hz: f64) -> f64 {
+	if hz <= 0 do return dt
+	n := math.round(dt * hz)
+	if n >= 1 && abs(dt - n / hz) < VSYNC_SNAP / hz do return n / hz
+	return dt
+}
+
+// Frame pacing, for the debug overlay: what the last few seconds' frames
+// looked like.
+Frame_Stats :: struct {
+	window:    f64, // s into this window (FRAME_WINDOW)
+	jitter:    f64, // the most a frame's measured time was off its snapped time (s)
+	hitches:   int, // frames longer than 1.5 refreshes (dropped)
+	uneven:    int, // frames that ran a different number of ticks than the one before
+	last_ticks: int,
+	shown:     [3]f64, // the last full window's jitter, hitches, uneven
+	worst:     f64, // the longest frame in the window (s)
+	shown_worst: f64,
+}
+
+FRAME_WINDOW :: 5 // s
+
+frame_stats_tick :: proc(s: ^State, dt_in, dt: f64, ticks: int) {
+	f := &s.frame_stats
+	f.window += dt_in
+	f.jitter = max(f.jitter, abs(dt_in - dt))
+	f.worst = max(f.worst, dt_in)
+	if s.display_hz > 0 && dt_in > 1.5 / s.display_hz do f.hitches += 1
+	if ticks != f.last_ticks do f.uneven += 1
+	f.last_ticks = ticks
+	if f.window >= FRAME_WINDOW {
+		f.shown = {f.jitter, f64(f.hitches), f64(f.uneven)}
+		f.shown_worst = f.worst
+		f.window, f.jitter, f.hitches, f.uneven, f.worst = 0, 0, 0, 0, 0
+	}
+}
+
+update :: proc(s: ^State, dt_in: f64) {
+	dt := snap_frame(dt_in, s.display_hz)
 	s.frame_time += dt
+	step := 1.0 / f64(s.tuning.sim_hz)
 	if s.run.mode != .Play && s.run.mode != .Title {
-		// A menu is up: the world waits (and goes quiet).
-		s.accumulator = 0
+		// A menu is up: the world waits (and goes quiet). (Its leftover
+		// waits half a tick from either edge: see snap_frame.)
+		s.accumulator = step * 0.5
 		s.bed = {}
 		tune_tick(s, f32(dt))
 		return
 	}
-	step := 1.0 / f64(s.tuning.sim_hz)
 	s.accumulator += dt
 	n := 0
 	for s.accumulator >= step {
@@ -258,10 +312,11 @@ update :: proc(s: ^State, dt: f64) {
 		s.accumulator -= step
 		n += 1
 		if n >= MAX_TICKS_PER_FRAME {
-			s.accumulator = 0
+			s.accumulator = step * 0.5
 			break
 		}
 	}
+	frame_stats_tick(s, dt_in, dt, n)
 	look_update(s, max(f32(dt) * world_scale(s), 1e-5)) // (a hit's freeze: the goo holds, but a kick's foot still shows)
 	tune_tick(s, f32(dt))
 	if s.run.mode == .Title {

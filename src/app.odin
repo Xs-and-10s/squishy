@@ -97,6 +97,7 @@ app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.A
 
 	game.init(&app.game, game.load_tuning())
 	update_scale(app)
+	update_refresh(app)
 	game.open_title(&app.game)
 	platform_init(app.window, &app.game)
 	audio_init(&app.audio, app.game.tuning.sound)
@@ -157,6 +158,8 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 
 	case .WINDOW_RESIZED, .WINDOW_PIXEL_SIZE_CHANGED, .WINDOW_DISPLAY_SCALE_CHANGED, .WINDOW_SAFE_AREA_CHANGED:
 		update_scale(app)
+	case .WINDOW_DISPLAY_CHANGED, .DISPLAY_CURRENT_MODE_CHANGED:
+		update_refresh(app)
 
 	// Touches go to the game in points, with SDL's event time.
 	case .FINGER_DOWN, .FINGER_MOTION, .FINGER_UP, .FINGER_CANCELED:
@@ -196,6 +199,13 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 		log.warn("low memory")
 	}
 	return .CONTINUE
+}
+
+// The screen's refresh rate, for snapping frame times (game.snap_frame).
+update_refresh :: proc(app: ^App) {
+	mode := sdl.GetCurrentDisplayMode(sdl.GetDisplayForWindow(app.window))
+	app.game.display_hz = mode != nil ? f64(mode.refresh_rate) : 0
+	log.infof("display %.2f Hz", app.game.display_hz)
 }
 
 // Render pixels per point (2 or 3 on a phone), for touches.

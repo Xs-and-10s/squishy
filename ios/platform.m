@@ -79,7 +79,6 @@ void sq_haptic_events(const SqHaptic *hs, int n) {
     if (engine == nil || paused || hs == NULL || n <= 0) return;
     start_engine();
     if (!running) return;
-    NSError *err = nil;
     NSMutableArray<CHHapticEvent *> *events = [NSMutableArray arrayWithCapacity:n];
     for (int k = 0; k < n; k++) {
         CHHapticEventParameter *i = [[CHHapticEventParameter alloc]
@@ -96,11 +95,20 @@ void sq_haptic_events(const SqHaptic *hs, int n) {
         }
         [events addObject:ev];
     }
-    CHHapticPattern *pattern = [[CHHapticPattern alloc] initWithEvents:events parameters:@[] error:&err];
-    if (pattern == nil) return;
-    id<CHHapticPatternPlayer> player = [engine createPlayerWithPattern:pattern error:&err];
-    if (player == nil) return;
-    [player startAtTime:CHHapticTimeImmediate error:&err];
+    // Making the pattern's player can take a moment: off the main thread, in
+    // order (one serial queue), so a hit never holds up the frame.
+    static dispatch_queue_t q;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ q = dispatch_queue_create("squishy.haptics", DISPATCH_QUEUE_SERIAL); });
+    CHHapticEngine *eng = engine;
+    dispatch_async(q, ^{
+        NSError *e = nil;
+        CHHapticPattern *pattern = [[CHHapticPattern alloc] initWithEvents:events parameters:@[] error:&e];
+        if (pattern == nil) return;
+        id<CHHapticPatternPlayer> player = [eng createPlayerWithPattern:pattern error:&e];
+        if (player == nil) return;
+        [player startAtTime:CHHapticTimeImmediate error:&e];
+    });
 }
 
 // UIKit asks a responder for editingInteractionConfiguration through a
@@ -152,7 +160,16 @@ float sq_native_scale(void) {
 // Audio: how late sound reaches the ears (s): the route's output latency plus
 // the IO buffer. Bluetooth headphones add a lot (their codec and radio
 // buffer), and no app can take that away; this is for the debug overlay.
-float sq_audio_latency(bool *bluetooth) {
+//
+// Asking AVAudioSession is a round trip to the media server, which can stall
+// the main thread now and then; the game asked every second (a suspect in
+// Mark's every-so-often stutter, 2026-12-13). So it's asked once, then again
+// only when the route changes (headphones in or out), off the main thread,
+// and the game reads the cached answer.
+static _Atomic float cached_latency = 0;
+static _Atomic bool cached_bt = false;
+
+static void measure_latency(void) {
     AVAudioSession *session = [AVAudioSession sharedInstance];
     BOOL bt = NO;
     for (AVAudioSessionPortDescription *port in session.currentRoute.outputs) {
@@ -163,6 +180,24 @@ float sq_audio_latency(bool *bluetooth) {
             bt = YES;
         }
     }
-    if (bluetooth) *bluetooth = bt;
-    return (float)(session.outputLatency + session.IOBufferDuration);
+    cached_bt = bt;
+    cached_latency = (float)(session.outputLatency + session.IOBufferDuration);
+}
+
+float sq_audio_latency(bool *bluetooth) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
+        dispatch_async(q, ^{ measure_latency(); });
+        [[NSNotificationCenter defaultCenter]
+            addObserverForName:AVAudioSessionRouteChangeNotification
+                        object:nil
+                         queue:nil
+                    usingBlock:^(NSNotification *note) {
+                        (void)note;
+                        dispatch_async(q, ^{ measure_latency(); });
+                    }];
+    });
+    if (bluetooth) *bluetooth = cached_bt;
+    return cached_latency;
 }

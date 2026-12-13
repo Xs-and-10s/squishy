@@ -54,7 +54,7 @@ teach_aids_ghost_comes :: proc(t: ^testing.T) {
 	s.ball.pos, s.ball.vel = {p.x + 2, p.y - 0.5}, {}
 	run(s, 5)
 	testing.expect(t, s.level.teach.ghost == 0, "5 s: no ghost yet")
-	run(s, 5.5)
+	run(s, 6.5) // (and its recording: a little each tick)
 	spot := game.teach_spot_of("hatch")
 	testing.expect(t, s.level.teach.ghost == spot + 1 && s.level.teach.made_it, "10 s: the hatch's ghost")
 	// Three splats at the thump pit.
@@ -71,13 +71,13 @@ teach_aids_ghost_comes :: proc(t: ^testing.T) {
 		_ = n
 	}
 	s.ball.pos, s.ball.vel = {p.x + 2, p.y - 0.5}, {}
-	run(s, 0.2)
+	run(s, 1.2)
 	testing.expect(t, s.level.teach.ghost == game.teach_spot_of("thump pit") + 1, "3 splats: the thump pit's ghost")
 	// Off: nothing.
 	game.start_level(s, game.MAIN_RUN)
 	s.tuning.logic.ghost = false
 	s.ball.pos, s.ball.vel = {p.x + 2, p.y - 0.5}, {}
-	run(s, 11)
+	run(s, 12)
 	testing.expect(t, s.level.teach.ghost == 0, "logic.ghost off: no ghost")
 }
 
@@ -85,3 +85,27 @@ _ :: fmt
 
 
 
+
+// Mark's stutter hunt (2026-12-13): the ghost's recording runs a little each
+// tick, never all 15 s in one frame; a copied State leaves the recording be.
+@(test)
+teach_aids_ghost_records_in_steps :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.start_level(s, game.MAIN_RUN)
+	s.tuning.logic.ghost_idle = 0.01
+	hatch := -1
+	for p, j in s.level.placed[:s.level.n] do if game.CHUNKS[p.chunk].name == "hatch" do hatch = j
+	p := s.level.placed[hatch]
+	s.ball.pos, s.ball.vel = {p.x + 2, p.y - 0.5}, {}
+	run(s, 0.1)
+	testing.expect(t, s.level.teach.rec != nil && s.level.teach.ghost == 0, "recording, not done in one go")
+	c := new(game.State)
+	c^ = s^
+	game.tick(c, DT) // (a copy ticking lets go of the original's recording: its own, if any, is its own)
+	testing.expect(t, c.level.teach.rec != s.level.teach.rec && s.level.teach.rec != nil, "the copy let go; the original records on")
+	game.ghost_drop(c)
+	free(c)
+	run(s, 1.5)
+	testing.expect(t, s.level.teach.rec == nil && s.level.teach.ghost == game.teach_spot_of("hatch") + 1 && s.level.teach.made_it, "then done")
+}

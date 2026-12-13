@@ -397,7 +397,7 @@ draw_water :: proc(r: ^sdl.Renderer, s: ^State) {
 	for w in s.room.waters[:s.room.water_n] {
 		p := world_to_px(s, {w.x, w.y})
 		size := Vec2{w.w, w.h} * ppu
-		gradient_rect(r, p, size, {0.2, 0.5, 0.9, 0.28}, {0.05, 0.15, 0.45, 0.45})
+		gradient_rect(r, p, size, {0.25, 0.72, 0.85, 0.32}, {0.06, 0.32, 0.55, 0.5}) // (turquoise, deepening: the color pass)
 		// The surface: a bright line with a slow wave.
 		N :: 48
 		prev: Vec2

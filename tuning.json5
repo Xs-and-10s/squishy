@@ -325,7 +325,7 @@
   // The goo (src/game/metaball.odin). Colours are [r, g, b, a], 0 to 1.
   look: {
     color_rim: [0.55, 0.85, 1.0, 0.9],   // the edge (denser, like a meniscus)
-    color_core: [0.1, 0.35, 0.95, 0.45], // deep inside (clearer)
+    color_core: [0.1, 0.35, 0.95, 0.62], // deep inside (clearer)
     wall_glow: 0.5,       // on a wall the goo glows this much (0 = off)
     // Hang tap light (additive triangles, src/game/fx.odin).
     hang_ring_far: 3.2,   // the white ring starts this many radii out...
@@ -361,6 +361,8 @@
                           // the PIX debug button cycles 0, 2, 3, 4, 6)
     zone_tint: 0,         // 1: wind and fountain zones get a tinted backdrop; 0: only their particles
                           // show them (Mark's idea, to try; the BG debug button flips it)
+    lights: true,         // the light map (color.odin): the dark Storm works and the deep, lit by
+                          // what glows (Squishy, Shock, crystals, checkpoints...); LIT flips it
   },
 
   // Getting hurt: a hit wounds you (smaller, dimmer goo), the last hit
@@ -430,7 +432,7 @@
     button_warn: 1.5,     // ...its blocks flickering for the last this many s
     ghost_warn: 0.4,      // s a ghost block flickers before it goes
     gate_open: 0.5,       // s a boss gate takes to open (and to shut)
-    time_limit: 600,      // s a level run gets (counts down; 0 = no limit); time up = back to the start
+    time_limit: 900,      // s a level run gets (counts down; 0 = no limit); time up = back to the start
     hurry_at: 60,         // s left when it hurries: the clock turns red...
     hurry_tempo: 1.25,    // ...and the music plays this much faster
     disc_show: true,      // taking the disc plays its show: the controls go away for a moment
