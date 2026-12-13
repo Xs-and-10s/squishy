@@ -79,6 +79,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	if s.run.mode == .Play || s.run.mode == .Paused do draw_health(r, s)
 	draw_level_banner(r, s)
 	draw_disc_banner(r, s)
+	draw_show(r, s)
 	draw_frame(r, s) // the HUD, or a menu (frame.odin)
 	if s.tuning.debug_overlay && s.run.mode == .Play do draw_overlay(r, s)
 	if s.tuning.debug_overlay && s.run.mode == .Play do draw_tune(r, s)
@@ -526,7 +527,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

@@ -871,6 +871,40 @@ jump, Hang Tap, swipe up as it opens); the thump pit (the zone's practice
 Lollipop, then thump through a breakable floor into zone 2).
 Bot tests: `tests/kick/zone1_test.odin`.
 
+**Zone 2, the Cliffs' lessons** (the disc and the dashes): the **shrine
+well** (the disc's shrine at the foot of a slick well with an updraft: go
+flat and ride it out, 17 u up); the **crawl wall** (climb over, or duck
+and slide through the 0.7 u crawlway: the shortcut); a post; the **low roof
+canyon** (a 6 u canyon under hanging spikes: hop, Hang Tap, dash E under
+them; fall in and the near wall climbs back out; its spikes run on past
+the far lip and down the far wall under it, which closes Mark's fast
+roll-off-and-double-jump skip); a post; the **canyon
+glide** (60 u over, 12 down: only the flat disc's glide); a post; the
+**dash wall** (the dash pit again, walled with breakables: the dash flies
+across and plows through); the **smoothie drop** (under a low roof, a
+Smoothie on a post down a spiked pit, the way on 13 u over it: a Hang Tap
+dash SE into it pops you up and gives the Hang Tap back, then Hang Tap N
+or NE; a jump and a double jump, or one Hang Tap, fall short); a post;
+the **wind bridge** (a spiked corridor with a sidewind through it: only
+the ride, disc 45 with its downwind side down, crosses; its roof's first
+tile has no spikes, so you can jump off the ledge into the ride or drop
+in, Hang Tap and ride (Mark: both good); then flat up the updraft at its
+end). **ZON** (debug, right of LVL): in a level, skip to the next zone's
+checkpoint, as your respawn, with the clock started over (and the disc in
+hand past its shrine). Bot tests: `tests/kick/zone2_test.odin`.
+
+**The disc's show** (Mark's idea, `show.odin`, `logic.disc_show`): taking
+the disc takes the controls for a moment. Squishy stops, rolls a step
+east, jumps, goes flat disc in slow motion (0.33, Mark's ask) as the
+updraft lifts him, goes back to a ball, lands, and the controls come back.
+A touch ripple shows each step's gesture (a held touch east of him, a
+swipe up, the wiggle, a tap). Touches and keys are ignored meanwhile and
+the level clock stops.
+
+Ramming blocks at speed (rolling at `ball.speed_hit` or faster) also counts
+for a moment after leaving the ground (coyote time), so a landing dash
+that skips off the floor still plows through.
+
 **Climbing with up-swipes** (`kick.up_climbs`, on): in the air on a wall, a
 swipe up is a same-wall jump too, like S (Mark climbs with up-swipes), so
 a double jump beside a wall becomes a climb. The wall aids' climb arrow

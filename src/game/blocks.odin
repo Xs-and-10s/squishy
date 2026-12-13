@@ -278,7 +278,7 @@ attack_dir :: proc(s: ^State) -> (dir: Vec2, ok: bool) {
 	if b.burst_t > 0 && b.burst_vel != {} && !b.bumped do return linalg.normalize0(b.burst_vel), true
 	if b.double_attack && b.vel.y < 0 && kt.double_jump_attacks do return {0, -1}, true
 	if b.super_rise && b.vel.y < 0 do return {0, -1}, true // a super jump head-butts through
-	if b.grounded && s.tuning.ball.speed_hit > 0 && abs(b.vel.x) >= s.tuning.ball.speed_hit do return {math.sign(b.vel.x), 0}, true
+	if (b.grounded || b.coyote_t > 0) && s.tuning.ball.speed_hit > 0 && abs(b.vel.x) >= s.tuning.ball.speed_hit do return {math.sign(b.vel.x), 0}, true
 	return {}, false
 }
 
