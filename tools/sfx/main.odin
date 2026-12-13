@@ -10,7 +10,8 @@ level does (fading through silence).
 	odin run tools/sfx -- <out.wav> [crush] form <zone> <parts> <secs>
 
 With "form": one zone's tune for secs, through the form given as parts and
-loops, e.g. "A4,B4,C2" (or "-" for the song's own form).
+loops, e.g. "A4,B4,C2" (P: B'; or "-" for the song's own form). BP_SHIFT=n
+sets B''s key change.
 */
 package sfx
 
@@ -39,11 +40,12 @@ main :: proc() {
 		if os.args[5] != "-" {
 			game.TUNES[z].form = {}
 			for part, i in strings.split(os.args[5], ",") {
-				p: game.Part = part[0] == 'B' ? .B : part[0] == 'C' ? .C : .A
+				p: game.Part = part[0] == 'B' ? .B : part[0] == 'P' ? .Bp : part[0] == 'C' ? .C : .A // (P: B')
 				n, _ := strconv.parse_int(part[1:])
 				game.TUNES[z].form[i] = {p, u8(n)}
 			}
 		}
+		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bp_shift = i8(v) // (B''s key change)
 		secs, _ := strconv.parse_int(os.args[6])
 		sec := make([]f32, game.SYNTH_RATE)
 		sy.bed = {tune = f32(z), music = 1}

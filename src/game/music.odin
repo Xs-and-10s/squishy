@@ -17,7 +17,7 @@ R :: 99 // a rest
 // A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
 // loops each, round and round. A: the tune. B: with its harmony. C: the
 // tune much quieter, alone (a breather before A comes back).
-Part :: enum u8 {A, B, C}
+Part :: enum u8 {A, B, Bp, C} // (Bp: B', part B in another key)
 
 Form_Part :: struct {
 	part:  Part,
@@ -43,6 +43,7 @@ Song :: struct {
 	b_shift:    i8,  // part B: the tune and bass up this many semitones (a key change)
 	b_echo:     i8,  // part B: an echo voice plays the tune this many semitones off (0: none)...
 	b_echo_lag: i8,  // ...this many sixteenths late
+	bp_shift:   i8,  // part B': part B, this many more semitones up (a key change)
 	c_lead:     f32, // part C: the lead's level (0: out)
 	c_harm:     f32,  // part C: the harmony's level (0: out)
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
@@ -86,7 +87,9 @@ TUNES := [Zone]Song {
 		// it (tension). C: half time, the bass on the half bar and a low
 		// thunder drum.
 		harmony = {-12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -11, -7, -4, 1, -9, -5, 0, 3, -7, -4, 1, 5, -5, 0, 3, 7},
-		form = {{.A, 6}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
+		// Mark's form (2026-12-13): A2 B2 B'2 B2 C2, B' a half step up (the
+		// phrygian's own half step, lifted).
+		form = {{.A, 2}, {.B, 2}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}, bp_shift = 1, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
 }
 
 // Tunes kept for later stages (not played yet; Mark, 2026-12-11).
@@ -164,11 +167,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		m.step = s
 		part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
-		shift: i8 = part == .B ? tune.b_shift : 0
-		if n := tune.harmony[s]; n != R && (part == .B || (part == .C && tune.c_harm > 0)) {
+		b := part == .B || part == .Bp
+		shift: i8 = b ? tune.b_shift : 0
+		if part == .Bp do shift += tune.bp_shift
+		if n := tune.harmony[s]; n != R && (b || (part == .C && tune.c_harm > 0)) {
 			m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 		}
-		if part == .B && tune.b_echo != 0 {
+		if b && tune.b_echo != 0 {
 			if n := tune.melody[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
 				m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
 			}
