@@ -19,7 +19,7 @@ many seconds:
 	U<n>       open the tuning panel on view n
 	V          the tuning panel in A/B mode
 	P<x>;<y>   put the ball at x, y (u), at rest
-	G<seed>    the generated level
+	G<seed>    the generated level (G0: the main run)
 	W          the goal reached (the end screen follows)
 	M<n>       the run frame: 0 title, 1 pause, 2 a run
 

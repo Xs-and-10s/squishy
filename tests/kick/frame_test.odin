@@ -10,7 +10,7 @@ mid :: proc(q: game.Rect) -> game.Vec2 {
 }
 
 menu_button :: proc(s: ^game.State, it: game.Menu_Item) -> game.Vec2 {
-	for m, k in game.menu_items(s.run.mode) do if m == it do return mid(game.menu_rect(s, k))
+	for m, k in game.menu_items(s) do if m == it do return mid(game.menu_rect(s, k))
 	return {-100, -100}
 }
 

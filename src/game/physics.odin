@@ -105,8 +105,8 @@ ball_tick :: proc(s: ^State, dt: f32) {
 			b.grounded = true
 		} else if c.normal.y > 0.6 {
 			b.ceiling = true
-		} else if abs(c.normal.x) > 0.6 {
-			b.wall_side = c.normal.x > 0 ? -1 : 1 // wall on the left pushes right
+		} else if abs(c.normal.x) > 0.6 && !slick(s, c.block) {
+			b.wall_side = c.normal.x > 0 ? -1 : 1 // wall on the left pushes right (a slick side isn't a wall)
 		}
 		if c.impact > 1 do look_impact(&s.look, c.normal, c.impact, s.tuning.look)
 		if c.impact > 6 do buzz(s, .Land, c.impact / 30)
@@ -661,7 +661,7 @@ wall_splat :: proc(s: ^State, contacts: []Contact, before: Vec2, dt: f32) {
 	for c in contacts {
 		// A flat wall face, flown into mostly sideways (rising past a ledge's
 		// lip keeps its climb).
-		if abs(c.normal.x) <= 0.9 || c.impact < bt.wall_splat_speed || b.wall_splat_t > 0 do continue
+		if abs(c.normal.x) <= 0.9 || c.impact < bt.wall_splat_speed || b.wall_splat_t > 0 || slick(s, c.block) do continue
 		if abs(before.y) > abs(before.x) do continue
 		b.wall_splat_t = bt.wall_splat
 		b.dash_t, b.burst_t, b.kick_cd = 0, 0, 0 // (a kick from here on unsticks)

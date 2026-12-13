@@ -16,6 +16,15 @@ Platforms with a behavior (the first batch of platform types):
   the shock underwater. Only the one block the attack is aimed at breaks,
   never its neighbours (a thump: every one under you); landing, rolling
   and plain jumps never break one.
+- Strong (banded stone): a breakable that holds. An attack breaks only
+  the block it hits (a thump: the row under you), then it ends: no plowing
+  on. You pop back off at strong_pop and your air moves come back, so a
+  strong floor three rows deep is three thumps (thump, pop, Hang Tap,
+  thump). Weak (plain) breakables let an attack plow through every block
+  in its path while it lasts.
+- Slick (glazed wet stone): solid, but its sides aren't walls: no wall
+  slide, wall jumps, wall bounces or wall aids. Teach spots use it so a
+  cliff can't be climbed past the lesson.
 - Floating ice (Ice with hits): cracks when hit N or S the same ways, and
   breaks on the last hit (3). Ice on the ground never breaks.
 - Crumble: cracked stone. Stand on it and it shakes for crumble_shake s,
@@ -43,6 +52,8 @@ Room.live holds the solids and blocks that are there right now.
 
 Block_Kind :: enum {
 	Breakable,
+	Strong,  // banded stone: breaks one block per hit, ends the attack and pops you back
+	Slick,   // glazed wet stone: solid, but no wall slide, wall jumps or wall bounces on its sides
 	Crumble, // cracked stone: shakes, then falls for good (back when you respawn)
 	Cloud,   // top only (jump up through): wobbles, poofs away, comes back
 	Storm,   // a dark cloud: top only, stays; landing on it starts rain below
@@ -127,6 +138,20 @@ add_breakables :: proc(r: ^Room, rect: Rect) {
 	}
 }
 
+// The same in strong blocks.
+add_strongs :: proc(r: ^Room, rect: Rect) {
+	for y := rect.y; y < rect.y + rect.h - 0.01; y += 1 {
+		for x := rect.x; x < rect.x + rect.w - 0.01; x += 1 {
+			add_block(r, .Strong, {x, y, 1, 1})
+		}
+	}
+}
+
+// A slick block's side: not a wall (block: Room.live_block's, -1 for a plain solid).
+slick :: proc(s: ^State, block: int) -> bool {
+	return block >= 0 && s.room.blocks[block].kind == .Slick
+}
+
 add_bumper :: proc(r: ^Room, pos: Vec2, radius: f32) {
 	if r.bumper_n >= MAX_BUMPERS do return
 	r.bumpers[r.bumper_n] = {pos = pos, r = radius, t = 99}
@@ -154,7 +179,7 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 	if k.gone do return false
 	c := Vec2{k.rect.x + k.rect.w * 0.5, k.rect.y + k.rect.h * 0.5}
 	#partial switch k.kind {
-	case .Breakable:
+	case .Breakable, .Strong:
 	case .Switch:
 		hit_switch(s, k)
 		return false
@@ -172,7 +197,7 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 	k.gone, k.gone_t = true, 0
 	refresh_live(&s.room)
 	s.stats.broken += 1
-	shards_burst(s, c, k.kind == .Ice ? ICE : BRICK)
+	shards_burst(s, c, k.kind == .Ice ? ICE : k.kind == .Strong ? BANDED : BRICK)
 	buzz(s, k.kind == .Ice ? .Break_Ice : .Break)
 	return true
 }
@@ -182,7 +207,7 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 hittable :: proc(k: Block, side: Vec2) -> bool {
 	if k.gone do return false
 	#partial switch k.kind {
-	case .Breakable, .Switch: return true
+	case .Breakable, .Strong, .Switch: return true
 	case .Ice:       return k.hits > 0 && side.x == 0 // floating ice: only N/S
 	}
 	return false
@@ -220,7 +245,7 @@ blocks_tick :: proc(s: ^State, dt: f32) {
 		case .Storm:
 			k.t = max(k.t - dt, 0) // rain left
 			k.gone_t += dt         // (rain's age, for drawing)
-		case .Breakable, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Button, .Plate, .Ghost, .One_Way, .Gate: // (movers.odin, logic.odin)
+		case .Breakable, .Strong, .Slick, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Button, .Plate, .Ghost, .One_Way, .Gate: // (movers.odin, logic.odin)
 		}
 	}
 	for &u in s.room.bumpers[:s.room.bumper_n] do u.t += dt
@@ -270,13 +295,19 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 			if d > aim_dot && hittable(s.room.blocks[c.block], -c.normal) do aim, aim_dot = i, d
 		}
 	}
-	broke := false
-	if aim >= 0 do broke = hit_block(s, contacts[aim].block)
+	broke, strong := false, false
+	if aim >= 0 {
+		broke = hit_block(s, contacts[aim].block)
+		if broke && s.room.blocks[contacts[aim].block].kind == .Strong do strong = true
+	}
 	if attack && b.thump {
 		// A thump slams down on everything under you (two blocks, if you
 		// sit between them).
 		for c in contacts do if c.block >= 0 && c.normal.y < -0.6 && hittable(s.room.blocks[c.block], {0, 1}) {
-			if hit_block(s, c.block) do broke = true
+			if hit_block(s, c.block) {
+				broke = true
+				if s.room.blocks[c.block].kind == .Strong do strong = true
+			}
 		}
 	}
 	bounced := false
@@ -292,7 +323,7 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 		switch k.kind {
 		case .Switch:
 			if c.normal.y > 0.6 && before.y < -1 do hit_switch(s, k) // bonked from below
-		case .Breakable, .Mover, .Belt, .Raft, .Toggle, .Ghost, .One_Way:
+		case .Breakable, .Strong, .Slick, .Mover, .Belt, .Raft, .Toggle, .Ghost, .One_Way:
 		case .Button, .Plate:
 			if c.normal.y < -0.6 do press_plate(s, k)
 		case .Gate:
@@ -334,7 +365,17 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 		contacts[n] = c
 		n += 1
 	}
-	if broke && !bounced {
+	if strong && !bounced {
+		// A strong block holds the attack: it ends, and you pop back off
+		// (your air moves come back: dig on with another Hang Tap).
+		b.thump, b.dash_t, b.burst_t = false, 0, 0
+		b.super_rise, b.double_attack = false, false
+		b.vel = -adir * bt.strong_pop
+		if adir.y > 0.5 do b.vel.x = 0
+		b.grounded = false
+		refresh_air_moves(s)
+		look_impact(&s.look, -adir, 14, s.tuning.look)
+	} else if broke && !bounced {
 		// Through it, at the speed you had.
 		b.vel = before
 	}
@@ -448,6 +489,8 @@ shards_burst :: proc(s: ^State, c: Vec2, col: [4]f32) {
 }
 
 BRICK :: [4]f32{0.62, 0.45, 0.32, 1}
+BANDED :: [4]f32{0.34, 0.33, 0.38, 1}
+SLICK :: [4]f32{0.2, 0.3, 0.36, 1}
 ICE :: [4]f32{0.65, 0.88, 0.98, 0.9}
 CRACKED :: [4]f32{0.5, 0.52, 0.58, 1}
 
@@ -470,6 +513,39 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 			fill_rect(r, p, {inset, size.y}, {0.8, 0.65, 0.5, 1})
 			fill_rect(r, p + {0, size.y - inset}, {size.x, inset}, {0.35, 0.24, 0.17, 1})
 			fill_rect(r, p + {size.x - inset, 0}, {inset, size.y}, {0.38, 0.26, 0.18, 1})
+		case .Strong:
+			if b.gone do continue
+			p := world_to_px(s, {rect.x, rect.y})
+			size := Vec2{rect.w, rect.h} * k
+			// Dark stone with a steel band round its middle and two rivets.
+			fill_rect(r, p, size, BANDED)
+			inset := k * 0.08
+			fill_rect(r, p, {size.x, inset}, {0.52, 0.5, 0.56, 1})
+			fill_rect(r, p + {0, size.y - inset}, {size.x, inset}, {0.18, 0.17, 0.2, 1})
+			fill_rect(r, p + {size.x - inset, 0}, {inset, size.y}, {0.2, 0.19, 0.22, 1})
+			band := Vec2{0, size.y * 0.38}
+			fill_rect(r, p + band, {size.x, size.y * 0.24}, {0.62, 0.68, 0.76, 1})
+			fill_rect(r, p + band + {0, size.y * 0.2}, {size.x, size.y * 0.04}, {0.3, 0.33, 0.4, 1})
+			for f in ([2]f32{0.22, 0.78}) do disc_fill(r, p + {size.x * f, size.y * 0.5}, k * 0.06, {0.85, 0.88, 0.95, 1})
+		case .Slick:
+			p := world_to_px(s, {rect.x, rect.y})
+			size := Vec2{rect.w, rect.h} * k
+			// Glazed wet stone: dark teal with diagonal gloss streaks that
+			// drift down (the water on it), and a bright wet edge each side.
+			fill_rect(r, p, size, SLICK)
+			edge := max(k * 0.07, line)
+			fill_rect(r, p, {edge, size.y}, {0.55, 0.78, 0.85, 0.9})
+			fill_rect(r, p + {size.x - edge, 0}, {edge, size.y}, {0.55, 0.78, 0.85, 0.9})
+			STREAK :: 1.6 // u between streaks
+			off := math.mod(t * 0.6, STREAK)
+			for y := -STREAK + off; y < rect.h; y += STREAK {
+				for x: f32 = 0.2; x < rect.w; x += 1.2 {
+					a := Vec2{rect.x + x, rect.y + y}
+					bb := a + {0.5, 0.5}
+					if a.y < rect.y || bb.y > rect.y + rect.h || bb.x > rect.x + rect.w do continue
+					thick_line(r, world_to_px(s, a), world_to_px(s, bb), max(line, k * 0.05), {0.6, 0.85, 0.92, 0.35})
+				}
+			}
 		case .Crumble:
 			if b.gone do continue // (its pieces are shards)
 			shake: Vec2

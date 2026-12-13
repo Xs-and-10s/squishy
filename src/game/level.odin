@@ -15,6 +15,10 @@ checkpoint, more chunks, then the goal. The same seed always builds the
 same level. Ground reaches down to the level's bottom; fall past it (a
 pit) and you splat.
 
+Seed 0 is the main run: the hand-built level (LEVEL_RUN), where every
+zone's lessons come in a set order. Any other seed is a REMIX from the
+generator, for replays and tests.
+
 The LVL debug button builds a level from a new seed (and again, a new one).
 RST rebuilds the same seed; LAB, H2O and WRP go back to the sandbox.
 */
@@ -123,6 +127,11 @@ cb_ground :: proc(c: ^Chunk_Builder, x0, x1, top: f32) {
 }
 
 cb_solid :: proc(c: ^Chunk_Builder, r: Rect) {add_solid(&c.s.room, cb_rect(c, r))}
+
+// Slick stone (glazed: its sides aren't walls, so no climbing it; a teach
+// spot's lock), placed like a rect.
+cb_slick :: proc(c: ^Chunk_Builder, r: Rect) {add_block(&c.s.room, .Slick, cb_rect(c, r))}
+cb_strongs :: proc(c: ^Chunk_Builder, r: Rect) {add_strongs(&c.s.room, cb_rect(c, r))}
 cb_block :: proc(c: ^Chunk_Builder, kind: Block_Kind, r: Rect, hits := 0) {add_block(&c.s.room, kind, cb_rect(c, r), hits)}
 cb_breakables :: proc(c: ^Chunk_Builder, r: Rect) {add_breakables(&c.s.room, cb_rect(c, r))}
 cb_semi :: proc(c: ^Chunk_Builder, r: Rect) {add_semi(&c.s.room, cb_rect(c, r))}
@@ -351,9 +360,11 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 15, 24, -7.5)
 	}},
 	// An updraft up a cliff too tall for any jump: go disc in it and sail.
+	// The cliff's face is slick (no climbing round the lesson).
 	{name = "updraft cliff", kind = .Plain, zone = .Cliffs, diff = 3, w = 22, rise = -13, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 13, 0)
-		cb_ground(c, 13, 22, -13)
+		cb_ground(c, 0, 14, 0)
+		cb_slick(c, {13, -13, 1, 13})
+		cb_ground(c, 14, 22, -13)
 		r := cb_rect(c, {8, -17, 5, 17})
 		add_wind(&c.s.room, {r, {0, -11}, 0}) // (no pull to its middle: steer out over the top)
 	}},
@@ -510,9 +521,11 @@ CHUNKS := [?]Chunk {
 	}},
 	// A wind shaft: an updraft up a cliff too tall to jump, with a gust
 	// across it pushing you back: sail it as the disc. A Spiky paces the top.
+	// (Its cliff's face is slick.)
 	{name = "wind shaft", kind = .Plain, zone = .Storm, diff = 3, w = 26, rise = -14, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 14, 0)
-		cb_ground(c, 14, 26, -14)
+		cb_ground(c, 0, 15, 0)
+		cb_slick(c, {14, -14, 1, 14})
+		cb_ground(c, 15, 26, -14)
 		cb_wind(c, {8, -19, 6, 19}, {0, -11})
 		cb_wind(c, {0, -11, 14, 3}, {-5, 0})
 		cb_enemy(c, 21, -14, 19, 24, true)
@@ -578,17 +591,60 @@ STORM_CLIMB :: 60 // u the Storm works may climb over its door
 LEVEL_GENERIC_MAX :: 1 // ...and a zone has at most this many generic ones (so the Lake is mostly water)
 LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs, .Lake, .Storm} // in order
 
+// The main run: seed 0 is the hand-built level (every chunk in a set
+// order, one teach spot after another), any other seed a REMIX from the
+// generator. The zones get rebuilt one by one (the playtest plan); until
+// then the main run is the slice's chunks in the order that teaches best,
+// so the lessons (the disc, the Shock, the thump) are never skipped.
+MAIN_RUN :: u32(0)
+
+Run_Step :: struct {
+	name: string,
+	flip: bool,
+}
+
+LEVEL_RUN := [?]Run_Step{
+	{name = "start"},
+	// Zone 1, the Meadow.
+	{name = "smoothie walk"}, {name = "step"}, {name = "smoothie mesa"}, {name = "breakable wall"}, {name = "wall climb"},
+	{name = "checkpoint"},
+	// Zone 2, the Cliffs.
+	{name = "disc shrine"}, {name = "ledge hop"}, {name = "updraft cliff"}, {name = "spring gap"}, {name = "wall chimney"},
+	{name = "checkpoint"},
+	// Zone 3, the Lake.
+	{name = "lake shore"}, {name = "rock gate"}, {name = "shock gate"}, {name = "vortex garden"}, {name = "diving bell"}, {name = "lake exit"},
+	{name = "checkpoint"},
+	// Zone 4, the Storm works.
+	{name = "storm gate"}, {name = "switch tower"}, {name = "thump door"}, {name = "wind shaft"}, {name = "ghost stairs"}, {name = "storm lift"},
+	{name = "goal"},
+}
+
+place_chunk :: proc(out: ^[MAX_LEVEL_CHUNKS]Placed_Chunk, n: ^int, i: int, flip: bool, x, y: ^f32) {
+	c := CHUNKS[i]
+	out[n^] = {i, x^, y^, flip}
+	n^ += 1
+	x^ += c.w
+	y^ += flip ? -c.rise : c.rise
+}
+
+// The main run's chunks, placed.
+run_plan :: proc() -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
+	x, y: f32
+	for st in LEVEL_RUN {
+		i := chunk_index(st.name)
+		assert(i >= 0, st.name)
+		place_chunk(&out, &n, i, st.flip, &x, &y)
+	}
+	return
+}
+
 // The chunks for a seed, placed: the start at x 0 with its floor at y 0.
+// Seed 0 (MAIN_RUN) is the main run; any other is a remix.
 level_plan :: proc(seed: u32) -> (out: [MAX_LEVEL_CHUNKS]Placed_Chunk, n: int) {
+	if seed == MAIN_RUN do return run_plan()
 	g := Rng{seed ~ 0xA5A5_1234}
 	x, y: f32
-	place :: proc(out: ^[MAX_LEVEL_CHUNKS]Placed_Chunk, n: ^int, i: int, flip: bool, x, y: ^f32) {
-		c := CHUNKS[i]
-		out[n^] = {i, x^, y^, flip}
-		n^ += 1
-		x^ += c.w
-		y^ += flip ? -c.rise : c.rise
-	}
+	place := place_chunk
 	place(&out, &n, chunk_index("start"), false, &x, &y)
 	last := -1
 	prev_diff := 0
@@ -715,7 +771,8 @@ merge_ground :: proc(r: ^Room) {
 	}
 }
 
-// A new seed from the old one and the clock.
+// A new remix seed from the old one and the clock (never 0: that's the
+// main run).
 level_new_seed :: proc(s: ^State) -> u32 {
 	g := Rng{s.level.seed ~ u32(s.tick * 2654435761) ~ u32(s.frame_time * 1000)}
 	v := rng_next(&g) % 100000 // short enough to read off the screen and type back
