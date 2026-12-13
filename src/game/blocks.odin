@@ -43,6 +43,10 @@ Platforms with a behavior (the first batch of platform types):
   bounce carries on at spring_boost instead (about 13 u).
 - Ice floor: braking, turning round and friction take ice_grip of their
   usual strength, speeding up ice_accel.
+- Kicker (Meadow, the speed lesson): a pad set in the floor, flush with it.
+  Roll over it at critical speed (or faster) and it throws you up and on
+  at kicker_up (the same way you were going); any slower, it's just
+  floor. Its chevrons light up when you're fast enough.
 - Bumpers (round): touch one, however lightly, and it launches you
   straight away from its middle at bumper_burst, then bumper_speed.
 
@@ -58,6 +62,7 @@ Block_Kind :: enum {
 	Cloud,   // top only (jump up through): wobbles, poofs away, comes back
 	Storm,   // a dark cloud: top only, stays; landing on it starts rain below
 	Spring,
+	Kicker, // a speed pad on the floor: cross it at critical speed and it throws you up an arc (not a floor: the ground under it is)
 	Ice,
 	Mover, // movers.odin: top only, moves (shuttle, loop, ride)
 	Belt,  // a conveyor: solid, its top carries you
@@ -107,7 +112,7 @@ Bumper :: struct {
 
 add_block :: proc(r: ^Room, kind: Block_Kind, rect: Rect, hits := 0) {
 	if r.block_n >= MAX_BLOCKS do return
-	r.blocks[r.block_n] = {kind = kind, rect = rect, t = kind == .Spring ? 99 : 0, hits = hits, gone_t = 99}
+	r.blocks[r.block_n] = {kind = kind, rect = rect, t = kind == .Spring || kind == .Kicker ? 99 : 0, hits = hits, gone_t = 99}
 	r.block_n += 1
 }
 
@@ -240,7 +245,7 @@ blocks_tick :: proc(s: ^State, dt: f32) {
 					}
 				}
 			}
-		case .Spring:
+		case .Spring, .Kicker:
 			k.t += dt
 		case .Storm:
 			k.t = max(k.t - dt, 0) // rain left
@@ -353,6 +358,22 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 			}
 		case .Ice:
 			if c.normal.y < -0.6 do b.on_ice = true
+		case .Kicker:
+			// Fast enough: up and on (it's floor otherwise).
+			ct := s.tuning.ball.critical_speed
+			if c.normal.y < -0.6 && !bounced && ct > 0 && abs(before.x) >= ct && k.t > 0.3 {
+				bounced = true
+				b.grounded, b.coyote_t = false, 0
+				start_jump(s)
+				v := Vec2{before.x, -bt.kicker_up}
+				burst(s, v, linalg.length(v), bt.spring_burst_time)
+				k.t = 0
+				refresh_air_moves(s)
+				log_event(s, Kick_Kind.Spring, {b.pos.x, k.rect.y}, {0, -1})
+				look_impact(&s.look, {0, -1}, 30, s.tuning.look)
+				buzz(s, .Spring)
+				continue
+			}
 		case .Storm:
 			if c.normal.y < -0.6 {
 				if k.t == 0 {
@@ -611,6 +632,32 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 				prev = q
 			}
 			fill_rect(r, base + {0, -h - k * 0.12}, {w, k * 0.16}, {0.95, 0.35, 0.4, 1})
+		case .Kicker:
+			// A steel plate set in the floor, with up chevrons: grey while
+			// you're slow, lit gold (and climbing) at critical speed, a
+			// flash as it throws you.
+			p := world_to_px(s, {rect.x, rect.y})
+			size := Vec2{rect.w, rect.h} * k
+			fill_rect(r, p, size, {0.42, 0.45, 0.52, 1})
+			fill_rect(r, p, {size.x, max(k * 0.06, 1)}, {0.85, 0.88, 0.95, 1})
+			ct := s.tuning.ball.critical_speed
+			lit := ct > 0 && abs(s.ball.vel.x) >= ct && s.ball.grounded
+			flash := clamp(1 - b.t / 0.3, 0, 1)
+			N :: 3
+			for i in 0 ..< N {
+				fi := f32(i)
+				rise := lit ? math.mod(t * 2 + fi / N, 1) * 0.25 : 0
+				cx := rect.x + rect.w * (fi + 0.5) / N
+				y := rect.y - 0.25 - fi * 0.35 - rise
+				col := [4]f32{0.8, 0.82, 0.88, 0.35}
+				if lit do col = {1, 0.85, 0.35, 0.95}
+				if flash > 0 do col = {1, 1, 0.85, 0.6 + 0.4 * flash}
+				a := world_to_px(s, {cx - 0.3, y + 0.25})
+				m := world_to_px(s, {cx, y})
+				e := world_to_px(s, {cx + 0.3, y + 0.25})
+				thick_line(r, a, m, line * 1.5, col)
+				thick_line(r, m, e, line * 1.5, col)
+			}
 		case .Ice:
 			if b.gone do continue
 			p := world_to_px(s, {rect.x, rect.y})

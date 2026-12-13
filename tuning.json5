@@ -381,6 +381,7 @@
     bumper_speed: 15,     // ...then carrying on at this (straight away from its middle)
     rain_time: 4,         // s a dark cloud rains after you land on it (and while you stand there)...
     rain_speed: 8,        // ...a downdraft this fast down to the first solid below (pushes the disc, a rising ball)
+    kicker_up: 32,        // u/s up a kicker pad (Meadow) throws you when you cross it at critical speed
     strong_pop: 9,        // u/s a strong block (banded stone) pops you back when an attack breaks it: one block
                           // per hit, the attack ends, and your air moves come back (thump, pop, Hang Tap, thump)
   },

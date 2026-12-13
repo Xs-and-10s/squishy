@@ -846,7 +846,26 @@ wind shaft) are always there. The app's title plays it by default and
 shows MAIN RUN. **REMIX** on the title (and on the end screen) rolls a
 seed for the generator below; on a remix the title shows REMIX <seed>
 and a **MAIN RUN** button goes back. Until the zone rebuilds land, the
-main run uses the slice's existing chunks. `tools/shot` `G0` builds it.
+main run uses the slice's existing chunks for zones 2 to 4. `tools/shot` `G0` builds it.
+
+**Zone 1, the Meadow's lessons** (`.Lesson` chunks: main run only, never in
+a remix). One teach spot per move, each safe to fail:
+burrow (roll out; a 1.3 u roof), the mesa and the rock you roll under;
+kerb ledge (a flick under a low roof, then a floating ledge only a full
+swipe reaches); low-roof pit (a hop at critical speed clears it, a slow
+hop falls short; climb the near wall back out); Smoothie corridor (kick
+it: no room to jump); a post; plank room (S drops through); well (wall
+jumps); swing ledge (the **wall swing**: slide down an overhang's face
+holding into it and air control carries you under it onto the ledge;
+FEEL's **swing reach**, solved through `ball.air_accel`, guards it);
+island (double jump); runway shelf (the **kicker pad**: cross it at
+critical speed and it throws you up at `blocks.kicker_up` onto the shelf;
+slower, it's floor; its chevrons light gold when you're fast enough), then
+a Spiky; a post; the **hatch** (a fast ghost block, open 0.04 s of every
+0.1 s: drawn as a blur in real time, as it is in a Hang Tap's slow-mo;
+jump, Hang Tap, swipe up as it opens); the thump pit (the zone's practice
+Lollipop, then thump through a breakable floor into zone 2).
+Bot tests: `tests/kick/zone1_test.odin`.
 
 The vertical slice's level is built by a seeded generator from hand-made
 chunks (`src/game/level.odin`). The overlay's **LVL** button (right of LAB)

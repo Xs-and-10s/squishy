@@ -30,7 +30,7 @@ import "core:math/linalg"
 import sdl "vendor:sdl3"
 
 CHUNK_EDGE :: 3 // u of flat ground at both ends of every chunk
-MAX_LEVEL_CHUNKS :: 32
+MAX_LEVEL_CHUNKS :: 48
 
 // The zones (the plan: Meadow, Cliffs, Lake, Storm works). A chunk for
 // .Any fits every zone.
@@ -49,6 +49,7 @@ Chunk_Kind :: enum u8 {
 	Goal,
 	Intro, // a zone's first chunk, when it has one (the Cliffs: the disc pickup; the Lake: its shore)
 	Outro, // a zone's last chunk, when it has one (the Lake: its far shore)
+	Lesson, // the main run's own (a teach spot, a mid-zone post): never in a remix
 }
 
 // Building a chunk: where it goes and which way round.
@@ -357,6 +358,129 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 19, 24, 0)
 	}},
 
+	// Zone 1, the main run's lessons (the playtest plan) ------------------
+	// One teach spot per move, in the order a run meets them; each is safe
+	// to fail, and locked so only its move gets you on (tests/kick/
+	// zone1_test.odin proves each with a pair of bots).
+
+	// [1 roll] You start in a low burrow (1.3 u roof, shut on the left):
+	// rolling right is the only way out. [2 jump] A 2.5 u mesa outside it,
+	// then [1, twist] a rock you roll in under (1.3 u gap), not over.
+	{name = "burrow", kind = .Start, zone = .Meadow, w = 30, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 13, 0)
+		cb_ground(c, 13, 17, -2.5)
+		cb_ground(c, 17, 30, 0)
+		cb_solid(c, {0, -9, 9, 7.7}) // the burrow's roof
+		cb_solid(c, {21, -14, 4, 12.7}) // the rock
+		c.s.room.start = cb_point(c, {2.5, -0.5})
+	}},
+	// [2 jump: swipe length] A 0.8 u kerb under a low roof (a flick gets you
+	// up; a big jump just bonks), then a floating ledge 5 u up (only a
+	// full-length swipe) with the way on 1.5 u above it, behind a slick
+	// face (no climbing it).
+	{name = "kerb ledge", kind = .Lesson, zone = .Meadow, w = 30, rise = -7.3, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 7, 0)
+		cb_ground(c, 7, 22, -0.8)
+		cb_slick(c, {21, -7.3, 1, 6.5})
+		cb_ground(c, 22, 30, -7.3)
+		cb_solid(c, {3, -14, 9, 11.4}) // the low roof (2.6 u over the floor)
+		cb_semi(c, {15, -5.8, 4, 0.35})
+	}},
+	// [3 run speed] A pit under a low roof: only a quick hop at critical
+	// speed clears it (a slow hop falls short, a big jump bonks). Falling
+	// in is safe: climb the near wall back out (the far one is slick).
+	{name = "low roof pit", kind = .Lesson, zone = .Meadow, w = 30, deep = 11, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 16, 0)
+		cb_ground(c, 16, 23.5, 11) // the pit's floor (6.5 u across)
+		cb_slick(c, {22.5, 0, 1, 11})
+		cb_ground(c, 23.5, 30, 0)
+		cb_slick(c, {11, -18, 1, 18 - LOW_ROOF}) // the roof's face (no climbing over it)
+		cb_solid(c, {12, -18, 16, 18 - LOW_ROOF})
+	}},
+	// [4 kick] A Smoothie walking at you down a low corridor: no room to
+	// jump it, so kick it (or ram it at speed).
+	{name = "smoothie corridor", kind = .Lesson, zone = .Meadow, w = 26, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 26, 0)
+		cb_slick(c, {4, -16, 1, 14})
+		cb_solid(c, {5, -16, 17, 14}) // 2 u over the floor
+		cb_enemy(c, 17, 0, 8, 21)
+	}},
+	// A checkpoint partway through a zone (no Lollipop).
+	{name = "post", kind = .Lesson, zone = .Meadow, w = 14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 14, 0)
+		add_checkpoint(&c.s.room, cb_point(c, {7, 0}))
+	}},
+	// [5 S drop] You roll in onto a plank in a shut room (a wall to the
+	// roof): the way on is down through it, and out under the wall.
+	{name = "plank room", kind = .Lesson, zone = .Meadow, w = 26, rise = 5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 4, 0)
+		cb_ground(c, 4, 26, 5)
+		cb_semi(c, {4, 0, 10, 0.35})
+		cb_solid(c, {14, -5, 2, 8}) // the wall (a doorway under it)
+		cb_slick(c, {0, -20, 1, 15})
+		cb_solid(c, {1, -20, 15, 15}) // the roof, 5 u up
+	}},
+	// [6 wall jumps] A narrow well, in through a low door: the only way out
+	// is up its walls (14 u: past any double jump). Zone 1's wall glow and
+	// arrows show how.
+	{name = "well", kind = .Lesson, zone = .Meadow, w = 20, rise = -14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 11, 0)
+		cb_solid(c, {6, -14, 2, 12}) // its near wall (the door under it)
+		cb_ground(c, 11, 20, -14)
+	}},
+	// [wall swing] Off the edge, onto the face of an overhang: slide down
+	// it holding in, and at its end you swing under it onto the ledge
+	// tucked beneath (air control does it). Miss, and the shaft's floor is
+	// safe: climb back up.
+	{name = "swing ledge", kind = .Lesson, zone = .Meadow, w = 26, rise = 5.5, deep = 16, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 8, 0)
+		cb_ground(c, 8, 11.5, 16) // the shaft's floor
+		cb_ground(c, 11.5, 26, 5.5) // the tucked ledge (1.5 u under the overhang)
+		cb_solid(c, {10, -30, 16, 32.5}) // the overhang (its face from the edge down to 2.5)
+	}},
+	// [7 double jump] A floating island 8 u up (past a full jump), and the
+	// way on 4 u above that, behind a slick face.
+	{name = "island", kind = .Lesson, zone = .Meadow, w = 24, rise = -12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 15, 0)
+		cb_semi(c, {7, -8, 5, 0.35})
+		cb_slick(c, {14, -12, 1, 12})
+		cb_ground(c, 15, 24, -12)
+	}},
+	// [8 critical speed] A long runway to a shelf 13.5 u up. Cross the
+	// kicker pad at critical speed and it throws you up there (or: a
+	// critical jump and a double jump); any slower, it's just floor. Then
+	// a Spiky (kicks only).
+	{name = "runway shelf", kind = .Lesson, zone = .Meadow, w = 58, rise = -13.5, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 41, 0)
+		cb_block(c, .Kicker, {KICKER_X, 0, 3, 0.3})
+		cb_semi(c, {31, -13.5, 9, 0.35})
+		cb_slick(c, {40, -13.5, 1, 13.5})
+		cb_ground(c, 41, 58, -13.5)
+		cb_enemy(c, 50, -13.5, 45, 55, true)
+	}},
+	// [9 Hang Tap] A short slick shaft, shut by a hatch that's open a
+	// blink at a time (too fast to time). Jump, Hang Tap under it (the
+	// world slows 8x: it's open a while), and swipe up through when it
+	// opens. It's too deep to jump through, even while it's open.
+	{name = "hatch", kind = .Lesson, zone = .Meadow, w = 20, rise = -13, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 9, 0)
+		cb_slick(c, {4, -15, 1, 13}) // the near wall (a door under it)
+		cb_slick(c, {8, -13, 1, 13})
+		cb_ground(c, 9, 20, -13)
+		cb_ghost(c, {5, -13, 3, 5.9}, HATCH_CYCLE, HATCH_SHUT, 0)
+	}},
+	// [10 thump] The zone's practice Lollipop (on the ground), then a pit
+	// floored with breakable blocks under a slick wall: thump through it
+	// and drop into zone 2.
+	{name = "thump pit", kind = .Lesson, zone = .Meadow, w = 28, rise = 14, deep = 14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 16, 0)
+		add_practice(c, {8, 0}, GOAL_RING)
+		c.s.level.practice_skip = true // (the zone's checkpoint, after the drop, has none)
+		cb_breakables(c, {16, 0, 4, 2})
+		cb_slick(c, {20, -20, 1, 22})
+		cb_ground(c, 16, 28, 14)
+	}},
+
 	// Zone 2, the Cliffs: up, mostly ------------------------------------
 	// The disc, on a stone at the zone's door (the zone's Intro).
 	{name = "disc shrine", kind = .Intro, zone = .Cliffs, w = 16, build = proc(c: ^Chunk_Builder) {
@@ -633,15 +757,22 @@ LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs, .Lake, .Storm} // in order
 // so the lessons (the disc, the Shock, the thump) are never skipped.
 MAIN_RUN :: u32(0)
 
+// Zone 1's lesson numbers.
+LOW_ROOF :: 2.7 // u from the low-roof pit's floor to its roof
+KICKER_X :: 21 // u into the runway: the kicker pad
+HATCH_CYCLE :: 0.1 // s (world) of the hatch's blink: shut, then open...
+HATCH_SHUT :: 0.6 // ...for this much of it (0.06 s shut, 0.04 s open: 0.5 s and 0.33 s in a Hang Tap)
+
 Run_Step :: struct {
 	name: string,
 	flip: bool,
 }
 
 LEVEL_RUN := [?]Run_Step{
-	{name = "start"},
-	// Zone 1, the Meadow.
-	{name = "smoothie walk"}, {name = "step"}, {name = "smoothie mesa"}, {name = "breakable wall"}, {name = "wall climb"},
+	// Zone 1, the Meadow: a teach spot for each move.
+	{name = "burrow"}, {name = "kerb ledge"}, {name = "low roof pit"}, {name = "smoothie corridor"},
+	{name = "post"}, {name = "plank room"}, {name = "well"}, {name = "swing ledge"}, {name = "island"}, {name = "runway shelf"},
+	{name = "post"}, {name = "hatch"}, {name = "thump pit"},
 	{name = "checkpoint"},
 	// Zone 2, the Cliffs.
 	{name = "disc shrine"}, {name = "ledge hop"}, {name = "updraft cliff"}, {name = "spring gap"}, {name = "wall chimney"},

@@ -210,12 +210,12 @@ teach_main_run_is_fixed :: proc(t: ^testing.T) {
 		for x in names do if x == n do return true
 		return false
 	}
-	for want in ([]string{"disc shrine", "updraft cliff", "shock gate", "thump door", "wind shaft"}) {
+	for want in ([]string{"hatch", "thump pit", "disc shrine", "updraft cliff", "shock gate", "thump door", "wind shaft"}) {
 		testing.expectf(t, has(names[:], want), "the main run has the %v", want)
 	}
 	cps := 0
 	for n in names do if n == "checkpoint" do cps += 1
-	testing.expect(t, cps == 3 && names[0] == "start" && names[na - 1] == "goal", "start, 3 checkpoints, goal")
+	testing.expect(t, cps == 3 && names[0] == "burrow" && names[na - 1] == "goal", "the burrow, 3 checkpoints between the zones, goal")
 	s := setup({20, 29.5})
 	defer free(s)
 	game.start_level(s, game.MAIN_RUN)

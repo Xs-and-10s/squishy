@@ -153,7 +153,7 @@ press_plate :: proc(s: ^State, k: ^Block) {
 		look_impact(&s.look, {0, -1}, 30, s.tuning.look)
 		buzz(s, .Plate)
 		note_input(s, "thump plate: %v on", k.chan)
-	case .Breakable, .Strong, .Slick, .Crumble, .Cloud, .Storm, .Spring, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Ghost, .One_Way, .Gate:
+	case .Breakable, .Strong, .Slick, .Crumble, .Cloud, .Storm, .Spring, .Kicker, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Ghost, .One_Way, .Gate:
 	}
 }
 
@@ -314,6 +314,29 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 			}
 		case .Ghost:
 			col := [4]f32{0.75, 0.95, 1, 1}
+			if b.mover.period < GHOST_FAST {
+				// A fast ghost (zone 1's hatch): too quick to see in real
+				// time, so it's drawn as a blur, a steady shutter with bars
+				// racing down it. A Hang Tap's slow-mo shows it as it is:
+				// there, gone, there.
+				slow := world_scale(s) < 0.5
+				if slow && b.gone {
+					dashed_rect(r, p, size, {col.r, col.g, col.b, 0.45}, line)
+					continue
+				}
+				a: f32 = slow ? 0.75 : 0.45
+				fill_rect(r, p, size, {col.r, col.g, col.b, a})
+				if !slow {
+					rt := f32(s.frame_time)
+					for i in 0 ..< 4 {
+						y := math.mod(rt * 9 + f32(i) * 0.25, 1) * size.y
+						fill_rect(r, p + {0, y}, {size.x, max(k * 0.12, 1)}, {1, 1, 1, 0.35})
+					}
+				}
+				fill_rect(r, p + {0, size.y - k * 0.1}, {size.x, k * 0.1}, {1, 1, 1, 0.8})
+				dashed_rect(r, p, size, {1, 1, 1, 0.7}, line)
+				continue
+			}
 			if b.gone {
 				dashed_rect(r, p, size, {col.r, col.g, col.b, 0.25}, line)
 				continue
@@ -365,6 +388,8 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 }
 
 // Where a ghost block is in its cycle, 0 to 1 (there below on_frac).
+GHOST_FAST :: 0.5 // s: a ghost with a cycle shorter than this is drawn as a blur (but true in slow-mo)
+
 ghost_frac :: proc(k: Block, t: f32) -> f32 {
 	f := math.mod(t / max(k.mover.period, 0.1) + k.mover.phase, 1)
 	return f < 0 ? f + 1 : f
