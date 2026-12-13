@@ -145,6 +145,7 @@ near_surface :: proc(s: ^State, facing: Vec2) -> Surface {
 		// A wall is only a wall beside you, not the corner of a ledge you
 		// just rolled off (that's coyote-time floor).
 		if facing.y == 0 && (q.y <= rect.y + 0.01 || q.y >= rect.y + rect.h - 0.01) do continue
+		if facing.y == 0 && slick(s, block) do continue // (glazed: nothing to kick off)
 		gap := d - r
 		if gap <= s.tuning.kick.reach && gap < best.gap {
 			best = {true, q, n, gap, rect, block}

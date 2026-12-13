@@ -2,9 +2,11 @@
 The run frame around the vertical slice's level: the title screen, the HUD
 (run timer and zone), pause, and the end screen.
 
-	Title   the name, Squishy bobbing, the seed the run will use. Tap
-	        anywhere to play it; NEW SEED rolls another; SANDBOX goes to
-	        the test rooms (with the debug overlay on).
+	Title   the name, Squishy bobbing, what the run will be: the main
+	        run (seed 0, the hand-built level) or a remix seed. Tap
+	        anywhere to play it; REMIX rolls a remix seed; MAIN RUN (shown
+	        on a remix) goes back; SANDBOX goes to the test rooms (with
+	        the debug overlay on).
 	Play    the game. The pause button sits in the top-right corner. A
 	        triple tap on the timer flips the debug overlay (hidden on
 	        purpose: it's for us, not players).
@@ -12,7 +14,7 @@ The run frame around the vertical slice's level: the title screen, the HUD
 	        QUIT (to the title).
 	End     end_delay s after the goal: the time, the speed through the
 	        ring, splats, enemies defeated, the seed. PLAY AGAIN (the same
-	        seed), NEW LEVEL, TITLE.
+	        seed), REMIX (a new remix seed), TITLE.
 
 Menus act on a lift over the button the touch went down on, and only for
 touches that began after the menu opened (a thumb still down from play
@@ -35,7 +37,8 @@ Mode :: enum {
 
 Menu_Item :: enum {
 	None,
-	New_Seed,
+	New_Seed, // REMIX
+	Main_Run,
 	Sandbox,
 	Resume,
 	Restart,
@@ -72,12 +75,11 @@ MENU_BUTTON :: Vec2{200, 50} // pt
 MENU_GAP :: 14 // pt
 
 // The title: Squishy on his stage, showing his moves (demo.odin), and
-// the seed the run will use.
-open_title :: proc(s: ^State, seed: u32 = 0) {
-	seed := seed
-	if seed == 0 do seed = s.level.seed
-	if seed == 0 do seed = level_new_seed(s)
-	s.level.on, s.level.seed = false, seed
+// the run it will play: the main run, or the remix seed played last (or
+// the seed given).
+open_title :: proc(s: ^State, seed: Maybe(u32) = nil) {
+	if v, ok := seed.?; ok do s.level.seed = v
+	s.level.on = false
 	s.run.stage = true
 	s.enemies = {}
 	build_room(s)
@@ -195,12 +197,14 @@ timer_rect :: proc(s: ^State) -> Rect {
 	return {w * 0.5 - 70, y, 140, 48}
 }
 
-menu_items :: proc(m: Mode) -> []Menu_Item {
+menu_items :: proc(s: ^State) -> []Menu_Item {
+	m := s.run.mode
 	@(static) title := [?]Menu_Item{.New_Seed, .Sandbox}
+	@(static) title_remix := [?]Menu_Item{.Main_Run, .New_Seed, .Sandbox}
 	@(static) paused := [?]Menu_Item{.Resume, .Restart, .Quit}
 	@(static) end := [?]Menu_Item{.Again, .New_Level, .Title}
 	switch m {
-	case .Title:  return title[:]
+	case .Title:  return s.level.seed == MAIN_RUN ? title[:] : title_remix[:]
 	case .Paused: return paused[:]
 	case .End:    return end[:]
 	case .Play:
@@ -210,13 +214,14 @@ menu_items :: proc(m: Mode) -> []Menu_Item {
 
 menu_label :: proc(i: Menu_Item) -> cstring {
 	switch i {
-	case .New_Seed:  return "NEW SEED"
+	case .New_Seed:  return "REMIX"
+	case .Main_Run:  return "MAIN RUN"
 	case .Sandbox:   return "SANDBOX"
 	case .Resume:    return "RESUME"
 	case .Restart:   return "RESTART"
 	case .Quit:      return "QUIT"
 	case .Again:     return "PLAY AGAIN"
-	case .New_Level: return "NEW LEVEL"
+	case .New_Level: return "REMIX"
 	case .Title:     return "TITLE"
 	case .None:
 	}
@@ -225,7 +230,7 @@ menu_label :: proc(i: Menu_Item) -> cstring {
 
 // A menu button's rect (pt): a column upright, a row sideways.
 menu_rect :: proc(s: ^State, k: int) -> Rect {
-	items := menu_items(s.run.mode)
+	items := menu_items(s)
 	n := f32(len(items))
 	w := s.screen.x / s.px_per_pt
 	h := s.screen.y / s.px_per_pt
@@ -248,7 +253,7 @@ menu_rect :: proc(s: ^State, k: int) -> Rect {
 }
 
 menu_hit :: proc(s: ^State, p: Vec2) -> Menu_Item {
-	for it, k in menu_items(s.run.mode) do if in_rect(menu_rect(s, k), p) do return it
+	for it, k in menu_items(s) do if in_rect(menu_rect(s, k), p) do return it
 	return .None
 }
 
@@ -285,6 +290,9 @@ menu_press :: proc(s: ^State, it: Menu_Item) {
 	case .New_Seed:
 		s.level.seed = level_new_seed(s)
 		s.run.seed_at = s.frame_time // (the number flashes)
+	case .Main_Run:
+		s.level.seed = MAIN_RUN
+		s.run.seed_at = s.frame_time
 	case .Sandbox:
 		s.run.stage, s.level.on = false, false
 		s.enemies = {}
@@ -412,7 +420,7 @@ dim :: proc(r: ^sdl.Renderer, s: ^State, a: f32) {
 draw_menu_buttons :: proc(r: ^sdl.Renderer, s: ^State) {
 	pt := s.px_per_pt
 	ts := text_scale(s) * 8
-	for it, k in menu_items(s.run.mode) {
+	for it, k in menu_items(s) {
 		q := menu_rect(s, k)
 		p, size := Vec2{q.x, q.y} * pt, Vec2{q.w, q.h} * pt
 		down := s.run.pressed == it && s.run.press_id != 0
@@ -425,6 +433,11 @@ draw_menu_buttons :: proc(r: ^sdl.Renderer, s: ^State) {
 		fill_rect(r, p + {size.x - b, 0}, {b, size.y}, col)
 		text_mid(r, s, p.x + size.x * 0.5, p.y + size.y * 0.5 - ts * 0.5, menu_label(it), 1, {1, 1, 1, 0.95})
 	}
+}
+
+// What a seed plays: the main run, or a remix.
+run_name :: proc(seed: u32) -> cstring {
+	return seed == MAIN_RUN ? "MAIN RUN" : fmt.ctprintf("REMIX %v", seed)
 }
 
 draw_title :: proc(r: ^sdl.Renderer, s: ^State) {
@@ -441,7 +454,7 @@ draw_title :: proc(r: ^sdl.Renderer, s: ^State) {
 	// A new seed flashes white and pops, then settles.
 	k := clamp(1 - f32(s.frame_time - s.run.seed_at) / 0.4, 0, 1)
 	if s.run.seed_at == 0 do k = 0
-	text_mid(r, s, cx, y - ts * 0.3 * k, fmt.ctprintf("SEED %v", s.level.seed), 1.2 + 0.5 * k, {1, 0.95 + 0.05 * k, 0.6 + 0.4 * k, 0.95})
+	text_mid(r, s, cx, y - ts * 0.3 * k, run_name(s.level.seed), 1.2 + 0.5 * k, {1, 0.95 + 0.05 * k, 0.6 + 0.4 * k, 0.95})
 	if bt := best_time(s, s.level.seed); bt > 0 {
 		text_mid(r, s, cx, y + ts * 1.7, fmt.ctprintf("BEST %s", run_clock(bt)), 0.9, {1, 1, 1, 0.6})
 	}
@@ -457,7 +470,7 @@ draw_paused :: proc(r: ^sdl.Renderer, s: ^State) {
 	y := landscape(s) ? h * 0.2 : h * 0.26
 	text_mid(r, s, s.screen.x * 0.5, y, "PAUSED", 3, {1, 1, 1, 0.95})
 	if s.level.on {
-		text_mid(r, s, s.screen.x * 0.5, y + ts * 4, fmt.ctprintf("%s  SEED %v", run_clock(shown_clock(s)), s.level.seed), 1, {1, 1, 1, 0.6})
+		text_mid(r, s, s.screen.x * 0.5, y + ts * 4, fmt.ctprintf("%s  %s", run_clock(shown_clock(s)), run_name(s.level.seed)), 1, {1, 1, 1, 0.6})
 	}
 	draw_menu_buttons(r, s)
 }
@@ -492,7 +505,7 @@ draw_end :: proc(r: ^sdl.Renderer, s: ^State) {
 		fmt.ctprintf("THROUGH THE RING  %.0f u/s", lv.pass_speed),
 		fmt.ctprintf("SPLATS  %d", s.run.splats),
 		fmt.ctprintf("DEFEATED  %d", run_defeated(s)),
-		fmt.ctprintf("SEED  %v", lv.seed),
+		run_name(lv.seed),
 	}
 	for l in lines {
 		text_mid(r, s, cx, y, l, 1.1, {1, 1, 1, 0.85})

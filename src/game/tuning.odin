@@ -91,6 +91,7 @@ Block_Tuning :: struct {
 	bumper_speed:   f32, // ...then carrying on at this
 	rain_time:      f32, // s a dark cloud rains after you land on it (and while you stand there)...
 	rain_speed:     f32, // ...a downdraft this fast (u/s) down to the first solid below
+	strong_pop:     f32, // u/s a strong block pops you back off it when an attack breaks it (the attack ends)
 }
 
 // Moving platforms (movers.odin).
@@ -571,7 +572,7 @@ DEFAULT_TUNING :: Tuning {
 		fountain_grip = 8, fountain_center = 6,
 		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, vortex_blow = 1.2, whirl_depth_cue = 0.15,
 	},
-	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8},
+	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8, strong_pop = 9},
 	movers = {
 		carry_x = 1, carry_up = 1, ride_delay = 0.25, ride_speed = 4, ride_return = 1,
 		raft_float = 0.4, raft_sink = 0.35, raft_sink_rate = 1.2, raft_bob = 0.08, raft_bob_period = 2.2, raft_drift = 0.8,

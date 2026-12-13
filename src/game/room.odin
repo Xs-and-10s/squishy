@@ -313,10 +313,13 @@ build_lab :: proc(r: ^Room) {
 	add_block(r, .Ice, {69, 25.5, 3, 1}, hits = 3)
 	add_solid(r, {75, 30, 165, 2}) // on under the other two labs
 	// A wall of breakable blocks across the way (kick E, dash or ram it;
-	// or jump over), and a shelf of them overhead: kick N from below, or
-	// thump down through it from on top.
+	// or jump over), and a shelf overhead, two rows deep: kick N from
+	// below, or thump down from on top. Its left half is weak (a thump
+	// digs through both rows), its right half strong (banded: one row a
+	// thump, and a pop back up).
 	add_breakables(r, {78, 27, 1, 3})
-	add_breakables(r, {81, 25, 4, 1})
+	add_breakables(r, {81, 24, 2, 2})
+	add_strongs(r, {83, 24, 2, 2})
 	// Over a spike pit (the checkpoint's before it): two clouds that poof
 	// away and come back, and between them cracked stone that crumbles for
 	// good (back when you respawn).

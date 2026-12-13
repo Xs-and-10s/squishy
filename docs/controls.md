@@ -314,6 +314,19 @@ East of the main room, through the gap at the bottom of its right wall
   into it, and the shock underwater. Only the one block aimed at breaks
   (a thump: every block under you);
   landing on them, rolling into them, jumping beside them never break any.
+  These are the **weak** kind: an attack plows on through every block in
+  its path while it lasts (a thump digs through every row).
+- **Strong blocks** (dark stone with a steel band and two rivets; the
+  right half of the shelf, two rows deep) break the same ways, but hold
+  the attack: it breaks one block (a thump: the row under you), then it
+  ends and you pop back off at `blocks.strong_pop` (9 u/s) with your air
+  moves back. A strong floor three rows deep is three thumps: thump, pop,
+  Hang Tap, thump.
+- **Slick walls** (glazed wet stone: dark teal with gloss streaks running
+  down and a bright wet edge) are solid, and their tops are floors, but
+  their sides aren't walls: no wall slide, wall jumps, wall bounces, wall
+  splat or wall aids. Teach spots use them so a cliff can't be climbed
+  round the lesson (the updraft cliff and the wind shaft so far).
 - Over a spike pit (checkpoint just before it):
   - **Clouds** (white puffs, top-only: jump up through them): stand on one
     and it holds you `cloud_wait` (0.8 s), then poofs away; it's back
@@ -825,6 +838,15 @@ left and the name and buttons on the right.
   the title; at the title it quits.
 
 ## The generated level (LVL)
+
+**The main run and REMIX.** Seed 0 is the main run: the hand-built level
+(`LEVEL_RUN` in `level.odin`), each zone's chunks in a set order so its
+lessons (the disc shrine and updraft, the shock gate, the thump door, the
+wind shaft) are always there. The app's title plays it by default and
+shows MAIN RUN. **REMIX** on the title (and on the end screen) rolls a
+seed for the generator below; on a remix the title shows REMIX <seed>
+and a **MAIN RUN** button goes back. Until the zone rebuilds land, the
+main run uses the slice's existing chunks. `tools/shot` `G0` builds it.
 
 The vertical slice's level is built by a seeded generator from hand-made
 chunks (`src/game/level.odin`). The overlay's **LVL** button (right of LAB)
