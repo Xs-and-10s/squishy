@@ -1398,7 +1398,10 @@ goal_cue :: proc(s: ^State) {
 level_tick :: proc(s: ^State, dt: f32) {
 	lv := &s.level
 	if !lv.on do return
-	if !lv.done && !lv.show.on do lv.time += dt // (the show stops the clock)
+	if !lv.done && !lv.show.on {
+		lv.time += dt // (the show stops the clock)
+		if !s.run.stage do s.run.zone_time[current_zone(s)] += dt
+	}
 	teach_tick(s, dt)
 	if lim := s.tuning.logic.time_limit; lim > 0 && !lv.done && lv.time >= lim && !lv.time_up {
 		lv.time_up = true
