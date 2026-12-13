@@ -55,7 +55,7 @@ z1_level :: proc(s: ^game.State, chunk: string) -> (x0, y0: f32) {
 @(test)
 zone1_is_the_lessons :: proc(t: ^testing.T) {
 	a, n := game.level_plan(game.MAIN_RUN)
-	want := []string{"burrow", "kerb ledge", "low roof pit", "smoothie corridor", "post", "plank room", "well", "swing ledge", "island", "runway shelf", "post", "hatch", "thump pit", "checkpoint"}
+	want := []string{"burrow", "kerb ledge", "smoothie corridor", "post", "plank room", "well", "swing ledge", "island", "runway shelf", "post", "dash pit", "charge shaft", "hatch", "thump pit", "checkpoint"}
 	for w, i in want do testing.expectf(t, game.CHUNKS[a[i].chunk].name == w, "step %v: %v (got %v)", i, w, game.CHUNKS[a[i].chunk].name)
 	_ = n
 }
@@ -89,45 +89,6 @@ zone1_kerb_ledge :: proc(t: ^testing.T) {
 	x0, y0 := z1_level(s, "kerb ledge")
 	ok := route_bot(s, x0, y0, {{p = {9, -1.3}}, {p = {17, -6.3}}, {p = {25, -7.8}}}, 20)
 	testing.expectf(t, ok, "the kerb, the ledge and up (at %v)", s.ball.pos - {x0, y0})
-}
-
-// [3 run speed] The low-roof pit: a hop at critical speed clears it with
-// room to spare (a 2.5 u window); at 9 u/s no single jump does, short of a
-// hop right off the lip (a big jump bonks the roof). (A double jump can
-// still cross it: the kicker runway is zone 1's hard speed lock.)
-@(test)
-zone1_low_roof_pit :: proc(t: ^testing.T) {
-	s := setup({20, 29.5})
-	defer free(s)
-	for l in ([]f32{0, 20, 40, 60, 1000}) do for take in ([]f32{13.5, 15}) {
-		x0, y0 := z1_level(s, "low roof pit")
-		testing.expectf(t, !z1_roll(s, x0, y0, 9, 6, take, l), "a %v pt swipe at 9 u/s (takeoff %v) falls short", l, take)
-	}
-	for take in ([]f32{13.5, 14.5, 15.5}) {
-		x0, y0 := z1_level(s, "low roof pit")
-		testing.expectf(t, z1_roll(s, x0, y0, 99, 6, take, 0), "a hop at critical speed clears it (takeoff %v)", take)
-	}
-	// Fall in, and climb the near wall back out.
-	x0, y0 := z1_level(s, "low roof pit")
-	testing.expect(t, z1_stop_at(s, x0, 18), "down in the pit")
-	testing.expect(t, s.ball.pos.y > y0 + 10, "at its floor")
-	cool: f32
-	out := false
-	for tt := f32(0); tt < 12 && !out; tt += DT {
-		cool = max(cool - DT, 0)
-		s.key_move = -1
-		if cool == 0 && game.on_wall(s) {
-			game.handle_gesture(s, {kind = .Swipe, dir = {0, 1}, len = 1000})
-			cool = 0.15
-		} else if cool == 0 && s.ball.grounded {
-			game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
-			cool = 0.3
-		}
-		game.tick(s, DT)
-		if s.ball.grounded && s.ball.pos.y < y0 && s.ball.pos.x < x0 + 16 do out = true
-	}
-	s.key_move = 0
-	testing.expectf(t, out, "climbed back out on the near side (at %v)", s.ball.pos - {x0, y0})
 }
 
 // [5 S drop] The plank room: the basic bot is stuck; S on the plank drops
@@ -281,4 +242,98 @@ zone1_swing_reach_feel :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(game.feel_measure(tn, .Swing_Reach) - (reach + 0.3)) < 0.05, "set to %v: %v", reach + 0.3, game.feel_measure(tn, .Swing_Reach))
 	testing.expect(t, tn.ball.air_accel > game.DEFAULT_TUNING.ball.air_accel, "by more air control")
 	testing.expect(t, abs(game.feel_measure(tn, .Jump_Height) - jump) < 0.02, "the jump stays put")
+}
+
+// [13 ground dash] The dash pit: rolling (slow or flat out), jumps and
+// double jumps all die on its spikes; the charged dash from the lip (a
+// 1 u window) flies flat across.
+@(test)
+zone1_dash_pit :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for cap in ([]f32{5, 9, 14}) {
+		x0, y0 := z1_level(s, "dash pit")
+		testing.expectf(t, !z1_roll(s, x0, y0, cap, 6), "rolling at %v u/s: no way across", cap)
+	}
+	x0, y0 := z1_level(s, "dash pit")
+	testing.expect(t, !basic_bot(s, x0, y0, 10), "the basic bot can't get past")
+	for dx in ([]f32{11.5, 12, 12.5, 13, 13.5}) {
+		x0, y0 = z1_level(s, "dash pit")
+		jumped, ok := false, false
+		s.key_move = 1
+		for tt := f32(0); tt < 6 && !ok; tt += DT {
+			ok = past_chunk(s, x0, y0)
+			if !jumped && s.ball.pos.x > x0 + dx {
+				game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+				jumped = true
+			}
+			if jumped && !s.ball.grounded && !s.ball.used_double do game.handle_gesture(s, {kind = .Swipe, dir = {0.7071, -0.7071}, len = 1000})
+			game.tick(s, DT)
+		}
+		s.key_move = 0
+		testing.expectf(t, !ok, "a jump and a double jump (from %v) don't cross", dx)
+	}
+	for x in ([]f32{11, 11.5, 12}) {
+		x0, y0 = z1_level(s, "dash pit")
+		testing.expect(t, z1_stop_at(s, x0, x), "at the lip")
+		game.swipe(s, {1, 0}, {hold = 0.3, charge = true})
+		testing.expectf(t, z1_roll(s, x0, y0, 99, 4), "the dash from %v flies across (at %v)", x, s.ball.pos - {x0, y0})
+	}
+}
+
+// [14 super jump] The charge shaft: drop through the plank into the room;
+// a double jump or a super jump alone can't reach the way out (13.5 u up);
+// a super jump with a double jump at its top can. The basic bot can't
+// even get in.
+@(test)
+zone1_charge_shaft :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	x0, y0 := z1_level(s, "charge shaft")
+	testing.expect(t, !basic_bot(s, x0, y0, 15), "the basic bot can't get past")
+	into_room :: proc(s: ^game.State, x0: f32) -> bool {
+		if !z1_stop_at(s, x0, 5.5) do return false
+		game.handle_gesture(s, {kind = .Swipe, dir = {0, 1}, len = 1000})
+		run(s, 0.6)
+		return z1_stop_at(s, x0, 10)
+	}
+	try_up :: proc(s: ^game.State, x0, y0: f32, super, double: bool) -> bool {
+		if super do game.swipe(s, {0, -1}, {hold = 0.3, charge = true, len = 1000})
+		else do game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+		z1_apex(s)
+		if double do game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+		return z1_roll(s, x0, y0, 99, 4)
+	}
+	cases := [?]struct{super, double, want: bool}{{false, true, false}, {true, false, false}, {true, true, true}}
+	for c in cases {
+		x0, y0 = z1_level(s, "charge shaft")
+		testing.expect(t, into_room(s, x0), "down through the plank, into the room")
+		testing.expect(t, s.ball.pos.y > y0 + 2, "on the room's floor")
+		got := try_up(s, x0, y0, c.super, c.double)
+		testing.expectf(t, got == c.want, "super %v, double %v: out %v (want %v; at %v)", c.super, c.double, got, c.want, s.ball.pos - {x0, y0})
+	}
+}
+
+// [6 wall jumps] Swiping up climbs too (Mark): the well, climbed with
+// up-swipes only.
+@(test)
+zone1_well_up_swipes :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	x0, y0 := z1_level(s, "well")
+	cool: f32
+	ok := false
+	defer s.key_move = 0
+	for tt := f32(0); tt < 20 && !ok; tt += DT {
+		ok = past_chunk(s, x0, y0)
+		cool = max(cool - DT, 0)
+		s.key_move = 1
+		if cool == 0 && (s.ball.grounded || game.on_wall(s)) && s.ball.pos.x > x0 + 7 {
+			game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+			cool = 0.15
+		}
+		game.tick(s, DT)
+	}
+	testing.expectf(t, ok, "up-swipes climb out of the well (at %v)", s.ball.pos - {x0, y0})
+	testing.expect(t, s.stats.kicks[.Same_Wall_Jump] > 0, "as same-wall jumps")
 }

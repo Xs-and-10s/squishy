@@ -163,11 +163,11 @@ on_wall :: proc(s: ^State) -> bool {
 	return side != 0 || b.wall_coyote_t > 0
 }
 
-// On a true wall (in the air, beside a solid at least kick.wall_aid_height
+// On a true wall (in the air or on the ground (Mark), beside a solid at least kick.wall_aid_height
 // tall, not a platform's edge) in a room that turns the learning aids on:
 // the glow and the climb/leap arrows. Returns its side.
 wall_aid_side :: proc(s: ^State) -> int {
-	if !s.room.wall_aids || (s.room.wall_aids_x1 != 0 && s.ball.pos.x > s.room.wall_aids_x1) || s.ball.grounded || s.ball.in_water || s.ball.form != .Ball do return 0
+	if !s.room.wall_aids || (s.room.wall_aids_x1 != 0 && s.ball.pos.x > s.room.wall_aids_x1) || s.ball.in_water || s.ball.form != .Ball do return 0
 	side, w := wall_near(s)
 	if side == 0 || w.rect.h < s.tuning.kick.wall_aid_height do return 0
 	return side
@@ -212,6 +212,9 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	if side != 0 {
 		// Just rolled off a ledge (coyote time), S is the ground jump.
 		if dir == {0, 1} && !b.grounded && b.coyote_t == 0 do wall_kind = .Same_Wall_Jump
+		// N climbs too (Mark: the up-swipe is what you reach for), unless
+		// the floor's right there (that's a jump).
+		else if dir == {0, -1} && kt.up_climbs && !b.grounded && b.coyote_t == 0 && !near_surface(s, {0, -1}).found do wall_kind = .Same_Wall_Jump
 		else if down && into_wall do wall_kind = .Oppo_Wall_Jump
 		else if flat && into_wall do wall_kind = .Wall_Bounce
 	}

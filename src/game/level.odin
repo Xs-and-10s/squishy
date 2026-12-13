@@ -386,16 +386,35 @@ CHUNKS := [?]Chunk {
 		cb_solid(c, {3, -14, 9, 11.4}) // the low roof (2.6 u over the floor)
 		cb_semi(c, {15, -5.8, 4, 0.35})
 	}},
-	// [3 run speed] A pit under a low roof: only a quick hop at critical
-	// speed clears it (a slow hop falls short, a big jump bonks). Falling
-	// in is safe: climb the near wall back out (the far one is slick).
-	{name = "low roof pit", kind = .Lesson, zone = .Meadow, w = 30, deep = 11, build = proc(c: ^Chunk_Builder) {
-		cb_ground(c, 0, 16, 0)
-		cb_ground(c, 16, 23.5, 11) // the pit's floor (6.5 u across)
-		cb_slick(c, {22.5, 0, 1, 11})
-		cb_ground(c, 23.5, 30, 0)
-		cb_slick(c, {11, -18, 1, 18 - LOW_ROOF}) // the roof's face (no climbing over it)
-		cb_solid(c, {12, -18, 16, 18 - LOW_ROOF})
+	// [13 ground dash] A spiked gap under a low roof (Mark's idea): spikes
+	// on its floor, on its far wall and hanging from the roof over it. Roll
+	// off and you fall in; jump (or double jump) and you rise into the roof's
+	// spikes. Only the charged dash, flying flat, gets across. A post right
+	// before it (it isn't safe to fail).
+	{name = "dash pit", kind = .Lesson, zone = .Meadow, w = 26, deep = 2, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 12, 0)
+		cb_ground(c, 12, 12 + DASH_GAP, 2)
+		cb_spikes(c, 12, int(DASH_GAP), 2)
+		cb_ground(c, 12 + DASH_GAP, 26, 0)
+		add_spikes(&c.s.room, cb_rect(c, {12 + DASH_GAP - 0.45, 0.1, 0.45, 1.45}), {c.flip ? 1 : -1, 0}) // the far wall's
+		add_spikes(&c.s.room, cb_rect(c, {12, -DASH_ROOF, DASH_GAP, 0.45}), {0, 1}) // the roof's, over the gap
+		cb_slick(c, {6, -16, 1, 16 - DASH_ROOF}) // the roof's face (no climbing over it)
+		cb_solid(c, {7, -16, 15, 16 - DASH_ROOF})
+	}},
+	// [14 super jump] A plank under a low roof (no jumping): drop through it
+	// into a closed room, slick on every side, its way out 13.5 u up. A
+	// double jump or a super jump alone falls short; a super jump and a
+	// double jump at its top get there (Mark's idea). (No run-up in there:
+	// no critical jump.)
+	{name = "charge shaft", kind = .Lesson, zone = .Meadow, w = 22, rise = -10.5, deep = 3, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 4, 0)
+		cb_semi(c, {4, 0, 3, 0.35}) // the plank
+		cb_ground(c, 4, 13, 3) // the room's floor
+		cb_slick(c, {0, -20, 1, 18}) // the roof (2 u over the plank), slick both ends...
+		cb_solid(c, {1, -20, 6, 18})
+		cb_slick(c, {7, -20, 1, 21}) // ...its far end down past the plank (into the room only through it)
+		cb_slick(c, {12, -10.5, 1, 13.5}) // the far wall, up to the way out
+		cb_ground(c, 13, 22, -10.5)
 	}},
 	// [4 kick] A Smoothie walking at you down a low corridor: no room to
 	// jump it, so kick it (or ram it at speed).
@@ -758,8 +777,9 @@ LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs, .Lake, .Storm} // in order
 MAIN_RUN :: u32(0)
 
 // Zone 1's lesson numbers.
-LOW_ROOF :: 2.7 // u from the low-roof pit's floor to its roof
-KICKER_X :: 21 // u into the runway: the kicker pad
+KICKER_X :: 21
+DASH_ROOF :: 1.6 // u from the dash pit's floor to its roof (its spikes reach down to 1.15: the dash flies under them)
+DASH_GAP :: 3.0 // u across the dash pit // u into the runway: the kicker pad
 HATCH_CYCLE :: 0.1 // s (world) of the hatch's blink: shut, then open...
 HATCH_SHUT :: 0.6 // ...for this much of it (0.06 s shut, 0.04 s open: 0.5 s and 0.33 s in a Hang Tap)
 
@@ -770,9 +790,9 @@ Run_Step :: struct {
 
 LEVEL_RUN := [?]Run_Step{
 	// Zone 1, the Meadow: a teach spot for each move.
-	{name = "burrow"}, {name = "kerb ledge"}, {name = "low roof pit"}, {name = "smoothie corridor"},
+	{name = "burrow"}, {name = "kerb ledge"}, {name = "smoothie corridor"},
 	{name = "post"}, {name = "plank room"}, {name = "well"}, {name = "swing ledge"}, {name = "island"}, {name = "runway shelf"},
-	{name = "post"}, {name = "hatch"}, {name = "thump pit"},
+	{name = "post"}, {name = "dash pit"}, {name = "charge shaft"}, {name = "hatch"}, {name = "thump pit"},
 	{name = "checkpoint"},
 	// Zone 2, the Cliffs.
 	{name = "disc shrine"}, {name = "ledge hop"}, {name = "updraft cliff"}, {name = "spring gap"}, {name = "wall chimney"},
