@@ -45,7 +45,8 @@ project, headless screenshot tool) is copied from `lostlink`.
 | `tests/gestures/`         | The recognizer, driven by synthetic touches (taps, swipes, flicks, spins at each of the four tilts). |
 | `tests/kick/`             | Every kick, disc, duck and updraft on the real room; tuning file parses. |
 | `tools/shot/`             | Plays a little input script headless and saves a frame as BMP.          |
-| `ios/`                    | XcodeGen spec, 3-line C `main`, haptics, privacy manifest.              |
+| `ios/`                    | XcodeGen spec, 3-line C `main`, haptics, privacy manifest, app icon.    |
+| `tools/icon/`             | Python (Pillow) script that draws the 1024 px pixel-art app icon.       |
 | `scripts/`                | Desktop run, iOS library build, SDL3.xcframework download.              |
 
 ## Requirements
