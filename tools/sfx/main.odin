@@ -46,6 +46,7 @@ main :: proc() {
 			}
 		}
 		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bp_shift = i8(v) // (B''s key change)
+		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)
 		secs, _ := strconv.parse_int(os.args[6])
 		sec := make([]f32, game.SYNTH_RATE)
 		sy.bed = {tune = f32(z), music = 1}

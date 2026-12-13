@@ -17,7 +17,7 @@ R :: 99 // a rest
 // A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
 // loops each, round and round. A: the tune. B: with its harmony. C: the
 // tune much quieter, alone (a breather before A comes back).
-Part :: enum u8 {A, B, Bp, C} // (Bp: B', part B in another key)
+Part :: enum u8 {A, B, Bp, Bpp, C, Cp} // (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony)
 
 Form_Part :: struct {
 	part:  Part,
@@ -44,6 +44,7 @@ Song :: struct {
 	b_echo:     i8,  // part B: an echo voice plays the tune this many semitones off (0: none)...
 	b_echo_lag: i8,  // ...this many sixteenths late
 	bp_shift:   i8,  // part B': part B, this many more semitones up (a key change)
+	bpp_shift:  i8,  // part B'' (and C'): this many up from B
 	c_lead:     f32, // part C: the lead's level (0: out)
 	c_harm:     f32,  // part C: the harmony's level (0: out)
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
@@ -89,7 +90,10 @@ TUNES := [Zone]Song {
 		harmony = {-12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -11, -7, -4, 1, -9, -5, 0, 3, -7, -4, 1, 5, -5, 0, 3, 7},
 		// Mark's form (2026-12-13): A2 B2 B'2 B2 C2, B' a half step up (the
 		// phrygian's own half step, lifted).
-		form = {{.A, 2}, {.B, 2}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}, bp_shift = 1, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
+		// Then Mark's next try (2026-12-13): A2 B2 B'2 B''2 C'1 C1, B'' a
+		// whole step past B' (a minor third over home), C' the breakdown
+		// still up there with the arpeggio, C back home (into A).
+		form = {{.A, 2}, {.B, 2}, {.Bp, 2}, {.Bpp, 2}, {.Cp, 1}, {.C, 1}}, bp_shift = 1, bpp_shift = 3, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21}},
 }
 
 // Tunes kept for later stages (not played yet; Mark, 2026-12-11).
@@ -167,10 +171,12 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		m.step = s
 		part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
-		b := part == .B || part == .Bp
+		b := part == .B || part == .Bp || part == .Bpp
+		cc := part == .C || part == .Cp
 		shift: i8 = b ? tune.b_shift : 0
 		if part == .Bp do shift += tune.bp_shift
-		if n := tune.harmony[s]; n != R && (b || (part == .C && tune.c_harm > 0)) {
+		if part == .Bpp || part == .Cp do shift = tune.b_shift + tune.bpp_shift
+		if n := tune.harmony[s]; n != R && (b || part == .Cp || (part == .C && tune.c_harm > 0)) {
 			m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 		}
 		if b && tune.b_echo != 0 {
@@ -181,7 +187,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		if n := tune.melody[s]; n != R {
 			m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
 		}
-		half := part == .C && tune.c_half
+		half := cc && tune.c_half
 		if half && s % 8 == 0 {
 			// Half time: the bass on the half bar only (in the minor: the
 			// bass line's passing G# held there sounded major, Mark).
@@ -190,7 +196,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		} else if n := tune.bass_line[s]; n != R && !half {
 			m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 		}
-		if part == .C && tune.c_boom && s % 16 == 0 do m.boom_env = 1
+		if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
 		if tune.hat && s % 2 == 0 do m.hat_env = s % 4 == 2 ? 1 : 0.5
 		if tune.calypso {
 			switch CALYPSO[s] {
@@ -217,7 +223,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(250)
 		lvl: f32 = 1
-		if tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do lvl = tune.c_lead
+		if tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp) do lvl = tune.c_lead
 		out += x * m.lead_g * 0.22 * lvl
 		m.lead_env *= 1 - dt / max(tune.lead_decay, 0.01) * 2.5
 	}
