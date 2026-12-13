@@ -253,10 +253,10 @@ zone2_smoothie_drop :: proc(t: ^testing.T) {
 
 // The wind bridge's route: hop, disc at 45° (its right side down) to ride
 // the sidewind across; in the updraft at its end, flat; over the top.
-bridge_bot :: proc(s: ^game.State, x0, y0: f32, takeoff, tilt: f32) -> bool {
+bridge_bot :: proc(s: ^game.State, x0, y0: f32, takeoff, tilt: f32, len: f32 = 0) -> bool {
 	phase := 0
 	defer s.key_move = 0
-	for t := f32(0); t < 12; t += DT {
+	for t := f32(0); t < 20; t += DT {
 		b := &s.ball
 		if past_chunk(s, x0, y0) do return true
 		if s.life.dying do return false
@@ -264,7 +264,7 @@ bridge_bot :: proc(s: ^game.State, x0, y0: f32, takeoff, tilt: f32) -> bool {
 		case 0:
 			s.key_move = b.vel.x < 9 ? 1 : 0
 			if b.grounded && b.pos.x > x0 + takeoff {
-				game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 0})
+				game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = len})
 				phase = 1
 			}
 		case 1:
@@ -304,5 +304,101 @@ zone2_wind_bridge :: proc(t: ^testing.T) {
 	for tilt in ([]f32{0, 90, -45}) {
 		x0, y0 = teach_with(s, "wind bridge")
 		testing.expectf(t, !bridge_bot(s, x0, y0, 6, tilt), "the disc at %v doesn't cross", tilt)
+	}
+}
+
+// Mark's skip (2026-12-13): roll off the near end, fall a little, double
+// jump partway across and land on the far lip under the spikes. The far
+// wall's spikes under its lip close it.
+@(test)
+zone2_canyon_no_double_jump_skip :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for cap in ([]f32{6, 9, 14}) do for wait in ([]f32{0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5}) do for len in ([]f32{0, 300, 1000}) {
+		x0, y0 := teach_with(s, "low roof canyon")
+		ok := false
+		off := f32(-1)
+		jumped := false
+		for tt := f32(0); tt < 6 && !ok && !s.life.dying; tt += DT {
+			b := &s.ball
+			ok = past_chunk(s, x0, y0)
+			s.key_move = b.vel.x < cap ? 1 : 0
+			if off < 0 && !b.grounded && b.pos.x > x0 + 13 do off = tt
+			if off >= 0 && !jumped && tt - off >= wait {
+				game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = len})
+				jumped = true
+			}
+			game.tick(s, DT)
+		}
+		s.key_move = 0
+		testing.expectf(t, !ok, "off at %v u/s, a double jump (%v pt) %v s later doesn't get across", cap, len, wait)
+	}
+}
+
+// ZON (testing): each press puts you at the next zone's checkpoint, as
+// your respawn, with the clock started over; the disc's in hand past its
+// shrine.
+@(test)
+zone_skip_button :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.start_level(s, game.MAIN_RUN)
+	run(s, 1)
+	x := s.ball.pos.x
+	for i in 0 ..< 3 {
+		game.skip_zone(s)
+		testing.expectf(t, s.ball.pos.x > x + 10 && s.life.checkpoint > 0 && s.level.time == 0, "press %v: on to the next zone's checkpoint", i + 1)
+		x = s.ball.pos.x
+		run(s, 0.5)
+		testing.expectf(t, !s.life.dying, "press %v: standing there", i + 1)
+		if i >= 1 do testing.expect(t, s.level.has_disc, "past the shrine: the disc")
+	}
+	game.skip_zone(s)
+	testing.expect(t, s.ball.pos.x <= x + 1, "past the last zone: nowhere further")
+}
+
+// Mark's two ways in (2026-12-13): a jump off the ledge straight into
+// disc\ (the roof's first tile has no spikes), or drop in, Hang Tap, disc\.
+@(test)
+zone2_wind_bridge_ways_in :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for len in ([]f32{300, 1000}) {
+		x0, y0 := teach_with(s, "wind bridge")
+		testing.expectf(t, bridge_bot(s, x0, y0, 6.5, 45, len), "a jump (%v pt) off the ledge, disc\\ at its top: across (at %v)", len, s.ball.pos - {x0, y0})
+	}
+	for cap in ([]f32{4, 9}) {
+		x0, y0 := teach_with(s, "wind bridge")
+		hung, ok := false, false
+		phase := 0
+		for tt := f32(0); tt < 20 && !ok && !s.life.dying; tt += DT {
+			b := &s.ball
+			ok = past_chunk(s, x0, y0)
+			switch phase {
+			case 0:
+				s.key_move = b.vel.x < cap ? 1 : 0
+				if !b.grounded && b.pos.x > x0 + 8.5 {
+					game.start_hang(s)
+					for _ in 0 ..< 12 do game.tick(s, DT)
+					game.spin(s, 45)
+					hung = true
+					phase = 1
+				}
+			case 1:
+				s.key_move = 0
+				if b.pos.x > x0 + 41 {
+					game.spin(s, 0)
+					phase = 2
+				}
+			case 2:
+				s.key_move = b.pos.x < x0 + 42.5 ? 1 : (b.pos.x > x0 + 43.5 ? -1 : 0)
+				if b.pos.y < y0 - 19 do phase = 3
+			case 3:
+				s.key_move = 1
+			}
+			game.tick(s, DT)
+		}
+		s.key_move = 0
+		testing.expectf(t, hung && ok, "off the ledge at %v u/s, Hang Tap, disc\\: across (at %v)", cap, s.ball.pos - {x0, y0})
 	}
 }

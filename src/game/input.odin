@@ -263,6 +263,7 @@ Debug_Button :: enum {
 	Tint,    // flip the wind/fountain zones' tinted backdrop (look.zone_tint)
 	Level,   // build the vertical slice's level from a new seed (level.odin)
 	Juice,   // flip juice pass 2 on and off (juice.on), for an A/B
+	Zone,    // in a level: skip to the next zone's checkpoint (testing; the clock starts over)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -276,6 +277,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	gap: f32 = 8
 	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
 	if b == .Level do return {s.safe[0] + 72 + DEBUG_BUTTON_PT + gap, 4, DEBUG_BUTTON_PT, 32} // right of LAB
+	if b == .Zone do return {s.safe[0] + 72 + 2 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of LVL
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
@@ -326,6 +328,8 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	case .Tune, .Pixel, .Crush, .Ring, .Tint, .Juice:
 	case .Level:
 		begin_run(s, level_new_seed(s))
+	case .Zone:
+		skip_zone(s)
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}
@@ -362,5 +366,31 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		s.ball.pos = at
 		camera_reset(s, at)
 		note_input(s, "debug: warp to %s", which)
+	}
+}
+
+// ZON: in a level, on to the next zone (the checkpoint between zones past
+// Squishy), as if you'd just touched it: it's your respawn, the disc's in
+// hand if its shrine is behind you, and the clock starts over. For testing
+// a zone without playing the ones before it. Past the last zone: nothing.
+skip_zone :: proc(s: ^State) {
+	lv := &s.level
+	if !lv.on || lv.done do return
+	x := s.ball.pos.x
+	for p in lv.placed[:lv.n] {
+		if CHUNKS[p.chunk].kind != .Checkpoint || p.x <= x + 1 do continue
+		best, d := -1, f32(1e9)
+		for f, i in s.room.checkpoints[:s.room.checkpoint_n] {
+			if dd := abs(f.x - (p.x + CHUNKS[p.chunk].w * 0.5)); dd < d do best, d = i, dd
+		}
+		if best < 0 do return
+		s.life = {checkpoint = best + 1}
+		reset_ball(s)
+		s.ball.pos = respawn_point(s)
+		camera_reset(s, s.ball.pos)
+		if lv.disc_at != {} && lv.disc_at.x < s.ball.pos.x do lv.has_disc = true
+		lv.time, lv.time_up, lv.show = 0, false, {}
+		note_input(s, "debug: skip to the next zone")
+		return
 	}
 }

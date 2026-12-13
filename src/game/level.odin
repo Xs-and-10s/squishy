@@ -580,7 +580,9 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 0, 28, 0)
 		cb_solid(c, {10, -14, 5, 14 - CRAWL_H})
 	}},
-	// [11 air dash] A canyon under a low roof with spikes hanging over it:
+	// [11 air dash] A canyon under a low roof with spikes hanging over it
+	// (on past the far lip, and down the far wall under it: Mark found a
+	// fast roll off and a double jump threaded under them):
 	// jumps and double jumps rise into them. Hop on the near side, Hang
 	// Tap, and dash E: it flies flat under them. Fall in and it's safe:
 	// climb the near wall back out (the far one is slick).
@@ -591,7 +593,8 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 15 + CANYON_W, 44, 0)
 		cb_slick(c, {6, -18, 1, 18 - CANYON_ROOF})
 		cb_solid(c, {7, -18, 14 + CANYON_W, 18 - CANYON_ROOF})
-		add_spikes(&c.s.room, cb_rect(c, {14, -CANYON_ROOF, CANYON_W, 0.45}), {0, 1})
+		add_spikes(&c.s.room, cb_rect(c, {14, -CANYON_ROOF, CANYON_W + 3, 0.45}), {0, 1}) // on past the far lip: a double jump from down in it tops out there
+		add_spikes(&c.s.room, cb_rect(c, {14 + CANYON_W - 0.45, 0.45, 0.45, CANYON_LIP}), {c.flip ? 1 : -1, 0}) // under the far lip: a double jump from down in it arrives low
 	}},
 	// A checkpoint partway through the Cliffs.
 	{name = "cliff post", kind = .Lesson, zone = .Cliffs, w = 14, build = proc(c: ^Chunk_Builder) {
@@ -647,7 +650,7 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 8, 40, BRIDGE_FLOOR)
 		cb_slick(c, {8, -40, 1, 40 - BRIDGE_ROOF}) // tall and glazed: no way over the top
 		cb_solid(c, {9, -40, 31, 40 - BRIDGE_ROOF})
-		add_spikes(&c.s.room, cb_rect(c, {8, -BRIDGE_ROOF, 32, 0.45}), {0, 1})
+		add_spikes(&c.s.room, cb_rect(c, {9, -BRIDGE_ROOF, 31, 0.45}), {0, 1}) // (not the first tile: a disc\ jump in from the ledge clears it, Mark)
 		cb_wind(c, {8, -BRIDGE_ROOF, 32, BRIDGE_ROOF + BRIDGE_FLOOR}, {12, 0}, 14)
 		cb_ground(c, 40, 46, BRIDGE_FLOOR) // under the updraft
 		cb_wind(c, {40, -30, 6, 30 + BRIDGE_FLOOR}, {0, -11})
@@ -882,6 +885,7 @@ DASH_GAP :: 3.0 // u across the dash pit
 CRAWL_H :: 0.7 // u: the crawlway under the crawl wall
 CANYON_W :: 8 // u across the low-roof canyon
 CANYON_ROOF :: 2.7 // u from its floors to its roof (the spikes reach down to 2.25)
+CANYON_LIP :: 3.0 // u of spikes down its far wall from the lip
 DROP_X :: 12 // u into the smoothie drop: its Smoothie's post...
 DROP_POST :: 5 // ...and how far down it is
 DROP_PIT :: 12 // u down to its spikes
