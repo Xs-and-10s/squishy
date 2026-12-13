@@ -432,7 +432,7 @@
     button_warn: 1.5,     // ...its blocks flickering for the last this many s
     ghost_warn: 0.4,      // s a ghost block flickers before it goes
     gate_open: 0.5,       // s a boss gate takes to open (and to shut)
-    time_limit: 600,      // s a level run gets (counts down; 0 = no limit); time up = back to the start
+    time_limit: 900,      // s a level run gets (counts down; 0 = no limit); time up = back to the start
     hurry_at: 60,         // s left when it hurries: the clock turns red...
     hurry_tempo: 1.25,    // ...and the music plays this much faster
     disc_show: true,      // taking the disc plays its show: the controls go away for a moment

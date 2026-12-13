@@ -82,9 +82,9 @@ level_clock_counts_down_and_times_out :: proc(t: ^testing.T) {
 	defer free(s)
 	game.begin_run(s, 93746)
 	lim := s.tuning.logic.time_limit
-	testing.expect(t, lim == 600, "10:00")
+	testing.expect(t, lim == 900, "15:00 (Mark, 2026-12-13: 10:00 ran out around zone 4)")
 	thumb_frame(s)
-	testing.expect(t, game.shown_clock(s) > lim - 1, "counts down from 10:00")
+	testing.expect(t, game.shown_clock(s) > lim - 1, "counts down from 15:00")
 	testing.expect(t, !game.hurrying(s), "no hurry yet")
 	s.level.time = lim - 30
 	testing.expect(t, game.hurrying(s), "hurry-up under 1:00")

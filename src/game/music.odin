@@ -24,7 +24,6 @@ Form_Part :: struct {
 	loops: u8, // (0: the form ends here)
 }
 
-C_LEVEL :: 0.3 // the lead in part C
 
 Song :: struct {
 	bpm:        f32,
@@ -39,8 +38,14 @@ Song :: struct {
 	calypso:    bool, // bongos, conga and a shaker (CALYPSO) instead of the hat
 	melody:     [32]i8, // semitones from the root, a sixteenth each (R: rest)
 	bass_line:  [32]i8,
-	harmony:    [32]i8, // part B's second voice (a soft sine)
+	harmony:    [32]i8, // part B's second voice (a soft sine; a pan's ring if the lead's a pan)
 	form:       [6]Form_Part, // (all zero: plain A, looped)
+	b_shift:    i8,  // part B: the tune and bass up this many semitones (a key change)
+	b_echo:     i8,  // part B: an echo voice plays the tune this many semitones off (0: none)...
+	b_echo_lag: i8,  // ...this many sixteenths late
+	c_lead:     f32, // part C: the lead's level (0: out)
+	c_half:     bool, // part C: half time (the bass on the half bar only)
+	c_boom:     bool, // part C: a low thunder drum on the downbeats
 }
 
 // Mark's picks (2026-12-11): the Meadow (and the title) plays "Dew", the
@@ -54,20 +59,32 @@ TUNES := [Zone]Song {
 		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -22, R, R, R, -15, R, R, R, -22, R, R, R, -15, R, R, R},
 		// Diatonic thirds under the tune (C lydian), the last one let ring.
 		harmony = {-3, R, 0, R, 2, R, 4, R, 7, R, R, 6, 4, R, R, R, 0, R, 2, R, 4, R, 6, R, 4, R, R, R, -1, R, 2, R},
-		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}},
+		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, c_lead = 0.3},
 	// Dorian, a little heroic, a pulse lead.
 	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
 		melody = {0, R, 3, 5, 7, R, 5, 3, 0, R, R, -2, 0, R, 3, R, 5, R, 7, R, 10, R, 7, 5, 3, R, 5, R, 0, R, R, R},
-		bass_line = {-12, R, -12, R, -9, R, -9, R, -7, R, -7, R, -5, R, -7, R, -12, R, -12, R, -14, R, -14, R, -10, R, -10, R, -7, R, -5, R}},
+		bass_line = {-12, R, -12, R, -9, R, -9, R, -7, R, -7, R, -5, R, -7, R, -12, R, -12, R, -14, R, -14, R, -10, R, -10, R, -7, R, -5, R},
+		// B: up a whole step (climbing), an echo an octave up a dotted
+		// eighth late. C: the lead drops out, bass and hat carry it back.
+		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3},
 	// "Goo groove" as calypso: minor pentatonic, syncopated, a steel-pan
 	// lead over a bouncing octave bass, bongos, conga and a shaker.
 	.Lake = Song{bpm = 108, root = 523.25, lead = .Sine, lead_decay = 0.3, pan = true, bass = .Triangle, bass_decay = 0.16, calypso = true,
 		melody = {0, R, R, 3, R, 5, R, R, 7, R, 5, 3, R, 0, R, R, 10, R, R, 7, R, 5, R, 3, 5, R, R, R, R, R, -2, R},
-		bass_line = {-24, R, -12, R, R, -24, R, -21, -19, R, -7, R, R, -19, R, -17, -24, R, -12, R, R, -24, R, -21, -22, R, -10, R, -19, R, -17, R}},
+		bass_line = {-24, R, -12, R, R, -24, R, -21, -19, R, -7, R, R, -19, R, -17, -24, R, -12, R, R, -24, R, -21, -22, R, -10, R, -19, R, -17, R},
+		// B: a second pan, an octave down, answers in the tune's gaps. C: a
+		// drum break (bongos, conga, shaker and bass).
+		harmony = {R, R, -5, R, R, R, -2, -5, R, R, R, R, R, R, -7, -5, R, R, 0, R, R, R, R, R, R, R, -2, -5, -7, -9, R, R},
+		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}},
 	// Phrygian, driving eighths, a dark saw.
 	.Storm = Song{bpm = 144, root = 329.63, lead = .Saw, lead_decay = 0.15, lead_lp = 1500, bass = .Square, bass_decay = 0.12, hat = true,
 		melody = {0, 0, R, 1, R, 0, R, R, 3, R, 1, R, 0, R, -2, R, 0, 0, R, 1, R, 3, R, 5, 7, R, 5, R, 3, R, 1, R},
-		bass_line = {-24, R, -24, R, -24, R, -23, R, -24, R, -24, R, -21, R, -23, R, -24, R, -24, R, -24, R, -23, R, -20, R, -21, R, -23, R, -23, R}},
+		bass_line = {-24, R, -24, R, -24, R, -23, R, -24, R, -24, R, -21, R, -23, R, -24, R, -24, R, -24, R, -23, R, -20, R, -21, R, -23, R, -23, R},
+		// B: the lead doubled an octave down, and an arpeggio rising under
+		// it (tension). C: half time, the bass on the half bar and a low
+		// thunder drum.
+		harmony = {-12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -11, -7, -4, 1, -9, -5, 0, 3, -7, -4, 1, 5, -5, 0, 3, 7},
+		form = {{.A, 6}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_echo = -12, c_half = true, c_boom = true},
 }
 
 // Tunes kept for later stages (not played yet; Mark, 2026-12-11).
@@ -101,6 +118,8 @@ Music :: struct {
 	bass_f, bass_ph, bass_env, bass_g: f32, // (_g: the env smoothed, so a note's start doesn't click)
 	hat_env, hat_y: f32,
 	harm_f, harm_ph, harm_env, harm_g: f32,
+	echo_f, echo_ph, echo_env, echo_g, echo_y: f32,
+	boom_ph, boom_env: f32,
 	loop:       int, // loops played of the current form part...
 	part:       int, // ...which is this one (an index into the song's form)
 	drum_f, drum_ph, drum_env, shake_env, shake_y: f32,
@@ -143,15 +162,23 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		m.step = s
 		part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
+		shift: i8 = part == .B ? tune.b_shift : 0
 		if n := tune.harmony[s]; n != R && part == .B {
-			m.harm_f, m.harm_env = semi(tune.root, n), 1
+			m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
+		}
+		if part == .B && tune.b_echo != 0 {
+			if n := tune.melody[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
+				m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
+			}
 		}
 		if n := tune.melody[s]; n != R {
-			m.lead_f, m.lead_env = semi(tune.root, n), 1
+			m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
 		}
-		if n := tune.bass_line[s]; n != R {
-			m.bass_f, m.bass_env = semi(tune.root, n), 1
+		half_skip := part == .C && tune.c_half && s % 16 != 0 && s % 16 != 8
+		if n := tune.bass_line[s]; n != R && !half_skip {
+			m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 		}
+		if part == .C && tune.c_boom && s % 16 == 0 do m.boom_env = 1
 		if tune.hat && s % 2 == 0 do m.hat_env = s % 4 == 2 ? 1 : 0.5
 		if tune.calypso {
 			switch CALYPSO[s] {
@@ -178,7 +205,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(250)
 		lvl: f32 = 1
-		if tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do lvl = C_LEVEL
+		if tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do lvl = tune.c_lead
 		out += x * m.lead_g * 0.22 * lvl
 		m.lead_env *= 1 - dt / max(tune.lead_decay, 0.01) * 2.5
 	}
@@ -186,8 +213,29 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.harm_ph += m.harm_f * dt
 		m.harm_ph -= math.floor(m.harm_ph)
 		m.harm_g += (m.harm_env - m.harm_g) * lp_k(250)
-		out += math.sin(math.TAU * m.harm_ph) * m.harm_g * 0.16
+		x := math.sin(math.TAU * m.harm_ph)
+		if tune.pan {
+			e := m.harm_env
+			x += 0.5 * math.sin(math.TAU * m.harm_ph * 2) * e * e + 0.3 * math.sin(math.TAU * m.harm_ph * 3) * e * e * e
+		}
+		out += x * m.harm_g * 0.16
 		m.harm_env *= 1 - dt / max(tune.lead_decay * 1.4, 0.01) * 2.5
+	}
+	if m.echo_env > 0.001 {
+		// The echo: the lead's own wave, softer and duller.
+		m.echo_ph += m.echo_f * dt
+		m.echo_ph -= math.floor(m.echo_ph)
+		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
+		m.echo_g += (m.echo_env - m.echo_g) * lp_k(250)
+		out += m.echo_y * m.echo_g * 0.12
+		m.echo_env *= 1 - dt / max(tune.lead_decay, 0.01) * 2.5
+	}
+	if m.boom_env > 0.001 {
+		// Far thunder: a low sine that sinks as it fades.
+		m.boom_ph += (45 + 30 * m.boom_env) * dt
+		m.boom_ph -= math.floor(m.boom_ph)
+		out += math.sin(math.TAU * m.boom_ph) * m.boom_env * 0.35
+		m.boom_env *= 1 - 3.5 * dt
 	}
 	if m.bass_env > 0.001 {
 		m.bass_ph += m.bass_f * dt
