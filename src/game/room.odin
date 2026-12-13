@@ -35,6 +35,7 @@ Wind :: struct {
 	pull: f32,  // a disc riding it is pulled toward its middle line this hard (1/s^2 per u): an
 	            // updraft's x, a sidewind's y. 0 = no middle (a level-wide wind): an updraft
 	            // lets you steer freely, a sidewind ride holds the height you're at
+	disc_only: bool, // a breath only a sail catches: the ball (and a duck) feel nothing
 }
 
 Room :: struct {
@@ -147,13 +148,13 @@ build_room :: proc(s: ^State) {
 	add_solid(r, {52, 6, 1, 18})
 	// It runs floor to ceiling, so a flat disc riding it up is pressed onto
 	// the ceiling and stays a disc.
-	add_wind(r, {{55, 2, 5, 28}, {0, -11}, 8})
+	add_wind(r, {{55, 2, 5, 28}, {0, -11}, 8, false})
 
 	// A sidewind across the top of the room, blowing right: from the spiked
 	// enemy's platform, jump up into it and go disc tilted right side down
 	// (the riding pose): it carries you right, over the wall's top and into
 	// the updraft. Tilt the other way to drop out of it.
-	add_wind(r, {{12, 2, 42, 6}, {10, 0}, 14})
+	add_wind(r, {{12, 2, 42, 6}, {10, 0}, 14, false})
 
 	// A checkpoint on the step under the spiked enemy's ledge (retry the
 	// sidewind from there). The level's start is the implicit first
@@ -287,11 +288,12 @@ updraft_at :: proc(s: ^State, p: Vec2) -> (z: Wind, ok: bool) {
 	return
 }
 
-// The air's velocity at p (u/s, y down).
-wind_at :: proc(s: ^State, p: Vec2) -> Vec2 {
+// The air's velocity at p (u/s, y down). ball: as the round ball feels it
+// (not the disc-only breaths).
+wind_at :: proc(s: ^State, p: Vec2, ball := false) -> Vec2 {
 	w: Vec2
 	for z in s.room.winds[:s.room.wind_n] {
-		if in_rect(z.area, p) do w += z.vel
+		if in_rect(z.area, p) && !(ball && z.disc_only) do w += z.vel
 	}
 	return w
 }

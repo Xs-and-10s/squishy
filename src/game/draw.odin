@@ -37,6 +37,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_winds(r, s)
 	if !s.run.stage do draw_solids(r, s) // (the title's stage is there, unseen: Squishy on nothing)
 	draw_blocks(r, s)
+	draw_murals(r, s) // (teach.odin: on the rock, behind the rest)
 	draw_movers(r, s)
 	draw_weights(r, s)
 	draw_logic(r, s)
@@ -47,6 +48,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_disc_pickup(r, s)
 	draw_corpses(r, s)
 	draw_enemies(r, s)
+	draw_ghost(r, s) // (teach.odin)
 	draw_bits(r, s)
 	draw_impact_rings(r, s)
 	draw_trail(r, s) // (flair.odin)
@@ -527,7 +529,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON", .Teach = "TCH"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

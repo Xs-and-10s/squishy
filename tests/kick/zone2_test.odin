@@ -404,3 +404,45 @@ zone2_wind_bridge_ways_in :: proc(t: ^testing.T) {
 		testing.expectf(t, hung && ok, "off the ledge at %v u/s, Hang Tap, disc\\: across (at %v)", cap, s.ball.pos - {x0, y0})
 	}
 }
+
+// Mark (2026-12-13): the wind breathes out over the ledge, so a disc\ at
+// the lip (even from a standstill, even rising) rides in under the roof's
+// face instead of hitting it. A ball standing there isn't blown in.
+@(test)
+zone2_wind_bridge_lip_breath :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	x0, y0 := teach_with(s, "wind bridge")
+	z1_stop_at(s, x0, 6.5)
+	x := s.ball.pos.x
+	run(s, 2)
+	testing.expectf(t, abs(s.ball.pos.x - x) < 0.1 && !s.life.dying, "a ball resting in the breath stays put (moved %v)", s.ball.pos.x - x)
+	for at in ([]f32{4.8, 5.5, 6.5, 7.3}) do for len in ([]f32{0, 300, 1000}) do for wait in ([]f32{0.05, 0.2}) {
+		x0, y0 = teach_with(s, "wind bridge")
+		z1_stop_at(s, x0, at)
+		game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = len})
+		run(s, wait)
+		game.spin(s, 45)
+		ok := false
+		phase := 0
+		for tt := f32(0); tt < 20 && !ok && !s.life.dying; tt += DT {
+			b := &s.ball
+			ok = past_chunk(s, x0, y0)
+			switch phase {
+			case 0:
+				if b.pos.x > x0 + 41 {
+					game.spin(s, 0)
+					phase = 1
+				}
+			case 1:
+				s.key_move = b.pos.x < x0 + 42.5 ? 1 : (b.pos.x > x0 + 43.5 ? -1 : 0)
+				if b.pos.y < y0 - 19 do phase = 2
+			case 2:
+				s.key_move = 1
+			}
+			game.tick(s, DT)
+		}
+		s.key_move = 0
+		testing.expectf(t, ok, "standing at %v, a hop (%v pt), disc\\ %v s later: across (at %v)", at, len, wait, s.ball.pos - {x0, y0})
+	}
+}

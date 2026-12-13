@@ -164,6 +164,9 @@ apply :: proc(s: ^game.State, act: string) {
 		case 1: game.pause(s)
 		case 2: game.begin_run(s, s.level.seed)
 		}
+	case 'Y':
+		// The teach aids' ghost, at once (teach.odin).
+		s.tuning.logic.ghost_idle = 0.01
 	case 'G':
 		// The generated level (G<seed>).
 		n, _ := strconv.parse_int(arg)

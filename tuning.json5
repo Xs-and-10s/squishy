@@ -434,6 +434,10 @@
     hurry_at: 60,         // s left when it hurries: the clock turns red...
     hurry_tempo: 1.25,    // ...and the music plays this much faster
     disc_show: true,      // taking the disc plays its show: the controls go away for a moment
+    murals: true,         // move murals: a pictogram of the move before each teach spot
+    ghost: true,          // the ghost demo: a see-through Squishy acts the move out...
+    ghost_fails: 3,       // ...after this many splats at a teach spot...
+    ghost_idle: 10,       // ...or this many s there without getting past it
   },
   // Juice pass 2, impact (juice.odin): 0 turns an effect off; JUI flips them all.
   juice: {
