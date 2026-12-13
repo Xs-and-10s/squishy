@@ -104,6 +104,7 @@ Level :: struct {
 	disc_at: Vec2, // the disc pickup (0: none in this level)
 	has_disc: bool, // picked up: the wiggle makes the disc (until then, in a level, it doesn't)
 	disc_got_at: f64, // frame_time it was picked up (the banner)
+	show: Show, // the disc's show, after the pickup (show.odin)
 	// The Lollipops' race start (goal_sync): the turn's clock, synced to
 	// you on the checkered runway so the openings meet your jump.
 	race_at: f64,  // world_time the rings' turn counts from
@@ -557,6 +558,103 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 17, 24, -7.5)
 	}},
 
+	// Zone 2, the main run's lessons: the disc and dash zone --------------
+
+	// [15 disc] The disc shrine at the foot of a slick well with an
+	// updraft: take the disc, go flat, ride it out (17 u: past a Hang Tap
+	// jump). In through a cave, its roof slick too.
+	{name = "shrine well", kind = .Intro, zone = .Cliffs, w = 30, rise = -17, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 15, 0)
+		cb_slick(c, {0, -26, 1, 22}) // the cave's roof (4 u up), slick both ends
+		cb_solid(c, {1, -26, 6, 22})
+		cb_slick(c, {7, -26, 1, 22})
+		cb_slick(c, {14, -17, 1, 17})
+		cb_ground(c, 15, 30, -17)
+		c.s.level.disc_at = cb_point(c, {11, -1.3})
+		cb_wind(c, {8, -26, 6, 26}, {0, -11})
+	}},
+	// [16 duck] A tall wall: climb over it (wall jumps), or duck (a wiggle on
+	// the ground) and slide through the crawlway at its foot (0.7 u): the
+	// shortcut.
+	{name = "crawl wall", kind = .Lesson, zone = .Cliffs, w = 28, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 28, 0)
+		cb_solid(c, {10, -14, 5, 14 - CRAWL_H})
+	}},
+	// [11 air dash] A canyon under a low roof with spikes hanging over it:
+	// jumps and double jumps rise into them. Hop on the near side, Hang
+	// Tap, and dash E: it flies flat under them. Fall in and it's safe:
+	// climb the near wall back out (the far one is slick).
+	{name = "low roof canyon", kind = .Lesson, zone = .Cliffs, w = 44, deep = 14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 14, 0)
+		cb_ground(c, 14, 15 + CANYON_W, 14)
+		cb_slick(c, {14 + CANYON_W, 0, 1, 14})
+		cb_ground(c, 15 + CANYON_W, 44, 0)
+		cb_slick(c, {6, -18, 1, 18 - CANYON_ROOF})
+		cb_solid(c, {7, -18, 14 + CANYON_W, 18 - CANYON_ROOF})
+		add_spikes(&c.s.room, cb_rect(c, {14, -CANYON_ROOF, CANYON_W, 0.45}), {0, 1})
+	}},
+	// A checkpoint partway through the Cliffs.
+	{name = "cliff post", kind = .Lesson, zone = .Cliffs, w = 14, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 14, 0)
+		add_checkpoint(&c.s.room, cb_point(c, {7, 0}))
+	}},
+	// [17 disc glide] A canyon 60 u across, its far side 12 u down: only
+	// the flat disc's glide gets there (the best ball moves reach ~40).
+	// A post right before it (falling in splats).
+	{name = "canyon glide", kind = .Lesson, zone = .Cliffs, w = 80, rise = 12, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 10, 0)
+		cb_ground(c, 70, 80, 12)
+	}},
+	// [13 ground dash, twist] The dash pit again, its far side walled with
+	// breakable blocks: the dash flies flat across and plows through them.
+	{name = "dash wall", kind = .Lesson, zone = .Cliffs, w = 26, deep = 2, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 10, 0)
+		cb_ground(c, 10, 10 + DASH_GAP, 2)
+		cb_spikes(c, 10, int(DASH_GAP), 2)
+		cb_ground(c, 10 + DASH_GAP, 26, 0)
+		add_spikes(&c.s.room, cb_rect(c, {10 + DASH_GAP - 0.45, 0.1, 0.45, 1.45}), {c.flip ? 1 : -1, 0})
+		add_spikes(&c.s.room, cb_rect(c, {10, -DASH_ROOF, DASH_GAP, 0.45}), {0, 1})
+		cb_breakables(c, {11 + DASH_GAP, -1, 2, 1}) // one row, 1 u in: the dash lands, then rams through at its speed (the roof leaves a 0.6 u slot over it)
+		cb_slick(c, {4, -16, 1, 16 - DASH_ROOF})
+		cb_solid(c, {5, -16, 15, 16 - DASH_ROOF})
+	}},
+	// [12 down dash] Under a low roof, a ledge over a spiked pit; a
+	// Smoothie on a post down in it, the way on high over the far side
+	// (slick walls both sides: nothing to climb). A jump bonks the roof, and
+	// from the post a jump and a double jump fall short. A Hang Tap dash SE
+	// into the Smoothie pops you up and gives the Hang Tap back: Hang Tap N
+	// (or NE) reaches the top.
+	{name = "smoothie drop", kind = .Lesson, zone = .Cliffs, w = 32, rise = -DROP_UP, deep = DROP_PIT, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 7, 0)
+		cb_slick(c, {7, 0, 1, DROP_PIT})
+		cb_slick(c, {0, -16, 1, 16 - DASH_ROOF})
+		cb_solid(c, {1, -16, 9, 16 - DASH_ROOF}) // on past the lip: no jump (or coyote jump) at speed off it
+		cb_slick(c, {10, -16, 1, 16 - DASH_ROOF})
+		cb_spikes(c, 8, 10, DROP_PIT)
+		cb_ground(c, 8, 18, DROP_PIT)
+		cb_solid(c, {DROP_X, DROP_POST, 1, 1}) // all Smoothie: no landing beside it
+		cb_enemy(c, DROP_X + 0.5, DROP_POST, DROP_X + 0.5, DROP_X + 0.5)
+		cb_slick(c, {18, -DROP_UP, 1, DROP_UP + DROP_PIT})
+		cb_ground(c, 19, 32, -DROP_UP)
+	}},
+	// [19 sidewind ride] The finale: a spiked corridor over a chasm with a
+	// sidewind through it. The ride (disc 45, its downwind side down) holds
+	// the band's middle across; a flat glide sinks into the floor's spikes,
+	// a ball drops. Then up the updraft at its end (disc, Hang Tap, disc).
+	{name = "wind bridge", kind = .Lesson, zone = .Cliffs, w = 56, rise = -18, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, 8, 0)
+		cb_spikes(c, 8, 32, BRIDGE_FLOOR)
+		cb_ground(c, 8, 40, BRIDGE_FLOOR)
+		cb_slick(c, {8, -40, 1, 40 - BRIDGE_ROOF}) // tall and glazed: no way over the top
+		cb_solid(c, {9, -40, 31, 40 - BRIDGE_ROOF})
+		add_spikes(&c.s.room, cb_rect(c, {8, -BRIDGE_ROOF, 32, 0.45}), {0, 1})
+		cb_wind(c, {8, -BRIDGE_ROOF, 32, BRIDGE_ROOF + BRIDGE_FLOOR}, {12, 0}, 14)
+		cb_ground(c, 40, 46, BRIDGE_FLOOR) // under the updraft
+		cb_wind(c, {40, -30, 6, 30 + BRIDGE_FLOOR}, {0, -11})
+		cb_slick(c, {45, -18, 1, 18 + BRIDGE_FLOOR})
+		cb_ground(c, 46, 56, -18)
+	}},
+
 	// Zone 3, the Lake: one big body of water ----------------------------
 	// The shore (the zone's door): a bank, then shelves stepping down into
 	// the deep water. Every lake room after it is wet at both ends (water
@@ -777,9 +875,19 @@ LEVEL_ZONES :: [?]Zone{.Meadow, .Cliffs, .Lake, .Storm} // in order
 MAIN_RUN :: u32(0)
 
 // Zone 1's lesson numbers.
-KICKER_X :: 21
+KICKER_X :: 21 // u into the runway: the kicker pad
 DASH_ROOF :: 1.6 // u from the dash pit's floor to its roof (its spikes reach down to 1.15: the dash flies under them)
-DASH_GAP :: 3.0 // u across the dash pit // u into the runway: the kicker pad
+DASH_GAP :: 3.0 // u across the dash pit
+// Zone 2's.
+CRAWL_H :: 0.7 // u: the crawlway under the crawl wall
+CANYON_W :: 8 // u across the low-roof canyon
+CANYON_ROOF :: 2.7 // u from its floors to its roof (the spikes reach down to 2.25)
+DROP_X :: 12 // u into the smoothie drop: its Smoothie's post...
+DROP_POST :: 5 // ...and how far down it is
+DROP_PIT :: 12 // u down to its spikes
+DROP_UP :: 13 - DROP_POST // u up to the way on (13 over the post: more than a jump and a double jump, or one Hang Tap)
+BRIDGE_ROOF :: 3 // u over the ledge: the wind bridge's roof
+BRIDGE_FLOOR :: 4 // u under it: its floor
 HATCH_CYCLE :: 0.1 // s (world) of the hatch's blink: shut, then open...
 HATCH_SHUT :: 0.6 // ...for this much of it (0.06 s shut, 0.04 s open: 0.5 s and 0.33 s in a Hang Tap)
 
@@ -794,8 +902,11 @@ LEVEL_RUN := [?]Run_Step{
 	{name = "post"}, {name = "plank room"}, {name = "well"}, {name = "swing ledge"}, {name = "island"}, {name = "runway shelf"},
 	{name = "post"}, {name = "dash pit"}, {name = "charge shaft"}, {name = "hatch"}, {name = "thump pit"},
 	{name = "checkpoint"},
-	// Zone 2, the Cliffs.
-	{name = "disc shrine"}, {name = "ledge hop"}, {name = "updraft cliff"}, {name = "spring gap"}, {name = "wall chimney"},
+	// Zone 2, the Cliffs: the disc and the dashes.
+	{name = "shrine well"}, {name = "crawl wall"}, {name = "low roof canyon"},
+	{name = "cliff post"}, {name = "canyon glide"},
+	{name = "cliff post"}, {name = "dash wall"}, {name = "smoothie drop"},
+	{name = "cliff post"}, {name = "wind bridge"},
 	{name = "checkpoint"},
 	// Zone 3, the Lake.
 	{name = "lake shore"}, {name = "rock gate"}, {name = "shock gate"}, {name = "vortex garden"}, {name = "diving bell"}, {name = "lake exit"},
@@ -1130,7 +1241,7 @@ goal_cue :: proc(s: ^State) {
 level_tick :: proc(s: ^State, dt: f32) {
 	lv := &s.level
 	if !lv.on do return
-	if !lv.done do lv.time += dt
+	if !lv.done && !lv.show.on do lv.time += dt // (the show stops the clock)
 	if lim := s.tuning.logic.time_limit; lim > 0 && !lv.done && lv.time >= lim && !lv.time_up {
 		lv.time_up = true
 		note_input(s, "level: time up")
@@ -1143,6 +1254,7 @@ level_tick :: proc(s: ^State, dt: f32) {
 		look_impact(&s.look, {0, 1}, 10, s.tuning.look)
 		buzz(s, .Checkpoint)
 		note_input(s, "level: the DISC")
+		if s.tuning.logic.disc_show do show_start(s)
 	}
 	goal_sync(s, dt)
 	goal_cue(s)

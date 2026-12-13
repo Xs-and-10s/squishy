@@ -41,6 +41,7 @@ touch :: proc(s: ^State, e: Touch_Event) {
 		}
 	}
 	if s.life.dying do return // splatting: touches wait for the respawn
+	if s.level.show.on do return // the disc's show has the controls
 	gestures.feed(&s.recognizer, e)
 	// iOS reuses touch ids (SDL's id is the UITouch object, which UIKit
 	// recycles): a new touch can carry the id of the tap that began the
@@ -188,6 +189,10 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 // Squishy's column the farthest finger pushing that way is. Braking scales
 // with it. Keys count as all the way.
 move_intent :: proc(s: ^State) -> f32 {
+	if s.level.show.on {
+		s.ball.move_far, s.ball.fence_pt = 1, 0
+		return s.level.show.move
+	}
 	sum := s.key_move
 	far: [2]f32 // left, right
 	fence: [2]f32 // pt to the farthest thumb each way

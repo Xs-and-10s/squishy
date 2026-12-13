@@ -195,7 +195,7 @@ teach_strong_blocks_hold :: proc(t: ^testing.T) {
 }
 
 // [teach] The main run (seed 0): a set order, every zone's lessons in it
-// (the disc shrine, the shock gate, the thump door), checkpoints between
+// (the shrine well, the shock gate, the thump door), checkpoints between
 // the zones and the goal at the end; and it plays the same every time.
 @(test)
 teach_main_run_is_fixed :: proc(t: ^testing.T) {
@@ -210,7 +210,7 @@ teach_main_run_is_fixed :: proc(t: ^testing.T) {
 		for x in names do if x == n do return true
 		return false
 	}
-	for want in ([]string{"hatch", "thump pit", "disc shrine", "updraft cliff", "shock gate", "thump door", "wind shaft"}) {
+	for want in ([]string{"hatch", "thump pit", "shrine well", "wind bridge", "shock gate", "thump door", "wind shaft"}) {
 		testing.expectf(t, has(names[:], want), "the main run has the %v", want)
 	}
 	cps := 0

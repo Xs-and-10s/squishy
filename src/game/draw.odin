@@ -79,6 +79,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	if s.run.mode == .Play || s.run.mode == .Paused do draw_health(r, s)
 	draw_level_banner(r, s)
 	draw_disc_banner(r, s)
+	draw_show(r, s)
 	draw_frame(r, s) // the HUD, or a menu (frame.odin)
 	if s.tuning.debug_overlay && s.run.mode == .Play do draw_overlay(r, s)
 	if s.tuning.debug_overlay && s.run.mode == .Play do draw_tune(r, s)

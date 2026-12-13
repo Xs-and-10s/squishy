@@ -276,11 +276,12 @@ update :: proc(s: ^State, dt: f64) {
 // and slow-mo (juice.odin) slow it too.
 world_scale :: proc(s: ^State) -> f32 {
 	if s.life.dying && !s.life.flying do return splat_scale(s)
-	return (s.ball.hang_t > 0 ? s.tuning.kick.hang_scale : 1) * impact_scale(s)
+	return (s.ball.hang_t > 0 ? s.tuning.kick.hang_scale : 1) * impact_scale(s) * show_scale(s)
 }
 
 tick :: proc(s: ^State, dt: f32) {
 	s.tick += 1
+	show_tick(s, dt) // the disc's show (show.odin): its moves first
 	s.ball.move = move_intent(s)
 	flair_tick(s, dt)
 	// A hit's freeze (hit-stop): the world waits; the effects run on.
@@ -288,7 +289,7 @@ tick :: proc(s: ^State, dt: f32) {
 		sound_tick(s)
 		return
 	}
-	hit := impact_scale(s) // (and the slow-mo after it: Squishy too)
+	hit := impact_scale(s) * show_scale(s) // (and the slow-mo after it: Squishy too; and the show's)
 	// Hang tap slow motion is the whole world's (enemies, wind, the goo),
 	// not just Squishy's. Touch timing stays in real time.
 	w := world_scale(s)

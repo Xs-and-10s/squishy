@@ -169,6 +169,7 @@ Logic_Tuning :: struct {
 	time_limit:  f32, // s a level run gets (the clock counts down; 0 = no limit, counts up); time up = back to the start
 	hurry_at:    f32, // s left when it hurries: the clock turns red...
 	hurry_tempo: f32, // ...and the music plays this much faster
+	disc_show:   bool, // taking the disc plays its show (show.odin): the controls go away for a moment
 }
 
 // Juice pass 2: impact (juice.odin). 0 turns an effect off.
@@ -582,7 +583,7 @@ DEFAULT_TUNING :: Tuning {
 		seesaw_slide = 0.5, seesaw_grip = 0.25, seesaw_thump_stick = 1.2, seesaw_enemy = 0.4, seesaw_slip = 18, seesaw_fling_omega = 2.5, seesaw_fling = 20, seesaw_fling_max = 30, seesaw_mass_power = 0.15, seesaw_slam = 0.16, weight_home_time = 3, seesaw_fling_out = 1.15,
 		raft_thump = 6, raft_land = 0.05, raft_spring = 80, raft_damp = 5, raft_dip_max = 0.6,
 	},
-	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5, time_limit = 600, hurry_at = 60, hurry_tempo = 1.25},
+	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5, time_limit = 600, hurry_at = 60, hurry_tempo = 1.25, disc_show = true},
 	juice = {
 		on = true, stop = 0.05, stop_kill = 0.08, stop_hurt = 0.1, slow = 0.12, slow_scale = 0.35,
 		shake_hit = 0.12, shake_kill = 0.2, shake_hurt = 0.3, shake_thump = 0.25, shake_hazard = 0.1, shake_time = 0.25, shake_hz = 18,
