@@ -37,6 +37,7 @@ Life :: struct {
 	fly_len:    f32,  // ...out of this many...
 	fly_from:   Vec2, // ...the camera leaving from here...
 	far:        bool, // ...or (too far to fly) the screen fades instead
+	swirl:      f32,  // s held in a vortex's eye (water.vortex_flush of it flushes you)
 }
 
 can_hurt :: proc(s: ^State) -> bool {
@@ -102,6 +103,15 @@ health_tick :: proc(s: ^State, dt: f32) {
 
 	// A pit: below the level's bottom.
 	if level_fell(s) {
+		splat(s)
+		return
+	}
+	// A vortex's eye: held there long enough, it flushes you back to the
+	// checkpoint, like a pit (Mark). A Shock inside blows you out first.
+	if vortex_eye(s) do l.swirl += dt
+	else do l.swirl = max(l.swirl - dt * 2, 0)
+	if ft := s.tuning.water.vortex_flush; ft > 0 && l.swirl >= ft {
+		note_input(s, "vortex: flushed")
 		splat(s)
 		return
 	}

@@ -59,6 +59,7 @@ Sound_Bed :: struct {
 	rumble:   f32, // 1 while a gate moves
 	rain:     f32, // 0..1: rain (1 in it, less the farther away)
 	shock:    f32, // 0..1: the shock charging (a rising electric buzz)
+	crystal:  f32, // 0..1: shock crystals nearby humming with it (a glassy ring)
 	music:    f32, // 0..1: the music's level (it fades slowly: music.odin)...
 	tune:     f32, // ...and which tune (a Zone; changes only once faded out)
 	tempo:    f32, // the music's speed, times (0: 1; the hurry-up)
@@ -75,6 +76,7 @@ Synth :: struct {
 	roll_env, roll_hp, roll_amp: f32, // the rolling patter's grain
 	drone_ph, drone_ph2, drone_ph3, drone_y, rumble_ph: f32,
 	shock_ph, shock_am, shock_y, shock_hp, shock_sz: f32,
+	crystal_ph, crystal_ph2, crystal_beat: f32,
 	rain_y, rain_y2, drop_env, drop_f, drop_ph: f32,
 	music:    Music,
 	// Master.
@@ -184,6 +186,7 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		n.rumble += (b.rumble - n.rumble) * ease
 		n.rain += (b.rain - n.rain) * ease
 		n.shock += (b.shock - n.shock) * min(ease * 4, 1) // (snappy: it stops when you let go)
+		n.crystal += (b.crystal - n.crystal) * ease
 		// The music fades over ~1.5 s, and to silence first when the tune changes.
 		want_music := Zone(clamp(int(b.tune), 0, len(Zone) - 1)) == sy.music.playing ? b.music : 0
 		n.music += (want_music - n.music) * lp_k(0.35)
@@ -260,6 +263,19 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			sy.shock_sz *= 1 - lp_k(40)
 			mix += (sy.shock_y * 0.12 + crackle * 0.35) * n.shock
 			mix += (sz - sy.shock_hp) * (0.25 + 0.75 * sy.shock_sz) * 0.1 * n.shock
+		}
+
+		// Shock crystals humming along: a glassy ring, two sines a fifth
+		// apart, beating slowly.
+		if n.crystal > 0.001 {
+			sy.crystal_ph += 880 * dt
+			sy.crystal_ph -= math.floor(sy.crystal_ph)
+			sy.crystal_ph2 += 1323 * dt
+			sy.crystal_ph2 -= math.floor(sy.crystal_ph2)
+			sy.crystal_beat += 3 * dt
+			sy.crystal_beat -= math.floor(sy.crystal_beat)
+			ring := math.sin(math.TAU * sy.crystal_ph) + 0.6 * math.sin(math.TAU * sy.crystal_ph2)
+			mix += ring * (0.75 + 0.25 * math.sin(math.TAU * sy.crystal_beat)) * 0.06 * n.crystal
 		}
 
 		// A gate on the move: a low grinding rumble.

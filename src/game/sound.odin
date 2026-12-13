@@ -72,10 +72,19 @@ sound_tick :: proc(s: ^State) {
 	}
 	if b.hang_t > 0 do bed.hang = 1
 	bed.shock = shock_build(s)
+	if g := crystal_glow(s); g > 0 {
+		for k in s.room.blocks[:s.room.block_n] {
+			if k.kind != .Crystal || k.gone do continue
+			d := linalg.length(closest_point(k.rect, b.pos) - b.pos)
+			bed.crystal = max(bed.crystal, g * clamp(1 - d / CRYSTAL_HEAR, 0, 1))
+		}
+	}
 	for k in s.room.blocks[:s.room.block_n] {
 		if k.kind == .Gate && (k.gate == .Opening && k.at < 1 || k.gate == .Closing) do bed.rumble = 1
 	}
 }
+
+CRYSTAL_HEAR :: 14 // u: shock crystals this near hum along with a charging Shock
 
 // An event's sound: a few voices.
 synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {

@@ -893,6 +893,29 @@ end). **ZON** (debug, right of LVL): in a level, skip to the next zone's
 checkpoint, as your respawn, with the clock started over (and the disc in
 hand past its shrine). Bot tests: `tests/kick/zone2_test.odin`.
 
+**Zone 3, the Lake's lessons** (caves round one lake, and Shock): the lake
+shore; the **sealed grotto** (Shock, teach: a current, 14 u/s, too strong
+to stroke back against, carries you down a tunnel into a cave whose only
+way out is plugged with **shock crystals**); the **lake basin** (a
+breather, two Nibblies); the **Nibbly tunnel** (Shock, test: 2 u high, a
+Nibbly coming at you, no way round; freeze it and slip past, or take a
+bite); the **lake post** (a checkpoint on a rock island); the shock gate;
+the diving bell; the **vortex door** (Shock, twist: a vortex fills the
+corridor before the doorway; its eye holds you and flushes you back;
+Shock inside it to blow out); the lake exit. Bot tests:
+`tests/kick/zone3_test.odin`.
+
+**Shock crystals** (`Block_Kind.Crystal`): yellow glass with a bolt inside.
+Solid; only a Shock breaks them (strokes and attacks don't). While a Shock
+charges (a finger on Squishy's column in the water) they light up and
+flicker (`crystal_glow`), and those within 14 u hum along with it (a
+glassy ring, `Sound_Bed.crystal`), so even a stray touch shows the link.
+
+**Vortex eye**: a vortex's core holds you (`water.vortex_hold`, extra drag,
+so strokes die there), and after `water.vortex_flush` s in it you're
+flushed back to the checkpoint like a pit (Mark). A Shock inside blows you
+out, as before.
+
 **The disc's show** (Mark's idea, `show.odin`, `logic.disc_show`): taking
 the disc takes the controls for a moment. Squishy stops, rolls a step
 east, jumps, goes flat disc in slow motion (0.33, Mark's ask) as the
