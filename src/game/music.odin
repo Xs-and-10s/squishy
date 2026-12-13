@@ -133,7 +133,14 @@ Music :: struct {
 	loop:       int, // loops played of the current form part...
 	part:       int, // ...which is this one (an index into the song's form)
 	drum_f, drum_ph, drum_env, shake_env, shake_y: f32,
+	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
+	// line, then eases there over HURRY_RAMP bars.
+	tempo:      f32, // now (0: 1)
+	ramping:    bool, // under way (from a bar line)...
+	ramp_rate:  f32,  // ...this much a second of tune time
 }
+
+HURRY_RAMP :: 1 // bars (16 steps)
 
 osc :: proc(w: Wave, ph: f32, sy: ^Synth) -> f32 {
 	switch w {
@@ -159,8 +166,20 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	if m.playing == .Any do return 0
 	tune := &TUNES[m.playing]
 	step_len := 60 / tune.bpm / 4
-	m.clock += dt * (sy.bed.tempo > 0 ? sy.bed.tempo : 1)
+	want_t := sy.bed.tempo > 0 ? sy.bed.tempo : 1
+	if m.tempo <= 0 do m.tempo = 1
+	if m.ramping {
+		// In tune time, so the change spans the ramp's bars however fast.
+		d := m.ramp_rate * dt * m.tempo
+		m.tempo = want_t > m.tempo ? min(m.tempo + d, want_t) : max(m.tempo - d, want_t)
+		if m.tempo == want_t do m.ramping = false
+	}
+	m.clock += dt * m.tempo
 	if s := int(m.clock / step_len) % 32; s != m.step {
+		if s % 16 == 0 && m.tempo != want_t && !m.ramping {
+			// A bar line: off it goes.
+			m.ramping, m.ramp_rate = true, abs(want_t - m.tempo) / (16 * HURRY_RAMP * step_len)
+		}
 		if s < m.step {
 			// Round the loop: on through the form.
 			m.loop += 1

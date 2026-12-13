@@ -119,3 +119,37 @@ storm_lightning :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, strikes >= 2 && thunder >= 2, "strikes %v, thunder %v", strikes, thunder)
 }
+
+// [music] The hurry-up doesn't jump the tempo mid-bar: it waits for the
+// next bar line, then eases up to the hurry tempo over about a bar; and
+// eases back down after.
+@(test)
+music_hurry_eases_from_a_bar_line :: proc(t: ^testing.T) {
+	sy := new(game.Synth)
+	defer free(sy)
+	game.synth_init(sy, game.DEFAULT_TUNING.sound)
+	buf := make([]f32, 64) // (~1.3 ms a render: step-exact enough)
+	defer delete(buf)
+	sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
+	for sy.music.step != 4 do game.synth_render(sy, buf) // mid-bar
+	sy.bed.tempo = 1.25
+	for sy.music.step != 16 {
+		game.synth_render(sy, buf)
+		if sy.music.step != 16 do testing.expectf(t, sy.music.tempo == 1, "no change till the bar line (step %v: %v)", sy.music.step, sy.music.tempo)
+	}
+	prev := sy.music.tempo
+	steps := 0
+	last := sy.music.step
+	for sy.music.tempo < 1.25 && steps < 64 {
+		game.synth_render(sy, buf)
+		testing.expect(t, sy.music.tempo >= prev, "only up")
+		prev = sy.music.tempo
+		if sy.music.step != last do steps, last = steps + 1, sy.music.step
+	}
+	testing.expectf(t, sy.music.tempo == 1.25 && steps >= 12 && steps <= 20, "up over about a bar (%v steps)", steps)
+	sy.bed.tempo = 0 // (the goal: back to 1)
+	for _ in 0 ..< 200 do game.synth_render(sy, buf)
+	testing.expect(t, sy.music.tempo < 1.25, "eased back down")
+	for _ in 0 ..< 3000 do game.synth_render(sy, buf)
+	testing.expect_value(t, sy.music.tempo, 1)
+}
