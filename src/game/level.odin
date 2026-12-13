@@ -103,6 +103,29 @@ Level :: struct {
 	disc_at: Vec2, // the disc pickup (0: none in this level)
 	has_disc: bool, // picked up: the wiggle makes the disc (until then, in a level, it doesn't)
 	disc_got_at: f64, // frame_time it was picked up (the banner)
+	// The Lollipops' race start (goal_sync): the turn's clock, synced to
+	// you on the checkered runway so the openings meet your jump.
+	race_at: f64,  // world_time the rings' turn counts from
+	yield:   f32,  // 0..1: ring 3 turning edge-on for a roller on the ground
+	// The takeoff cue (draw_goal_cue): the arrow on the checkered ground.
+	cue_t:     f32, // s to the mark at your speed (< 0: past it or not coming)
+	cue_lit:   bool, // at critical speed, coming
+	cue_ticks: int,  // countdown ticks given this approach
+	cue_at:    f64,  // frame_time it sprang (0: not yet this approach)
+	// Practice Lollipops: one at each zone's end. Going through one plays a
+	// little fanfare; it doesn't end the run.
+	practice:   [MAX_PRACTICE]Practice,
+	practice_n: int,
+	practice_skip: bool, // (building: the lake exit has its own, so the next checkpoint doesn't)
+}
+
+MAX_PRACTICE :: 4
+
+Practice :: struct {
+	center: Vec2,
+	foot:   Vec2,
+	passed: bool,
+	pass_at, miss_at: f64,
 }
 
 // Local to world, flip included.
@@ -204,6 +227,14 @@ CHUNKS := [?]Chunk {
 	{name = "checkpoint", kind = .Checkpoint, w = 14, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 14, 0)
 		add_checkpoint(&c.s.room, cb_point(c, {7, 0}))
+		// The zone's practice Lollipop, past the post: the first on the
+		// ground (roll through it when it's edge-on), the next up a jump.
+		lv := &c.s.level
+		if lv.practice_skip do lv.practice_skip = false
+		else {
+			h: f32 = lv.practice_n == 0 ? GOAL_RING : PRACTICE_HIGH
+			add_practice(c, {11.5, 0}, h)
+		}
 	}},
 	{name = "goal", kind = .Goal, w = GOAL_W, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, GOAL_W, 0)
@@ -405,6 +436,10 @@ CHUNKS := [?]Chunk {
 		cb_water(c, {0, 0.5, 14, LAKE_BED - 0.5})
 		cb_flow(c, {kind = .Current, area = {9, 0.5, 5, LAKE_BED - 0.5}, vel = {0, -10}})
 		cb_flow(c, {kind = .Fountain, area = {9, -8, 5, 8.5}, vel = {0, -16}})
+		// The Lake's practice Lollipop, at the bank's lip, where the
+		// fountain throws you over (so the checkpoint after it has none).
+		add_practice(c, {15, -6}, LAKE_PRACTICE_H)
+		c.s.level.practice_skip = true
 	}},
 	// A rock wall stands in the lake, up out of the water too tall to jump:
 	// dive under it. A Nibbly waits beyond.
@@ -717,6 +752,9 @@ build_level :: proc(s: ^State) {
 	lv.done, lv.time, lv.pass_speed, lv.time_up = false, 0, 0, false
 	lv.passed, lv.rings, lv.pass_at, lv.miss_at = {}, 0, 0, 0
 	lv.disc_at = {}
+	lv.race_at, lv.yield = 0, 0
+	lv.cue_t, lv.cue_lit, lv.cue_ticks, lv.cue_at = -1, false, 0, 0
+	lv.practice, lv.practice_n, lv.practice_skip = {}, 0, false
 	// The level's box: from above the highest floor to below the lowest.
 	lo_y, hi_y: f32
 	end_x: f32
@@ -829,8 +867,15 @@ leave_level :: proc(s: ^State) {
 GOAL_RINGS :: 3
 GOAL_W :: 44 // u: the goal chunk (a runway, the rings, room to land)
 GOAL_TAKEOFF :: 10 // u into the chunk: where that jump leaves the ground
-GOAL_ARC :: [GOAL_RINGS]Vec2{{10, 10.35}, {15.5, 6.4}, {17.9, 2.05}} // each ring: u past the takeoff, and its middle's height over the floor
-GOAL_ARRIVE :: [GOAL_RINGS]f32{0.78, 1.26, 1.47} // s after the takeoff that jump reaches each
+// (Ring 3 sits on the ground, its middle a ring's radius up: rolling
+// through it counts. Measured on the critical jump at 13.5 u/s.)
+GOAL_ARC :: [GOAL_RINGS]Vec2{{10, 10.35}, {15.5, 6.4}, {19.0, GOAL_RING}} // each ring: u past the takeoff, and its middle's height over the floor
+GOAL_ARRIVE :: [GOAL_RINGS]f32{0.78, 1.26, 1.53} // s after the takeoff that jump reaches each
+GOAL_SYNC_RATE :: 6 // 1/s: how fast the rings' turn eases onto your run
+GOAL_YIELD_REACH :: 2.5 // u: ring 3 turns edge-on for a roller this close
+GOAL_YIELD_RATE :: 12 // 1/s
+PRACTICE_HIGH :: 4 // u: a practice Lollipop's middle, up a jump
+LAKE_PRACTICE_H :: 2.6 // u over the bank: where the fountain throws you across
 GOAL_TURN :: 1.6 // rad/s of turn (the open moments come every pi / GOAL_TURN s)
 GOAL_RING :: 1.0 // u: a ring's radius
 GOAL_BOUNCE :: 6 // u/s at least, back off a ring's face
@@ -846,10 +891,89 @@ goal_ring_center :: proc(s: ^State, i: int) -> Vec2 {
 goal_ring_width :: proc(s: ^State, i := 0) -> f32 {
 	arrive := GOAL_ARRIVE
 	phase := -GOAL_TURN * (arrive[i] - arrive[0])
-	// (Cubed: it lingers edge-on, open about half the time, and snaps
-	// through its face; Mark: a plain turn was blocked most of the time.)
-	c := abs(math.cos(f32(s.world_time) * GOAL_TURN + phase))
+	w := ring_width(f32(s.world_time - s.level.race_at) * GOAL_TURN + phase)
+	if i == GOAL_RINGS - 1 do w = math.lerp(w, f32(0.12), s.level.yield)
+	return w
+}
+
+// A turning ring's drawn width at turn angle a. (Cubed: it lingers
+// edge-on, open about half the time, and snaps through its face; Mark: a
+// plain turn was blocked most of the time.)
+ring_width :: proc(a: f32) -> f32 {
+	c := abs(math.cos(a))
 	return 0.95 * c * c * c + 0.12
+}
+
+// A practice Lollipop's width (each turns on its own phase).
+practice_width :: proc(s: ^State, i: int) -> f32 {
+	return ring_width(f32(s.world_time) * GOAL_TURN + f32(i) * 1.1)
+}
+
+add_practice :: proc(c: ^Chunk_Builder, foot: Vec2, h: f32) {
+	lv := &c.s.level
+	if lv.practice_n >= MAX_PRACTICE do return
+	f := cb_point(c, foot)
+	lv.practice[lv.practice_n] = {center = f - {0, h}, foot = f}
+	lv.practice_n += 1
+}
+
+// The race start: on the goal's runway, before the takeoff mark, heading
+// for it, the rings' turn eases onto your run, so that if you keep your
+// speed and jump at the mark, each one opens as you get to it. And ring 3
+// turns edge-on for a roller on the ground, so rolling through it always
+// finishes.
+goal_sync :: proc(s: ^State, dt: f32) {
+	lv := &s.level
+	b := &s.ball
+	if lv.ring_feet[0] == {} do return
+	arc := GOAL_ARC
+	arrive := GOAL_ARRIVE
+	mark := lv.ring_feet[0].x - arc[0].x
+	strip := mark - GOAL_TAKEOFF
+	d := mark - b.pos.x
+	if b.grounded && b.vel.x > 1 && b.pos.x > strip - 4 && d > 0 && !lv.done {
+		// Ring 1 edge-on (its turn at pi/2) when you'd reach it.
+		want := s.world_time + f64(d / b.vel.x + arrive[0]) - f64(math.PI / 2 / GOAL_TURN)
+		// (Its turn repeats every pi / GOAL_TURN: ease toward the nearest
+		// one, so it never spins round to catch up.)
+		period := f64(math.PI / GOAL_TURN)
+		diff := want - lv.race_at
+		diff -= period * math.round(diff / period)
+		lv.race_at += diff * f64(min(GOAL_SYNC_RATE * dt, 1))
+	}
+	// Ring 3 yields to a roller.
+	r3 := goal_ring_center(s, GOAL_RINGS - 1)
+	near := b.grounded && b.vel.x * (r3.x - b.pos.x) > 0 && abs(r3.x - b.pos.x) < GOAL_YIELD_REACH
+	target: f32 = near ? 1 : 0
+	lv.yield += (target - lv.yield) * min(GOAL_YIELD_RATE * dt, 1)
+}
+
+// The takeoff cue: how long till you reach the mark, and the countdown
+// ticks (3, rising, the last on the mark) while you're at critical speed.
+goal_cue :: proc(s: ^State) {
+	lv := &s.level
+	b := &s.ball
+	if lv.ring_feet[0] == {} do return
+	arc := GOAL_ARC
+	mark := lv.ring_feet[0].x - arc[0].x
+	d := mark - b.pos.x
+	coming := b.grounded && b.vel.x > 1 && d > -0.3 && d < GOAL_TAKEOFF + 4 && !lv.done
+	lv.cue_lit = coming && is_critical(s)
+	if !coming {
+		if d > GOAL_TAKEOFF + 4 || b.vel.x < 0 do lv.cue_ticks, lv.cue_at = 0, 0 // (away: the next approach starts over)
+		lv.cue_t = -1
+		return
+	}
+	lv.cue_t = max(d, 0) / b.vel.x
+	if !lv.cue_lit do return
+	TICKS :: [3]f32{0.4, 0.2, 0}
+	ticks := TICKS
+	for lv.cue_ticks < 3 && lv.cue_t <= ticks[lv.cue_ticks] + 0.001 {
+		lv.cue_ticks += 1
+		buzz(s, .Cue_Tick, f32(lv.cue_ticks) / 3)
+		if lv.cue_ticks == 3 do lv.cue_at = s.frame_time
+	}
+	if d <= 0 && lv.cue_at == 0 do lv.cue_at = s.frame_time
 }
 
 level_tick :: proc(s: ^State, dt: f32) {
@@ -868,6 +992,29 @@ level_tick :: proc(s: ^State, dt: f32) {
 		look_impact(&s.look, {0, 1}, 10, s.tuning.look)
 		buzz(s, .Checkpoint)
 		note_input(s, "level: the DISC")
+	}
+	goal_sync(s, dt)
+	goal_cue(s)
+	for &p, i in lv.practice[:lv.practice_n] {
+		cross := (lv.prev_x - p.center.x) * (x - p.center.x) <= 0 && lv.prev_x != x
+		if !cross || p.passed || abs(s.ball.pos.y - p.center.y) >= GOAL_RING - ball_radius(s) * 0.3 do continue
+		if practice_width(s, i) < GOAL_EDGE_ON {
+			p.passed, p.pass_at = true, s.frame_time
+			buzz(s, .Fanfare, 1.0 / GOAL_RINGS)
+			note_input(s, "level: practice Lollipop %v", i + 1)
+		} else {
+			b := &s.ball
+			back := lv.prev_x < p.center.x ? f32(-1) : 1
+			b.pos.x = p.center.x + back * 0.05
+			b.vel = {back * max(abs(b.vel.x) * 0.5, GOAL_BOUNCE), min(b.vel.y, -GOAL_BOUNCE * 0.6)}
+			b.grounded = false
+			b.burst_t, b.dash_t = 0, 0
+			p.miss_at = s.frame_time
+			look_impact(&s.look, {-back, 0}, 12, s.tuning.look)
+			buzz(s, .Enemy_Bounce)
+			note_input(s, "level: bounced off practice Lollipop %v", i + 1)
+			x = b.pos.x
+		}
 	}
 	for i in 0 ..< GOAL_RINGS {
 		ring := goal_ring_center(s, i)
@@ -914,45 +1061,50 @@ level_fell :: proc(s: ^State) -> bool {
 draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on do return
-	k := px_per_u(s)
 	for i in 0 ..< GOAL_RINGS {
-		foot := world_to_px(s, lv.ring_feet[i])
-		ring := world_to_px(s, goal_ring_center(s, i))
-		col := lv.passed[i] ? [4]f32{1, 0.95, 0.55, 1} : [4]f32{0.55, 0.95, 1, 0.95}
-		if ring.y + GOAL_RING * k < foot.y do thick_line(r, foot, ring + {0, GOAL_RING * k}, 0.14 * k, {0.6, 0.65, 0.75, 0.8})
-		soft_ellipse(r, ring, {1.4 * k, 0}, {0, 1.4 * k}, {col.r, col.g, col.b, 0.25}, {col.r, col.g, col.b, 0})
-		wx := goal_ring_width(s, i)
-		if !lv.passed[i] && wx < GOAL_EDGE_ON do col = {0.75, 1, 1, 1} // open: brighter
-		if f32(s.frame_time - lv.miss_at) < 0.2 do col = {1, 1, 1, 1} // just bounced off: a flash
-		// The glint: as its open moment comes round, a star flashes on it.
-		if g := s.tuning.juice.glint; s.tuning.juice.on && g > 0 && !lv.passed[i] && wx < GOAL_EDGE_ON {
-			k2 := 1 - (wx - 0.12) / (GOAL_EDGE_ON - 0.12) // (0.12: its narrowest)
-			starburst(r, s, ring + {0, -GOAL_RING * k * 0.7}, 0.45 * k * g, 1.2 * k2 * k2)
-		}
-		N :: 32
-		prev: Vec2
-		for j in 0 ..= N {
-			a := f32(j) / N * math.TAU
-			p := ring + Vec2{math.cos(a) * wx, math.sin(a)} * GOAL_RING * k
-			if j > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
-			prev = p
-		}
+		draw_lollipop(r, s, goal_ring_center(s, i), lv.ring_feet[i], goal_ring_width(s, i), lv.passed[i], lv.miss_at)
+	}
+	for p, i in lv.practice[:lv.practice_n] {
+		draw_lollipop(r, s, p.center, p.foot, practice_width(s, i), p.passed, p.miss_at)
+	}
+}
+
+// One Lollipop: its stem (if its ring is off the ground), a glow, and the
+// ring at its width; brighter while open, gold once gone through.
+draw_lollipop :: proc(r: ^sdl.Renderer, s: ^State, center, foot_w: Vec2, wx: f32, passed: bool, miss_at: f64) {
+	k := px_per_u(s)
+	foot := world_to_px(s, foot_w)
+	ring := world_to_px(s, center)
+	col := passed ? [4]f32{1, 0.95, 0.55, 1} : [4]f32{0.55, 0.95, 1, 0.95}
+	if ring.y + GOAL_RING * k < foot.y - 1 do thick_line(r, foot, ring + {0, GOAL_RING * k}, 0.14 * k, {0.6, 0.65, 0.75, 0.8})
+	soft_ellipse(r, ring, {1.4 * k, 0}, {0, 1.4 * k}, {col.r, col.g, col.b, 0.25}, {col.r, col.g, col.b, 0})
+	if !passed && wx < GOAL_EDGE_ON do col = {0.75, 1, 1, 1} // open: brighter
+	if f32(s.frame_time - miss_at) < 0.2 do col = {1, 1, 1, 1} // just bounced off: a flash
+	// The glint: as its open moment comes round, a star flashes on it.
+	if g := s.tuning.juice.glint; s.tuning.juice.on && g > 0 && !passed && wx < GOAL_EDGE_ON {
+		k2 := 1 - (wx - 0.12) / (GOAL_EDGE_ON - 0.12) // (0.12: its narrowest)
+		starburst(r, s, ring + {0, -GOAL_RING * k * 0.7}, 0.45 * k * g, 1.2 * k2 * k2)
+	}
+	N :: 32
+	prev: Vec2
+	for j in 0 ..= N {
+		a := f32(j) / N * math.TAU
+		p := ring + Vec2{math.cos(a) * wx, math.sin(a)} * GOAL_RING * k
+		if j > 0 do thick_line(r, prev, p, max(0.14 * k, thin_line(s)), col)
+		prev = p
 	}
 }
 
 // What's painted on the goal's ground (drawn after the rock, which is
 // drawn again over the water): the race flag, a black and white checkered
-// strip along the whole goal platform, and the takeoff mark, a
-// lit strip where the triple's jump leaves (at critical speed).
+// strip along the whole goal platform, and the takeoff cue, a ghost
+// up-arrow where the triple's jump leaves (at critical speed).
 draw_goal_ground :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on || lv.ring_feet[0] == {} do return
 	arc := GOAL_ARC
 	k := px_per_u(s)
-	defer {
-		mark := world_to_px(s, lv.ring_feet[0] - {arc[0].x + 0.4, 0})
-		fill_rect(r, mark, {0.8 * k, max(0.12 * k, thin_line(s))}, {1, 0.75, 0.9, 0.55 + 0.25 * math.sin(f32(s.frame_time) * 4)})
-	}
+	defer draw_goal_cue(r, s, lv.ring_feet[0] - {arc[0].x, 0})
 	if !s.tuning.juice.on || !s.tuning.juice.flag do return
 	x0 := lv.ring_feet[0].x - arc[0].x - GOAL_TAKEOFF // the whole goal platform (Mark)
 	x1 := x0 + GOAL_W
@@ -1107,3 +1259,48 @@ draw_level_banner :: proc(r: ^sdl.Renderer, s: ^State) {
 }
 
 _ :: linalg
+
+CUE_REST :: 1.2 // u: the arrow's height, lit and waiting
+CUE_LOW :: 0.35 // u: squashed down, on the mark
+CUE_FULL :: 2.6 // u: sprung
+CUE_SQUASH :: 0.7 // s before the mark it starts squashing
+CUE_W :: 0.9 // u wide
+
+// The takeoff cue: a ghost up-arrow standing on the checkered ground at
+// the mark. Too slow: flat, grey and still. At critical speed and coming:
+// lit, squashing down and shaking harder as you near the mark, then on
+// the mark it springs to full height (a small overshoot, then settles):
+// jump. Gold after a triple.
+draw_goal_cue :: proc(r: ^sdl.Renderer, s: ^State, mark: Vec2) {
+	lv := &s.level
+	k := px_per_u(s)
+	t := f32(s.frame_time)
+	h: f32 = 0.3
+	shake: f32
+	col := [4]f32{0.7, 0.72, 0.78, 0.35} // grey: too slow
+	if lv.rings >= GOAL_RINGS {
+		h, col = CUE_FULL, {1, 0.9, 0.5, 0.7}
+	} else if lv.cue_at > 0 {
+		// Sprung: a damped spring from the squash to full, overshooting.
+		u := f32(s.frame_time - lv.cue_at)
+		h = CUE_FULL + (CUE_LOW - CUE_FULL) * math.exp(-u * 9) * math.cos(u * 26)
+		col = {0.85, 1, 1, 0.75}
+	} else if lv.cue_lit {
+		q := clamp(lv.cue_t / CUE_SQUASH, 0, 1) // 1 far, 0 on the mark
+		h = CUE_LOW + (CUE_REST - CUE_LOW) * q
+		shake = (1 - q) * (1 - q) * 0.12 * math.sin(t * (40 + 50 * (1 - q)))
+		col = {0.75, 1, 1, 0.45 + 0.3 * (1 - q)}
+	}
+	base := mark + {shake, 0}
+	// The arrow: a shaft, and a head on top (the head keeps its size).
+	head := min(h, 0.8)
+	shaft := h - head
+	sw := f32(CUE_W * 0.36)
+	if shaft > 0 do fill_rect(r, world_to_px(s, base + {-sw * 0.5, -shaft}), {sw * k, shaft * k}, col)
+	tip := world_to_px(s, base + {0, -h})
+	l := world_to_px(s, base + {-CUE_W * 0.5, -shaft})
+	rr := world_to_px(s, base + {CUE_W * 0.5, -shaft})
+	thick_line(r, l, tip, max(0.12 * k, thin_line(s)), col)
+	thick_line(r, rr, tip, max(0.12 * k, thin_line(s)), col)
+	thick_line(r, l, rr, max(0.12 * k, thin_line(s)), col)
+}

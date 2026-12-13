@@ -964,14 +964,40 @@ and on the goal banner.
   one while it's edge-on (it looks like a line, give or take:
   `GOAL_EDGE_ON`) to finish; into one while it looks like a full circle
   and it bounces you back off its face (with a flash). They sit on the arc
-  of a full jump at critical speed from the lit takeoff mark: the first
-  near its top (10 u up), the second on the way down, the third on a nub
-  of a stem. Each turns a little behind the last, so time the jump to the
-  first and the others open as you reach them: all three is a TRIPLE
-  LOLLIPOP (it needs about 13 to 13.5 u/s, a takeoff within about half a
-  u of the mark, and the jump within about 0.1 s). After you've finished,
-  a closed one lets you by. A Hang Tap slows their turning too. GOAL!
-  (and x2, x3) shows, then the end screen (below), with LOLLIPOPS n / 3.
+  of a full jump at critical speed from the takeoff mark: the first near
+  its top (10 u up), the second on the way down, the third **on the
+  ground** (its middle a ring's radius up, 19 u past the mark), so rolling
+  through it counts. All three is a TRIPLE LOLLIPOP (about 13.5 u/s, a
+  takeoff within about half a u of the mark). After you've finished, a
+  closed one lets you by. A Hang Tap slows their turning too. GOAL! (and
+  x2, x3) shows, then the end screen, with three Lollipop icons: gold for
+  each one gone through, an outline for each missed.
+  - **Race start** (`goal_sync`): on the checkered runway, heading for the
+    mark on the ground, the rings' turn eases onto your run
+    (`GOAL_SYNC_RATE`), so if you keep your speed and jump on the mark
+    each one opens as you reach it. No waiting for the phase: the Triple
+    is your speed, your takeoff spot and a full swipe.
+  - **Ring 3 lets rollers through:** on the ground within
+    `GOAL_YIELD_REACH` (2.5 u) of it, it turns edge-on for you. Rolling
+    through always finishes.
+  - **The takeoff cue** (`draw_goal_cue`): a ghost up-arrow standing on
+    the checkered ground at the mark. Too slow: flat, grey, still. At
+    critical speed and coming: lit, squashing down and shaking harder as
+    you near the mark (timed on seconds to the mark at your speed, so the
+    rhythm is the same at any speed), with three rising ticks (sound and
+    haptic: tick, tick, TOCK, the last on the mark). On the mark it
+    springs to full height, overshoots a little and settles: jump. Gold
+    after a Triple.
+  - A hurt Squishy jumps exactly like a healthy one (a wound is drawn
+    smaller; the physics radius is the same), so a hurt Squishy can
+    Triple too.
+- **Practice Lollipops**: one at each zone's end. They turn like the goal's
+  and bounce you off their face the same, but going through one only
+  plays a small fanfare and turns it gold; the run goes on. The first
+  checkpoint's sits on the ground past the post (roll through it when it's
+  edge-on), the second's is up a jump (`PRACTICE_HIGH`, 4 u), and the
+  Lake's stands at the lip of the far bank where the exit's fountain
+  throws you over (`LAKE_PRACTICE_H`; the checkpoint after it has none).
 - Checkpoints are stone doorways seen half side-on: two posts and a
   lintel. Go through between the posts (in front of the back one, behind
   the near one). You can stand on the lintel, and landing on it doesn't
