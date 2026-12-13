@@ -32,7 +32,8 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	_ = pixel_snap_camera(s)
 	zl := look_now(s)
 	gradient_rect(r, {0, 0}, s.screen, zl.sky_top, zl.sky_bottom)
-	draw_grid(r, s)
+	draw_backdrop(r, s, zl) // (color.odin)
+	if !s.level.on do draw_grid(r, s)
 	draw_zone_air(r, s)
 	draw_winds(r, s)
 	if !s.run.stage do draw_solids(r, s) // (the title's stage is there, unseen: Squishy on nothing)
@@ -72,6 +73,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_goal_ground(r, s) // (over the rock)
 	draw_flows(r, s)
 	draw_zone_weather(r, s)
+	draw_lights(r, s, zl) // (color.odin: the dark places, lit by what glows)
 	draw_shock(r, s)
 	draw_impact_flash(r, s)
 	draw_fade(r, s)
@@ -168,6 +170,7 @@ draw_solids :: proc(r: ^sdl.Renderer, s: ^State) {
 		p := world_to_px(s, {rect.x, rect.y})
 		size := Vec2{rect.w, rect.h} * k
 		fill_rect(r, p, size, SOLID)
+		draw_rock_detail(r, s, rect, zl) // (color.odin)
 		fill_rect(r, p, {size.x, max(k * 0.15, thin_line(s))}, SOLID_TOP) // (the zone's top: grass, sandstone, iron)
 	}
 	// Semisolids: a lighter plank with a dashed underside (you can come up
@@ -529,7 +532,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON", .Teach = "TCH"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON", .Teach = "TCH", .Lights = "LIT"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

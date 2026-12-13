@@ -22,21 +22,51 @@ the title keep the plain night look.
 Zone_Look :: struct {
 	sky_top, sky_bottom: [4]f32,
 	rock, rock_top:      [4]f32,
+	rock_dark:           [4]f32, // the rock's strata and specks (color.odin)
+	far, near:           [4]f32, // the backdrop's two layers (color.odin)
+	ambient:             [4]f32, // the light where nothing glows (rgb; 1 = full day, color.odin)
+	tufts:               f32,    // how much grass (or moss) sprouts on the rock's tops (0..1)
 }
 
+// The color pass (Mark, 2026-12-13: the slice looked drab): each zone its
+// own time of day. A bright Meadow morning, a golden Cliffs afternoon, a
+// teal Lake twilight, a dark Storm night lit by what glows.
 zone_look :: proc(z: Zone) -> Zone_Look {
 	switch z {
 	case .Meadow:
-		return {{0.06, 0.10, 0.12, 1}, {0.12, 0.21, 0.18, 1}, {0.19, 0.23, 0.20, 1}, {0.42, 0.64, 0.36, 1}}
+		return {
+			sky_top = {0.36, 0.66, 0.86, 1}, sky_bottom = {0.96, 0.90, 0.68, 1},
+			rock = {0.44, 0.31, 0.22, 1}, rock_top = {0.40, 0.76, 0.30, 1}, rock_dark = {0.36, 0.25, 0.18, 1},
+			far = {0.62, 0.82, 0.74, 1}, near = {0.46, 0.70, 0.50, 1},
+			ambient = {1, 1, 1, 1}, tufts = 1,
+		}
 	case .Cliffs:
-		return {{0.10, 0.08, 0.13, 1}, {0.26, 0.16, 0.17, 1}, {0.27, 0.21, 0.20, 1}, {0.66, 0.50, 0.40, 1}}
+		return {
+			sky_top = {0.93, 0.56, 0.42, 1}, sky_bottom = {1.0, 0.86, 0.56, 1},
+			rock = {0.78, 0.48, 0.30, 1}, rock_top = {0.98, 0.80, 0.54, 1}, rock_dark = {0.67, 0.39, 0.25, 1},
+			far = {0.86, 0.54, 0.44, 1}, near = {0.64, 0.35, 0.30, 1},
+			ambient = {1, 1, 1, 1}, tufts = 0.15,
+		}
 	case .Lake:
-		return {{0.04, 0.07, 0.14, 1}, {0.08, 0.15, 0.26, 1}, {0.15, 0.19, 0.27, 1}, {0.38, 0.52, 0.62, 1}}
+		return {
+			sky_top = {0.20, 0.30, 0.56, 1}, sky_bottom = {0.52, 0.80, 0.80, 1},
+			rock = {0.30, 0.37, 0.46, 1}, rock_top = {0.42, 0.74, 0.62, 1}, rock_dark = {0.24, 0.30, 0.38, 1},
+			far = {0.36, 0.52, 0.66, 1}, near = {0.18, 0.36, 0.42, 1},
+			ambient = {1, 1, 1, 1}, tufts = 0.6,
+		}
 	case .Storm:
-		return {{0.04, 0.04, 0.06, 1}, {0.12, 0.10, 0.17, 1}, {0.21, 0.21, 0.24, 1}, {0.52, 0.52, 0.50, 1}}
+		return {
+			sky_top = {0.06, 0.05, 0.13, 1}, sky_bottom = {0.26, 0.16, 0.34, 1},
+			rock = {0.32, 0.32, 0.38, 1}, rock_top = {0.76, 0.44, 0.26, 1}, rock_dark = {0.25, 0.25, 0.31, 1},
+			far = {0.16, 0.12, 0.25, 1}, near = {0.11, 0.08, 0.17, 1},
+			ambient = {0.56, 0.54, 0.72, 1}, tufts = 0,
+		}
 	case .Any:
 	}
-	return {BG_TOP, BG_BOTTOM, SOLID, SOLID_TOP}
+	return {
+		sky_top = BG_TOP, sky_bottom = BG_BOTTOM, rock = SOLID, rock_top = SOLID_TOP, rock_dark = SOLID,
+		far = BG_BOTTOM, near = BG_BOTTOM, ambient = {1, 1, 1, 1},
+	}
 }
 
 // The zones at world x, and how far across a buffer from a to b (0..1;
@@ -69,7 +99,12 @@ look_now :: proc(s: ^State) -> Zone_Look {
 	if s.run.stage || !s.level.on do return zone_look(.Any)
 	a, b, t := zone_blend(s, s.camera.x)
 	la, lb := zone_look(a), zone_look(b)
-	return {mix4(la.sky_top, lb.sky_top, t), mix4(la.sky_bottom, lb.sky_bottom, t), mix4(la.rock, lb.rock, t), mix4(la.rock_top, lb.rock_top, t)}
+	return {
+		sky_top = mix4(la.sky_top, lb.sky_top, t), sky_bottom = mix4(la.sky_bottom, lb.sky_bottom, t),
+		rock = mix4(la.rock, lb.rock, t), rock_top = mix4(la.rock_top, lb.rock_top, t), rock_dark = mix4(la.rock_dark, lb.rock_dark, t),
+		far = mix4(la.far, lb.far, t), near = mix4(la.near, lb.near, t), ambient = mix4(la.ambient, lb.ambient, t),
+		tufts = la.tufts + (lb.tufts - la.tufts) * t,
+	}
 }
 
 // How much of each zone's air shows at the camera (0..1).

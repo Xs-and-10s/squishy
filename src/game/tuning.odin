@@ -496,6 +496,7 @@ Look_Tuning :: struct {
 	snap_time:       f32, // s: a snap (ledge pop, corner nudge) is drawn easing over: up with this time constant, sideways twice it
 	pixel:           f32, // the pixelated look: block size in points (pixel.odin; 0 = smooth)
 	zone_tint:       f32, // 1: wind and fountain zones get a tinted backdrop; 0: only their particles show them (the BG debug button)
+	lights:          bool, // the light map (color.odin): the dark Storm works and the deep lit by what glows (the LIT debug button)
 }
 
 DEFAULT_TUNING :: Tuning {
@@ -559,12 +560,12 @@ DEFAULT_TUNING :: Tuning {
 	},
 	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4, fish_speed = 3.5, fish_turn = 2.5, fish_home = 1.5, fish_stun = 7},
 	look = {
-		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.45}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6, kick_stretch = 0.3, kick_foot_reach = 1.25, kick_foot_size = 2.5, kick_foot_time = 0.2, kick_hang = 1.4,
+		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.62}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6, kick_stretch = 0.3, kick_foot_reach = 1.25, kick_foot_size = 2.5, kick_foot_time = 0.2, kick_hang = 1.4,
 		detail = 96, blobs = 8,
 		wobble_stiff = 260, wobble_damp = 14, wobble_inertia = 0.012,
 		squash_stiff = 220, squash_damp = 13, squash_impact = 0.022, squash_max = 0.45,
 		stretch = 0.012, stretch_max = 0.25,
-		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035, pixel = 3, zone_tint = 0,
+		disc_long = 1.6, disc_thin = 0.38, morph = 14, snap_time = 0.035, pixel = 3, zone_tint = 0, lights = true,
 	},
 	abilities = {double_jump = true, air_dash = true, ground_dash = true, hang = true, super_jump = true},
 	assist = {

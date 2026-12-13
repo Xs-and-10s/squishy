@@ -217,7 +217,8 @@ State :: struct {
 	audio_latency: f32,  // s from a sound to the ears (the app fills it in; debug overlay)
 	audio_bluetooth: bool,
 	tune:        Tune, // the live tuning panel (tune.odin)
-	pixel:       Pixel_Target, // the pixelated look's low-res target (pixel.odin)
+	pixel:       Pixel_Target,
+	light:       Light_Target, // the light map (color.odin) // the pixelated look's low-res target (pixel.odin)
 	level:       Level, // the vertical slice's generated level (level.odin); off = the sandbox
 	run:         Run,   // the frame around it: title, pause, end screen (frame.odin)
 	stats:       struct {
