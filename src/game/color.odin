@@ -111,6 +111,15 @@ draw_backdrop :: proc(r: ^sdl.Renderer, s: ^State, zl: Zone_Look) {
 		if a <= 0 do continue
 		mid := zone_mid_y(s, z)
 		if z == .Meadow || z == .Cliffs do draw_clouds(r, s, a)
+		// The Lake: the forest above the water line, a kelp and coral reef
+		// below it (Mark: pines underwater looked odd).
+		clip := h
+		if z == .Lake {
+			if top, bed, ok := lake_at(s, s.camera.x); ok {
+				clip = clamp(world_to_px(s, {0, top}).y, 0, h)
+				draw_reef(r, s, a, clip, bed)
+			}
+		}
 		for near in ([]bool{false, true}) {
 			par: f32 = near ? BACK_NEAR : BACK_FAR
 			col := near ? zl.near : zl.far
@@ -121,12 +130,89 @@ draw_backdrop :: proc(r: ^sdl.Renderer, s: ^State, zl: Zone_Look) {
 			for sx := f32(0); sx < w; sx += step {
 				lx := s.camera.x * par + (sx - w * 0.5) / k
 				top := base - back_height(z, near, lx) * k
-				if top < h do fill_rect(r, {sx, top}, {step, h - top + 1}, col)
+				if top < clip do fill_rect(r, {sx, top}, {step, clip - top}, col)
 			}
 			// The Storm works' far windows, lit (some flicker).
 			if z == .Storm && !near do draw_windows(r, s, base, par, a)
 		}
 	}
+}
+
+// The lake's surface and bed (world y) at x, if there's lake there.
+lake_at :: proc(s: ^State, x: f32) -> (top, bed: f32, ok: bool) {
+	top, bed = 1e9, -1e9
+	for wr in s.room.waters[:s.room.water_n] {
+		if x < wr.x - 20 || x > wr.x + wr.w + 20 do continue // (and a little past its ends: the reef runs on behind the shore)
+		top = min(top, wr.y)
+		bed = max(bed, wr.y + wr.h)
+		ok = true
+	}
+	return
+}
+
+// Under the lake's surface (screen y clip): far kelp, then near seaweed
+// swaying among coral, on the bed.
+REEF_PAR :: 0.35
+
+draw_reef :: proc(r: ^sdl.Renderer, s: ^State, a, clip: f32, bed: f32) {
+	k := px_per_u(s)
+	w, h := s.screen.x, s.screen.y
+	if clip >= h do return
+	t := f32(s.world_time)
+	step := max(s.pixel.block, 2)
+	// The bed, seen from the side a way off: it sits where the real bed is,
+	// a little up (parallax).
+	floor := world_to_px(s, {0, bed}).y - 1.5 * k + (bed - s.camera.y) * k * -0.25
+	// Far: a dim ridge of rock and kelp (a silhouette).
+	far := [4]f32{0.10, 0.34, 0.38, a}
+	for sx := f32(0); sx < w; sx += step {
+		lx := s.camera.x * 0.15 + (sx - w * 0.5) / k
+		ht := 1.5 + 1.2 * math.sin(lx * 0.13) + 0.8 * math.sin(lx * 0.37 + 1)
+		q := lx / 1.1
+		i := int(math.floor(q))
+		sway := 0.15 * math.sin(t * 0.8 + f32(i)) // (the strand leans a little, back and forth)
+		if spark_rand(i * 7 + 51) < 0.6 && abs(q - math.floor(q) - 0.5 - sway) < 0.16 do ht += 2 + 5 * spark_rand(i * 7 + 52) // (kelp)
+		top := max(floor + 1 * k - ht * k, clip)
+		if top < h do fill_rect(r, {sx, top}, {step, h - top + 1}, far)
+	}
+	// Near: seaweed strands (each a stack of short pieces leaning with the
+	// sway) and coral clumps, along the bed.
+	x0 := s.camera.x * REEF_PAR - w * 0.5 / k
+	weed := [4]f32{0.22, 0.60, 0.36, a}
+	weed_dark := [4]f32{0.14, 0.46, 0.30, a}
+	coral := [3][4]f32{{1.0, 0.58, 0.48, a}, {0.98, 0.42, 0.46, a}, {1.0, 0.74, 0.52, a}}
+	base := floor + 1.8 * k
+	for i := int(math.floor(x0 / 0.7)); f32(i) * 0.7 < x0 + w / k + 1; i += 1 {
+		lx := f32(i) * 0.7 + 0.3 * spark_rand(i * 5 + 61)
+		sx := (lx - s.camera.x * REEF_PAR) * k + w * 0.5
+		kind := spark_rand(i * 5 + 62)
+		if kind < 0.55 {
+			// Seaweed: up to 6 u, swaying more the higher up.
+			tall := 2 + 4 * spark_rand(i * 5 + 63)
+			col := spark_rand(i * 5 + 64) < 0.5 ? weed : weed_dark
+			seg := f32(0.5)
+			for y := f32(0); y < tall; y += seg {
+				sway := math.sin(t * 1.3 + f32(i) + y * 0.6) * y * 0.12
+				p := Vec2{sx + sway * k, base - (y + seg) * k}
+				if p.y + seg * k < clip do continue
+				fill_rect(r, {p.x, max(p.y, clip)}, {0.28 * k, p.y + seg * k - max(p.y, clip)}, col)
+			}
+		} else if kind < 0.8 {
+			// Coral: a clump of round lobes.
+			col := coral[int(spark_rand(i * 5 + 65) * 2.99)]
+			big := 0.5 + 0.5 * spark_rand(i * 5 + 66)
+			for j in 0 ..< 4 {
+				dx := (spark_rand(i * 5 + 67 + j) - 0.5) * 1.2
+				dy := 0.3 + spark_rand(i * 5 + 71 + j) * 1.2 * big
+				c := Vec2{sx + dx * k, base - dy * k}
+				if c.y < clip do continue
+				disc_fill(r, c, (0.28 + 0.2 * big) * k, col)
+			}
+			fill_rect(r, {sx - 0.5 * k, base - 0.3 * k}, {1.0 * k, 0.4 * k}, col)
+		}
+	}
+	// The bed's sand in front of it all.
+	if base < h do fill_rect(r, {0, max(base, clip)}, {w, h - max(base, clip) + 1}, {0.62, 0.62, 0.48, a})
 }
 
 draw_windows :: proc(r: ^sdl.Renderer, s: ^State, base, par, a: f32) {
