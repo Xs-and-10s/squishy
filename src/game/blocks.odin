@@ -40,7 +40,9 @@ Platforms with a behavior (the first batch of platform types):
   for spring_burst_time (like a hang move), then you carry on at
   spring_speed (about 9 u up). An up-swipe just before landing (the jump
   buffer: it isn't a jump off the spring) or within spring_window after the
-  bounce carries on at spring_boost instead (about 13 u).
+  bounce carries on at spring_boost instead (about 13 u). A thump onto it
+  carries on at spring_thump (about 20 u, straight up), and like every
+  bounce it gives your air moves back (the Hang Tap too).
 - Ice floor: braking, turning round and friction take ice_grip of their
   usual strength, speeding up ice_accel.
 - Kicker (Meadow, the speed lesson): a pad set in the floor, flush with it.
@@ -318,10 +320,21 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 	if attack && b.thump {
 		// A thump slams down on everything under you (two blocks, if you
 		// sit between them).
-		for c in contacts do if c.block >= 0 && c.normal.y < -0.6 && hittable(s.room.blocks[c.block], {0, 1}) {
-			if hit_block(s, c.block) {
-				broke = true
-				if s.room.blocks[c.block].kind == .Strong do strong = true
+		// Every block your width lands on, not only the ones touched: so
+		// you dig a hole you fit (in a hole one block wide you'd snag on
+		// its sides).
+		landed := aim >= 0 && contacts[aim].normal.y < -0.6 // (the aimed one's broken already)
+		for c in contacts do if c.block >= 0 && c.normal.y < -0.6 && hittable(s.room.blocks[c.block], {0, 1}) do landed = true
+		if landed {
+			r := ball_radius(s)
+			foot := b.pos.y + r
+			for &k, i in s.room.blocks[:s.room.block_n] {
+				if !hittable(k, {0, 1}) || abs(k.rect.y - foot) > 0.3 do continue
+				if k.rect.x >= b.pos.x + r || k.rect.x + k.rect.w <= b.pos.x - r do continue
+				if hit_block(s, i) {
+					broke = true
+					if k.kind == .Strong do strong = true
+				}
 			}
 		}
 	}
@@ -353,12 +366,15 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 				bounced = true
 				boost := b.pending_t > 0 && b.pending_kick.y < -0.5
 				if boost do b.pending_t = 0
+				// A thump onto it: the super spring (Mark's idea), higher than the boost.
+				thumped := b.thump
 				// Like a pinball plunger: full speed at once, then the carry.
 				b.grounded, b.coyote_t = false, 0
 				b.thump = false
 				start_jump(s)
-				burst(s, {before.x, -bt.spring_burst}, boost ? bt.spring_boost : bt.spring_speed, bt.spring_burst_time)
-				b.spring_t = boost ? 0 : bt.spring_window
+				carry := thumped ? bt.spring_thump : boost ? bt.spring_boost : bt.spring_speed
+				burst(s, {thumped ? 0 : before.x, -max(bt.spring_burst, carry)}, carry, bt.spring_burst_time)
+				b.spring_t = boost || thumped ? 0 : bt.spring_window
 				k.t = 0
 				refresh_air_moves(s)
 				log_event(s, boost ? Kick_Kind.Spring_Boost : Kick_Kind.Spring, {b.pos.x, k.rect.y}, {0, -1})
