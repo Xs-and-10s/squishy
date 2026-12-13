@@ -499,26 +499,17 @@ draw_end :: proc(r: ^sdl.Renderer, s: ^State) {
 		text_mid(r, s, cx, y, "TRIPLE LOLLIPOP!", 1.4, {1, 0.75, 0.9, 1})
 		y += ts * 2.2
 	}
-	// The three Lollipops: filled gold for each one gone through, an
-	// outline for each missed (a player who got one learns there are three).
+	// The three Lollipops as pixel rings, no stems (Mark): each spins like
+	// the real ones and the gold ones glint as they turn face-on. Gold for
+	// each one gone through, a dim grey ring for each missed (a player who
+	// got one learns there are three).
 	{
 		k := ts * 1.1
 		for i in 0 ..< GOAL_RINGS {
-			c := Vec2{cx + (f32(i) - 1) * k * 3.2, y + k * 0.9}
-			got := lv.passed[i]
-			col := got ? [4]f32{1, 0.9, 0.5, 1} : [4]f32{1, 1, 1, 0.45}
-			thick_line(r, c + {0, k * 0.9}, c + {0, k * 2.2}, max(k * 0.18, 1), col)
-			if got do disc_fill(r, c, k * 0.95, col)
-			N :: 24
-			prev: Vec2
-			for j in 0 ..= N {
-				a := f32(j) / N * math.TAU
-				p := c + Vec2{math.cos(a), math.sin(a)} * k * 0.95
-				if j > 0 do thick_line(r, prev, p, max(k * 0.2, 1), col)
-				prev = p
-			}
+			c := Vec2{cx + (f32(i) - 1) * k * 3.8, y + k * 1.7}
+			draw_end_ring(r, s, c, k * 1.4, i, lv.passed[i])
 		}
-		y += k * 4.2
+		y += k * 4.4
 	}
 	gap: f32 = land ? 1.6 : 2.4
 	lines := [?]cstring{
@@ -532,4 +523,58 @@ draw_end :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += ts * gap
 	}
 	draw_menu_buttons(r, s)
+}
+
+// One end-screen Lollipop ring, drawn in whole blocks so it matches the
+// pixelated world (the end screen itself is drawn crisp, over the pixel
+// pass). It spins about its upright axis: the width eases between
+// face-on and nearly edge-on, the near half is lit, and a gold ring
+// throws a little cross-shaped glint as it comes face-on.
+draw_end_ring :: proc(r: ^sdl.Renderer, s: ^State, c: Vec2, rad: f32, i: int, got: bool) {
+	b := pixel_block(s)
+	if b <= 0 do b = max(math.round(3 * max(s.px_per_pt, 1)), 2)
+	t := f32(s.frame_time)
+	spin := t * (got ? 2.2 : 1.1) + f32(i) * 1.3
+	w := max(abs(math.cos(spin)), 0.1) // (1 face-on, 0.1 edge-on)
+	front := math.sin(spin) // which half faces us
+	n := int(math.ceil(rad / b)) + 1
+	th := max(rad * 0.22, b * 1.2) // the ring's band
+	base := got ? [4]f32{1, 0.82, 0.35, 1} : [4]f32{0.7, 0.75, 0.8, 0.45}
+	lit := got ? [4]f32{1, 0.97, 0.7, 1} : [4]f32{0.85, 0.9, 0.95, 0.55}
+	dark := got ? [4]f32{0.8, 0.5, 0.2, 1} : [4]f32{0.5, 0.55, 0.6, 0.4}
+	// Snap the middle to the block grid so every ring has the same cells.
+	o := Vec2{math.round(c.x / b) * b, math.round(c.y / b) * b}
+	ro := rad + th * 0.5
+	ri := rad - th * 0.5
+	for gy in -n ..= n do for gx in -n ..= n {
+		p := Vec2{(f32(gx) + 0.5) * b, (f32(gy) + 0.5) * b}
+		// Outer and inner ellipses; an edge-on ring keeps a band of its own
+		// width so it never vanishes.
+		ox := max(ro * w, th * 0.5)
+		if (p.x / ox) * (p.x / ox) + (p.y / ro) * (p.y / ro) > 1 do continue
+		ix := ri * w - th * 0.25
+		if ix > 0 && (p.x / ix) * (p.x / ix) + (p.y / ri) * (p.y / ri) < 1 do continue
+		col := base
+		side := p.x * front
+		if side < -b * 0.5 do col = lit
+		else if side > b * 0.5 do col = dark
+		if p.y < -rad * 0.55 && side <= 0 do col = lit // the top catches the light
+		fill_rect(r, o + {f32(gx) * b, f32(gy) * b}, {b, b}, col)
+	}
+	// The glint: a small pixel cross at the top-left as it turns face-on.
+	if !got do return
+	g := clamp((w - 0.85) / 0.15, 0, 1)
+	if g <= 0 do return
+	gc := o + {math.round(-rad * 0.55 / b) * b, math.round(-rad * 0.6 / b) * b}
+	white := [4]f32{1, 1, 1, g}
+	fill_rect(r, gc, {b, b}, white)
+	arm := g > 0.5 ? 2 : 1
+	for a in 1 ..= arm {
+		fa := f32(a) * b
+		col := [4]f32{1, 1, 1, g * (a == 1 ? 0.9 : 0.5)}
+		fill_rect(r, gc + {fa, 0}, {b, b}, col)
+		fill_rect(r, gc - {fa, 0}, {b, b}, col)
+		fill_rect(r, gc + {0, fa}, {b, b}, col)
+		fill_rect(r, gc - {0, fa}, {b, b}, col)
+	}
 }
