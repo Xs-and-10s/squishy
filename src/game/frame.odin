@@ -50,6 +50,12 @@ Menu_Item :: enum {
 
 MENU_BEST_N :: 16
 
+Best :: struct {
+	seed:  u32,
+	time:  f32, // s (0: never finished)
+	rings: int, // the most Lollipops gone through in one run
+}
+
 Run :: struct {
 	mode:      Mode,
 	opened_at: f64,       // frame_time the menu opened
@@ -58,8 +64,9 @@ Run :: struct {
 	press_bg:  bool,      // (title) a touch down off the buttons: a tap there plays
 	splats:    int,       // this run's
 	defeated0: int,       // stats.defeated when the run began
-	best:      [MENU_BEST_N]struct{seed: u32, time: f32}, // this session's best per seed
+	best:      [MENU_BEST_N]Best, // the best per seed (saved: save.odin)
 	best_next: int,
+	save_dirty: bool,     // there's progress the app hasn't written yet
 	prev_best: f32,       // the best before this run (0: first time on this seed)
 	taps:      [3]f64,    // the timer's last taps (the hidden overlay toggle)
 	stage:     bool,      // the room is the title's stage (demo.odin)
@@ -140,7 +147,7 @@ back :: proc(s: ^State) -> bool {
 frame_tick :: proc(s: ^State) {
 	lv := &s.level
 	if s.run.mode == .Play && lv.on && lv.done && s.frame_time - lv.done_at >= END_DELAY {
-		note_best(s, lv.seed, lv.time)
+		note_best(s, lv.seed, lv.time, lv.rings)
 		open_menu(s, .End)
 	}
 	if s.run.mode == .Play && lv.on && lv.time_up {
@@ -169,13 +176,28 @@ best_time :: proc(s: ^State, seed: u32) -> f32 {
 	return 0
 }
 
-note_best :: proc(s: ^State, seed: u32, t: f32) {
-	for &b in s.run.best do if b.seed == seed {
+// The most Lollipops ever on this seed (0: none yet).
+best_rings :: proc(s: ^State, seed: u32) -> int {
+	for b in s.run.best do if b.seed == seed && b.time > 0 do return b.rings
+	return 0
+}
+
+note_best :: proc(s: ^State, seed: u32, t: f32, rings: int) {
+	s.run.save_dirty = true
+	for &b in s.run.best do if b.seed == seed && b.time > 0 {
 		if t < b.time do b.time = t
+		b.rings = max(b.rings, rings)
 		return
 	}
-	s.run.best[s.run.best_next] = {seed, t}
+	s.run.best[s.run.best_next] = {seed, t, rings}
 	s.run.best_next = (s.run.best_next + 1) % MENU_BEST_N
+}
+
+// Saved progress the app should write now (and it's then clean).
+take_save :: proc(s: ^State) -> (f: Save_File, ok: bool) {
+	if !s.run.save_dirty do return
+	s.run.save_dirty = false
+	return save_bytes(s), true
 }
 
 // The run's numbers, for the end screen.
@@ -461,7 +483,9 @@ draw_title :: proc(r: ^sdl.Renderer, s: ^State) {
 	if s.run.seed_at == 0 do k = 0
 	text_mid(r, s, cx, y - ts * 0.3 * k, run_name(s.level.seed), 1.2 + 0.5 * k, {1, 0.95 + 0.05 * k, 0.6 + 0.4 * k, 0.95})
 	if bt := best_time(s, s.level.seed); bt > 0 {
-		text_mid(r, s, cx, y + ts * 1.7, fmt.ctprintf("BEST %s", run_clock(bt)), 0.9, {1, 1, 1, 0.6})
+		br := best_rings(s, s.level.seed)
+		line := br > 0 ? fmt.ctprintf("BEST %s  LOLLIPOPS %d/%d", run_clock(bt), br, GOAL_RINGS) : fmt.ctprintf("BEST %s", run_clock(bt))
+		text_mid(r, s, cx, y + ts * 1.7, line, 0.9, {1, 1, 1, 0.6})
 	}
 	a := 0.45 + 0.45 * (0.5 + 0.5 * math.sin(t * 4))
 	text_mid(r, s, cx, y + ts * 3.6, "TAP TO PLAY", 1.3, {1, 1, 1, a})

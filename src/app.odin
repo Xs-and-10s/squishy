@@ -98,6 +98,7 @@ app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.A
 	game.init(&app.game, game.load_tuning())
 	update_scale(app)
 	update_refresh(app)
+	save_load(app)
 	game.open_title(&app.game)
 	platform_init(app.window, &app.game)
 	audio_init(&app.audio, app.game.tuning.sound)
@@ -125,6 +126,7 @@ app_iterate :: proc "c" (appstate: rawptr) -> sdl.AppResult {
 		delete(c)
 	}
 	audio_pump(&app.audio, &app.game, f32(dt))
+	save_write(app)
 	game.draw(&app.game, app.renderer)
 	free_all(context.temp_allocator)
 	return .CONTINUE
@@ -184,6 +186,7 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 
 	// Lifecycle. With main callbacks SDL delivers these here right away.
 	case .WILL_ENTER_BACKGROUND:
+		save_write(app)
 		app.paused = true
 		platform_pause(true)
 		audio_pause(&app.audio, true)
@@ -199,6 +202,38 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 		log.warn("low memory")
 	}
 	return .CONTINUE
+}
+
+// Saved progress (game/save.odin): save.bin in the app's own folder
+// (Application Support on iOS), read at launch.
+save_path :: proc(name: string) -> cstring {
+	pref := sdl.GetPrefPath("xsand10s", "squishy")
+	if pref == nil do return nil
+	defer sdl.free(pref)
+	return strings.clone_to_cstring(strings.concatenate({string(cstring(pref)), name}, context.temp_allocator), context.temp_allocator)
+}
+
+save_load :: proc(app: ^App) {
+	path := save_path("save.bin")
+	if path == nil do return
+	n: uint
+	data := sdl.LoadFile(path, &n)
+	if data == nil do return // (no save yet)
+	defer sdl.free(data)
+	ok := game.load_save(&app.game, ([^]u8)(data)[:n])
+	log.infof("save: %s", ok ? "loaded" : "not ours (a fresh start)")
+}
+
+// Writes progress when there's something new: to a temp file, then renamed
+// over the old one (a crash mid-write never leaves half a file).
+save_write :: proc(app: ^App) {
+	f, ok := game.take_save(&app.game)
+	if !ok do return
+	tmp, path := save_path("save.tmp"), save_path("save.bin")
+	if tmp == nil || path == nil do return
+	if !sdl.SaveFile(tmp, &f, size_of(f)) || !sdl.RenamePath(tmp, path) {
+		log.warnf("save: can't write: %s", sdl.GetError())
+	}
 }
 
 // The screen's refresh rate, for snapping frame times (game.snap_frame).
