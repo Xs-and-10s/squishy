@@ -70,6 +70,7 @@ swim_bot :: proc(s: ^game.State, route: []Vec2, secs: f32) -> bool {
 			for q in s.room.blocks[:s.room.block_n] {
 				if !q.gone && q.kind == .Breakable && linalg.length(game.closest_point(q.rect, b.pos) - b.pos) < 2 do shock = true
 			}
+			if game.vortex_eye(s) do shock = true // (held in a vortex's eye: blow out)
 			if shock do game.shock(s)
 		} else if !b.grounded && d.y < -1.5 && !b.used_double && b.vel.y > -4 && stroke_t > 0.15 {
 			stroke_t = 0
@@ -115,7 +116,7 @@ swim_bot_crosses_each_lake_room :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
 	for c in game.CHUNKS {
-		if !c.wet do continue
+		if !c.wet || c.kind == .Lesson do continue // (the main run's lessons: zone3_test.odin)
 		for flip in ([]bool{false, true}) {
 			if flip && !c.flippable do continue
 			x0, y0 := lake_with(s, c.name, flip)

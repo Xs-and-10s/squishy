@@ -58,6 +58,7 @@ Block_Kind :: enum {
 	Breakable,
 	Strong,  // banded stone: breaks one block per hit, ends the attack and pops you back
 	Slick,   // glazed wet stone: solid, but no wall slide, wall jumps or wall bounces on its sides
+	Crystal, // shock crystal (yellow glass): solid; only a Shock breaks it (it hums and brightens while one charges)
 	Crumble, // cracked stone: shakes, then falls for good (back when you respawn)
 	Cloud,   // top only (jump up through): wobbles, poofs away, comes back
 	Storm,   // a dark cloud: top only, stays; landing on it starts rain below
@@ -143,6 +144,15 @@ add_breakables :: proc(r: ^Room, rect: Rect) {
 	}
 }
 
+// The same in shock crystals.
+add_crystals :: proc(r: ^Room, rect: Rect) {
+	for y := rect.y; y < rect.y + rect.h - 0.01; y += 1 {
+		for x := rect.x; x < rect.x + rect.w - 0.01; x += 1 {
+			add_block(r, .Crystal, {x, y, 1, 1})
+		}
+	}
+}
+
 // The same in strong blocks.
 add_strongs :: proc(r: ^Room, rect: Rect) {
 	for y := rect.y; y < rect.y + rect.h - 0.01; y += 1 {
@@ -184,7 +194,7 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 	if k.gone do return false
 	c := Vec2{k.rect.x + k.rect.w * 0.5, k.rect.y + k.rect.h * 0.5}
 	#partial switch k.kind {
-	case .Breakable, .Strong:
+	case .Breakable, .Strong, .Crystal:
 	case .Switch:
 		hit_switch(s, k)
 		return false
@@ -202,8 +212,8 @@ hit_block :: proc(s: ^State, i: int) -> bool {
 	k.gone, k.gone_t = true, 0
 	refresh_live(&s.room)
 	s.stats.broken += 1
-	shards_burst(s, c, k.kind == .Ice ? ICE : k.kind == .Strong ? BANDED : BRICK)
-	buzz(s, k.kind == .Ice ? .Break_Ice : .Break)
+	shards_burst(s, c, k.kind == .Ice ? ICE : k.kind == .Strong ? BANDED : k.kind == .Crystal ? CRYSTAL : BRICK)
+	buzz(s, k.kind == .Ice || k.kind == .Crystal ? .Break_Ice : .Break)
 	return true
 }
 
@@ -250,7 +260,7 @@ blocks_tick :: proc(s: ^State, dt: f32) {
 		case .Storm:
 			k.t = max(k.t - dt, 0) // rain left
 			k.gone_t += dt         // (rain's age, for drawing)
-		case .Breakable, .Strong, .Slick, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Button, .Plate, .Ghost, .One_Way, .Gate: // (movers.odin, logic.odin)
+		case .Breakable, .Strong, .Slick, .Crystal, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Button, .Plate, .Ghost, .One_Way, .Gate: // (movers.odin, logic.odin)
 		}
 	}
 	for &u in s.room.bumpers[:s.room.bumper_n] do u.t += dt
@@ -328,7 +338,7 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 		switch k.kind {
 		case .Switch:
 			if c.normal.y > 0.6 && before.y < -1 do hit_switch(s, k) // bonked from below
-		case .Breakable, .Strong, .Slick, .Mover, .Belt, .Raft, .Toggle, .Ghost, .One_Way:
+		case .Breakable, .Strong, .Slick, .Crystal, .Mover, .Belt, .Raft, .Toggle, .Ghost, .One_Way:
 		case .Button, .Plate:
 			if c.normal.y < -0.6 do press_plate(s, k)
 		case .Gate:
@@ -485,7 +495,7 @@ ground_grip :: proc(s: ^State, accel := false) -> f32 {
 // Breakables in reach of the shock (underwater).
 shock_blocks :: proc(s: ^State, radius: f32) {
 	for k, i in s.room.blocks[:s.room.block_n] {
-		if k.gone || k.kind != .Breakable do continue
+		if k.gone || (k.kind != .Breakable && k.kind != .Crystal) do continue
 		if linalg.length(closest_point(k.rect, s.ball.pos) - s.ball.pos) <= radius do hit_block(s, i)
 	}
 }
@@ -512,6 +522,7 @@ shards_burst :: proc(s: ^State, c: Vec2, col: [4]f32) {
 BRICK :: [4]f32{0.62, 0.45, 0.32, 1}
 BANDED :: [4]f32{0.34, 0.33, 0.38, 1}
 SLICK :: [4]f32{0.2, 0.3, 0.36, 1}
+CRYSTAL :: [4]f32{1, 0.88, 0.2, 1}
 ICE :: [4]f32{0.65, 0.88, 0.98, 0.9}
 CRACKED :: [4]f32{0.5, 0.52, 0.58, 1}
 
@@ -520,7 +531,7 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 	bt := &s.tuning.blocks
 	t := f32(s.world_time)
 	line := thin_line(s)
-	for b in s.room.blocks[:s.room.block_n] {
+	for b, i in s.room.blocks[:s.room.block_n] {
 		rect := b.rect
 		switch b.kind {
 		case .Breakable:
@@ -548,6 +559,9 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 			fill_rect(r, p + band, {size.x, size.y * 0.24}, {0.62, 0.68, 0.76, 1})
 			fill_rect(r, p + band + {0, size.y * 0.2}, {size.x, size.y * 0.04}, {0.3, 0.33, 0.4, 1})
 			for f in ([2]f32{0.22, 0.78}) do disc_fill(r, p + {size.x * f, size.y * 0.5}, k * 0.06, {0.85, 0.88, 0.95, 1})
+		case .Crystal:
+			if b.gone do continue
+			draw_crystal(r, s, rect, i)
 		case .Slick:
 			p := world_to_px(s, {rect.x, rect.y})
 			size := Vec2{rect.w, rect.h} * k
@@ -751,4 +765,33 @@ draw_rain :: proc(r: ^sdl.Renderer, s: ^State, k: Block) {
 		p0 := world_to_px(s, {x, a.y + along})
 		thick_line(r, p0, p0 - Vec2{0, 0.5 * ppu}, max(ppu * 0.03, 1), {0.6, 0.75, 1, 0.45 * fade})
 	}
+}
+
+// How lit the shock crystals are, 0..1: a Shock charging (a finger on
+// Squishy's column in the water) lights them a little at once and fully
+// as it builds, so even a stray touch shows the link. (Their hum, in
+// sound.odin, follows it.)
+crystal_glow :: proc(s: ^State) -> f32 {
+	b := &s.ball
+	if b.shock_finger == 0 || !b.in_water do return 0
+	return 0.35 + 0.65 * shock_build(s)
+}
+
+// A shock crystal: yellow glass, a jagged bolt frozen inside it (the
+// Shock's own sign), brighter and flickering while a Shock charges.
+draw_crystal :: proc(r: ^sdl.Renderer, s: ^State, rect: Rect, i: int) {
+	k := px_per_u(s)
+	p := world_to_px(s, {rect.x, rect.y})
+	size := Vec2{rect.w, rect.h} * k
+	g := crystal_glow(s)
+	t := f32(s.frame_time)
+	flick: f32 = g > 0 ? 0.85 + 0.15 * spark_rand(int(t * 30) + i) : 1
+	col := linalg.lerp(CRYSTAL, [4]f32{1, 1, 0.8, 1}, g * flick)
+	fill_rect(r, p, size, col)
+	inset := k * 0.08
+	fill_rect(r, p, {size.x, inset}, {1, 0.97, 0.75, 0.9})
+	fill_rect(r, p + {0, size.y - inset}, {size.x, inset}, {0.6, 0.48, 0.12, 0.9})
+	c := p + size * 0.5
+	bolt(r, c + {-size.x * 0.25, -size.y * 0.35}, c + {size.x * 0.25, size.y * 0.35}, 3, i, 0.25, max(k * 0.06, thin_line(s)), {1, 1, 1, 0.45 + 0.5 * g})
+	if g > 0 do soft_ellipse(r, c, {size.x * (0.8 + 0.4 * g), 0}, {0, size.y * (0.8 + 0.4 * g)}, {1, 0.95, 0.5, 0.25 * g}, {1, 0.95, 0.5, 0})
 }

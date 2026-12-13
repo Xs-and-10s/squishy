@@ -175,6 +175,7 @@ cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false) {
 
 // Water (its top is the surface).
 cb_water :: proc(c: ^Chunk_Builder, r: Rect) {add_water(&c.s.room, cb_rect(c, r))}
+cb_crystals :: proc(c: ^Chunk_Builder, r: Rect) {add_crystals(&c.s.room, cb_rect(c, r))}
 
 // Moving water: its area placed like a rect, its sideways speed mirrored
 // when the chunk is flipped.
@@ -672,6 +673,53 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 19, 26, 6 + LAKE_BED)
 		cb_water(c, {10, 6.5, 16, LAKE_BED - 0.5})
 	}},
+	// Zone 3's lessons (main run only): caves round the lake, and Shock.
+	// [21 Shock, teach] The sealed grotto: a current carries you down a
+	// tunnel into a cave (you can't swim back against it), its only way
+	// out plugged with shock crystals. No enemy, no clock; strokes bounce
+	// off. The crystals hum and brighten while a Shock charges.
+	{name = "sealed grotto", kind = .Lesson, zone = .Lake, wet = true, w = 32, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_solid(c, {4, -40, 24, 54}) // the rock over it all (down to y 14)
+		cb_solid(c, {4, 19, 10, LAKE_BED - 19}) // the tunnel's floor (it runs y 14..19)
+		cb_flow(c, {kind = .Current, area = {4, 14, 10, 5}, vel = {GROTTO_FLOW, 0}})
+		cb_solid(c, {26, 14, 2, 8}) // the cave's far wall...
+		cb_crystals(c, {26, 22, 2, LAKE_BED - 22}) // ...plugged at its foot
+	}},
+	// A breather: open water, a rock mound, two Nibblies.
+	{name = "lake basin", kind = .Lesson, zone = .Lake, wet = true, w = 34, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_ground(c, 14, 21, 18)
+		cb_fish(c, 9, 10)
+		cb_fish(c, 27, 15)
+	}},
+	// [21 Shock, test] The Nibbly tunnel: 2 u high, a Nibbly in it coming
+	// at you, no way round. Freeze it and slip past (a frozen one is
+	// harmless); a touch is a wound.
+	{name = "nibbly tunnel", kind = .Lesson, zone = .Lake, wet = true, w = 34, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_solid(c, {4, -40, 26, 40 + NIBBLY_TOP})
+		cb_solid(c, {4, NIBBLY_TOP + 2, 26, LAKE_BED - NIBBLY_TOP - 2})
+		cb_fish(c, 22, NIBBLY_TOP + 1)
+	}},
+	// A checkpoint in the lake: a rock island just out of the water.
+	{name = "lake post", kind = .Lesson, zone = .Lake, wet = true, w = 20, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_solid(c, {6, 0, 8, 7})
+		add_checkpoint(&c.s.room, cb_point(c, {10, 0}))
+	}},
+	// [21 Shock, twist] The vortex at the door: a corridor through the
+	// rock with a vortex filling it, the doorway on past it. It pulls you
+	// into its eye (stay and it flushes you back to the checkpoint); a
+	// Shock inside it blows you out, and on through the door.
+	{name = "vortex door", kind = .Lesson, zone = .Lake, wet = true, w = 32, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
+		lake_room(c)
+		cb_solid(c, {4, -40, 24, 40 + DOOR_TOP})
+		cb_solid(c, {4, DOOR_TOP + DOOR_H, 24, LAKE_BED - DOOR_TOP - DOOR_H})
+		cb_flow(c, {kind = .Vortex, area = {DOOR_VX - 4, DOOR_TOP + DOOR_H * 0.5 - 4, 8, 8}, spin = DOOR_SPIN, core = 1.5, inflow = DOOR_PULL})
+		cb_solid(c, {21, DOOR_TOP, 2, 1.5}) // the doorway: a wall with a gap in its middle
+		cb_solid(c, {21, DOOR_TOP + DOOR_H - 1.5, 2, 1.5})
+	}},
 	// The far shore: an upwelling and its fountain throw you up onto a
 	// high bank.
 	{name = "lake exit", kind = .Outro, zone = .Lake, w = 26, rise = -6, deep = LAKE_BED, build = proc(c: ^Chunk_Builder) {
@@ -892,6 +940,14 @@ DROP_PIT :: 12 // u down to its spikes
 DROP_UP :: 13 - DROP_POST // u up to the way on (13 over the post: more than a jump and a double jump, or one Hang Tap)
 BRIDGE_ROOF :: 3 // u over the ledge: the wind bridge's roof
 BRIDGE_FLOOR :: 4 // u under it: its floor
+// Zone 3's.
+GROTTO_FLOW :: 14 // u/s: the sealed grotto's current (no stroking back against it)
+NIBBLY_TOP :: 20 // y of the Nibbly tunnel's roof (it's 2 u high)
+DOOR_TOP :: 15 // y of the vortex door corridor's roof...
+DOOR_H :: 6 // ...and its height
+DOOR_VX :: 12 // x of its vortex's middle
+DOOR_PULL :: 8 // u/s its vortex draws you in...
+DOOR_SPIN :: 0 // ...and turns you round (slow: it holds you, it doesn't fling you on)
 HATCH_CYCLE :: 0.1 // s (world) of the hatch's blink: shut, then open...
 HATCH_SHUT :: 0.6 // ...for this much of it (0.06 s shut, 0.04 s open: 0.5 s and 0.33 s in a Hang Tap)
 
@@ -913,7 +969,9 @@ LEVEL_RUN := [?]Run_Step{
 	{name = "cliff post"}, {name = "wind bridge"},
 	{name = "checkpoint"},
 	// Zone 3, the Lake.
-	{name = "lake shore"}, {name = "rock gate"}, {name = "shock gate"}, {name = "vortex garden"}, {name = "diving bell"}, {name = "lake exit"},
+	{name = "lake shore"}, {name = "sealed grotto"}, {name = "lake basin"}, {name = "nibbly tunnel"},
+	{name = "lake post"}, {name = "shock gate"}, {name = "diving bell"}, {name = "vortex door"},
+	{name = "lake exit"},
 	{name = "checkpoint"},
 	// Zone 4, the Storm works.
 	{name = "storm gate"}, {name = "switch tower"}, {name = "thump door"}, {name = "wind shaft"}, {name = "ghost stairs"}, {name = "storm lift"},

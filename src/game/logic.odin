@@ -153,7 +153,7 @@ press_plate :: proc(s: ^State, k: ^Block) {
 		look_impact(&s.look, {0, -1}, 30, s.tuning.look)
 		buzz(s, .Plate)
 		note_input(s, "thump plate: %v on", k.chan)
-	case .Breakable, .Strong, .Slick, .Crumble, .Cloud, .Storm, .Spring, .Kicker, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Ghost, .One_Way, .Gate:
+	case .Breakable, .Strong, .Slick, .Crystal, .Crumble, .Cloud, .Storm, .Spring, .Kicker, .Ice, .Mover, .Belt, .Raft, .Switch, .Toggle, .Ghost, .One_Way, .Gate:
 	}
 }
 

@@ -82,6 +82,8 @@ water_forces :: proc(s: ^State, dt: f32) {
 	// The drag pulls you toward the water's own speed (still water: rest).
 	if b.whirl == 0 { // in a whirlpool its grip is the drag (whirl_forces)
 		b.vel -= (b.vel - flow) * min(wt.drag * dt, 1)
+		// A vortex's eye holds you: strokes die there (a Shock gets you out).
+		if vortex_eye(s) do b.vel -= (b.vel - flow) * min(wt.vortex_hold * dt, 1)
 		// Sinking tops out at sink_max, but a dive (a downward stroke) goes
 		// faster for a moment (Mark: S sank no faster than letting go).
 		most := flow.y + wt.sink_max
@@ -102,6 +104,7 @@ water_disc :: proc(s: ^State, dt: f32) {
 	flow := water_flow(s, b.pos)
 	if b.whirl != 0 do return
 	b.vel -= (b.vel - flow) * min(wt.disc_drag * dt, 1)
+	if vortex_eye(s) do b.vel -= (b.vel - flow) * min(wt.vortex_hold * dt, 1)
 	b.vel.y = min(b.vel.y, flow.y + wt.sink_max)
 }
 
@@ -496,6 +499,18 @@ water_flow :: proc(s: ^State, p: Vec2) -> Vec2 {
 		}
 	}
 	return v
+}
+
+// In a vortex's eye (inside its core), while it pulls (not blowing out).
+vortex_eye :: proc(s: ^State) -> bool {
+	b := &s.ball
+	if !b.in_water do return false
+	for f in s.room.flows[:s.room.flow_n] {
+		if f.kind != .Vortex || f.blow > 0 do continue
+		c := Vec2{f.area.x + f.area.w * 0.5, f.area.y + f.area.h * 0.5}
+		if linalg.length(b.pos - c) < max(f.core, 0.5) do return true
+	}
+	return false
 }
 
 vortex_vel :: proc(f: Flow, p: Vec2) -> Vec2 {
