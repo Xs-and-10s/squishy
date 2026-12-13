@@ -42,7 +42,9 @@ esac
 MIN_OS="${IPHONEOS_DEPLOYMENT_TARGET:-17.4}"
 
 if [[ "${CONFIGURATION:-Debug}" == "Release" ]]; then
-	OPT=(-o:speed)
+	# Release is what gets archived for TestFlight: the tester build (main
+	# run only, no debug tools; see TESTER_BUILD in src/game/frame.odin).
+	OPT=(-o:speed -define:TESTER_BUILD=true)
 else
 	OPT=(-debug -o:none)
 fi
