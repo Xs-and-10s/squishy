@@ -24,6 +24,7 @@ package game
 
 import "core:fmt"
 import "core:math"
+import "core:strings"
 import sdl "vendor:sdl3"
 
 import "../gestures"
@@ -63,6 +64,10 @@ Run :: struct {
 	press_id:  u64,
 	press_bg:  bool,      // (title) a touch down off the buttons: a tap there plays
 	splats:    int,       // this run's
+	// The run report (the end screen): where the time went and where the
+	// splats were, for tuning the clock and spotting a lesson that's too hard.
+	zone_time: [Zone]f32,                // s in each zone (a buffer counts for the zone before it)
+	spot_splats: [MAX_LEVEL_CHUNKS]u8,   // splats per placed chunk
 	defeated0: int,       // stats.defeated when the run began
 	best:      [MENU_BEST_N]Best, // the best per seed (saved: save.odin)
 	best_next: int,
@@ -105,6 +110,8 @@ begin_run :: proc(s: ^State, seed: u32) {
 	s.key_move = 0
 	start_level(s, seed)
 	s.run.splats = 0
+	s.run.zone_time = {}
+	s.run.spot_splats = {}
 	s.run.defeated0 = s.stats.defeated
 	s.run.prev_best = best_time(s, seed)
 	s.run.mode = .Play
@@ -262,13 +269,14 @@ menu_rect :: proc(s: ^State, k: int) -> Rect {
 	}
 	if landscape(s) {
 		row := n * MENU_BUTTON.x + (n - 1) * MENU_GAP
-		return {w * 0.5 - row * 0.5 + f32(k) * (MENU_BUTTON.x + MENU_GAP), h * 0.74, MENU_BUTTON.x, MENU_BUTTON.y}
+		top: f32 = s.run.mode == .End ? 0.78 : 0.74 // (the end: below the run report)
+		return {w * 0.5 - row * 0.5 + f32(k) * (MENU_BUTTON.x + MENU_GAP), h * top, MENU_BUTTON.x, MENU_BUTTON.y}
 	}
 	top: f32
 	switch s.run.mode {
 	case .Title:  top = 0.71
 	case .Paused: top = 0.40
-	case .End:    top = 0.60
+	case .End:    top = 0.67 // (below the run report)
 	case .Play:
 	}
 	return {w * 0.5 - MENU_BUTTON.x * 0.5, h * top + f32(k) * (MENU_BUTTON.y + MENU_GAP), MENU_BUTTON.x, MENU_BUTTON.y}
@@ -381,6 +389,80 @@ zone_name :: proc(z: Zone) -> cstring {
 	case .Storm:        return "4 STORM WORKS"
 	}
 	return ""
+}
+
+// The run report's lines: the zones' times (two zones a line in
+// portrait, all on one in landscape), and the top splat spots (none: no
+// splats; one line in landscape, a spot a line in portrait).
+report_lines :: proc(s: ^State) -> (zones, spots: [dynamic]cstring) {
+	zones = make([dynamic]cstring, context.temp_allocator)
+	per := landscape(s) ? 4 : 2
+	b := strings.builder_make(context.temp_allocator)
+	k := 0
+	for z in Zone.Meadow ..= Zone.Storm {
+		t := s.run.zone_time[z]
+		if t <= 0 do continue
+		if k > 0 do strings.write_string(&b, "   ")
+		fmt.sbprintf(&b, "%s %s", zone_short(z), run_clock(t))
+		k += 1
+		if k == per {
+			append(&zones, strings.clone_to_cstring(strings.to_string(b), context.temp_allocator))
+			strings.builder_reset(&b)
+			k = 0
+		}
+	}
+	if k > 0 do append(&zones, strings.clone_to_cstring(strings.to_string(b), context.temp_allocator))
+	top := report_top_spots(s)
+	if top[0].n == 0 do return
+	spots = make([dynamic]cstring, context.temp_allocator)
+	strings.builder_reset(&b)
+	strings.write_string(&b, "MOST SPLATS")
+	for t, i in top {
+		if t.n == 0 do break
+		name := strings.to_upper(CHUNKS[s.level.placed[t.i].chunk].name, context.temp_allocator)
+		if per == 2 {
+			// Portrait: the header, then a spot a line.
+			if i == 0 do append(&spots, strings.clone_to_cstring(strings.to_string(b), context.temp_allocator))
+			append(&spots, fmt.ctprintf("%s x%d", name, t.n))
+			continue
+		}
+		strings.write_string(&b, i > 0 ? ", " : "  ")
+		fmt.sbprintf(&b, "%s x%d", name, t.n)
+	}
+	if per != 2 do append(&spots, strings.clone_to_cstring(strings.to_string(b), context.temp_allocator))
+	return
+}
+
+Spot_Count :: struct {i, n: int}
+
+// The (up to) three placed chunks with the most splats, most first.
+report_top_spots :: proc(s: ^State) -> (top: [3]Spot_Count) {
+	for c, i in s.run.spot_splats[:s.level.n] {
+		n := int(c)
+		if n == 0 do continue
+		for k in 0 ..< len(top) do if n > top[k].n {
+			for j := len(top) - 1; j > k; j -= 1 do top[j] = top[j - 1]
+			top[k] = {i, n}
+			break
+		}
+	}
+	return
+}
+
+zone_short :: proc(z: Zone) -> string {
+	#partial switch z {
+	case .Cliffs: return "CLIFFS"
+	case .Lake:   return "LAKE"
+	case .Storm:  return "STORM"
+	}
+	return "MEADOW"
+}
+
+// The placed chunk at x (-1: none).
+chunk_at :: proc(s: ^State, x: f32) -> int {
+	lv := &s.level
+	for p, i in lv.placed[:lv.n] do if x >= p.x && x < p.x + CHUNKS[p.chunk].w do return i
+	return -1
 }
 
 // m:ss.s
@@ -511,9 +593,9 @@ draw_end :: proc(r: ^sdl.Renderer, s: ^State) {
 	cx := s.screen.x * 0.5
 	h := s.screen.y
 	land := landscape(s)
-	y := land ? h * 0.06 : h * 0.16
+	y := land ? h * 0.06 : h * 0.12
 	text_mid(r, s, cx, y, "GOAL!", 4, {1, 0.95, 0.55, 1})
-	y += ts * (land ? 5 : 6)
+	y += ts * (land ? 4.6 : 6)
 	text_mid(r, s, cx, y, run_clock(lv.time), 2.5, {1, 1, 1, 1})
 	y += ts * 3.2
 	pb := s.run.prev_best
@@ -543,13 +625,23 @@ draw_end :: proc(r: ^sdl.Renderer, s: ^State) {
 	gap: f32 = land ? 1.6 : 2.4
 	lines := [?]cstring{
 		fmt.ctprintf("THROUGH THE RING  %.0f u/s", lv.pass_speed),
-		fmt.ctprintf("SPLATS  %d", s.run.splats),
-		fmt.ctprintf("DEFEATED  %d", run_defeated(s)),
+		fmt.ctprintf("SPLATS  %d    DEFEATED  %d", s.run.splats, run_defeated(s)),
 		run_name(lv.seed),
 	}
 	for l in lines {
 		text_mid(r, s, cx, y, l, 1.1, {1, 1, 1, 0.85})
 		y += ts * gap
+	}
+	// The run report: time per zone, then the spots that splatted most.
+	y += ts * gap * 0.25
+	zl, sl := report_lines(s)
+	for l in zl {
+		text_mid(r, s, cx, y, l, 0.9, {0.75, 0.9, 1, 0.85})
+		y += ts * gap * 0.8
+	}
+	for l in sl {
+		text_mid(r, s, cx, y, l, 0.9, {1, 0.75, 0.6, 0.85})
+		y += ts * gap * 0.8
 	}
 	draw_menu_buttons(r, s)
 }

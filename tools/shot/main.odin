@@ -154,8 +154,19 @@ apply :: proc(s: ^game.State, act: string) {
 		n, ok := strconv.parse_int(arg)
 		if !ok do n = 3 // W<n>: through n of the three
 		s.level.rings = n
+		s.run.prev_best = 10 * 60
 		for i in 0 ..< 3 do s.level.passed[i] = i < n
-		s.run.splats, s.stats.defeated = 2, s.run.defeated0 + 5
+		s.run.splats, s.stats.defeated = 6, s.run.defeated0 + 5
+		// A sample run report.
+		s.level.time = 9 * 60 + 41.3
+		s.run.zone_time = #partial {.Meadow = 2 * 60 + 12.4, .Cliffs = 2 * 60 + 3.9, .Lake = 2 * 60 + 31.6, .Storm = 2 * 60 + 53.4}
+		for p, i in s.level.placed[:s.level.n] {
+			switch game.CHUNKS[p.chunk].name {
+			case "thump door": s.run.spot_splats[i] = 3
+			case "low roof canyon": s.run.spot_splats[i] = 2
+			case "dash pit": s.run.spot_splats[i] = 1
+			}
+		}
 	case 'M':
 		// The run frame: M0 the title, M1 paused, M2 a run (begin_run).
 		n, _ := strconv.parse_int(arg)
