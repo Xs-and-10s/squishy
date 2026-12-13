@@ -446,11 +446,16 @@ draw_title :: proc(r: ^sdl.Renderer, s: ^State) {
 	h := s.screen.y
 	ts := text_scale(s) * 8
 	t := f32(s.frame_time)
-	text_mid(r, s, cx, land ? h * 0.1 : h * 0.13, "SQUISHY", 4, {0.75, 0.9, 1, 1})
+	// The name (Mark, 2026-12-13): A BLOB CALLED, small, over a big
+	// SQUISHY (the word people will call it by).
+	top := land ? h * 0.06 : h * 0.11
+	text_mid(r, s, cx, top, "A BLOB CALLED", 1.4, {0.75, 0.9, 1, 0.85})
+	name_y := top + ts * 1.9
+	text_mid(r, s, cx, name_y, "SQUISHY", 4, {0.75, 0.9, 1, 1})
 	if s.run.demo.exiting do return
 	// Upright, under the stage's floor (and its pool): the seed, and how
 	// to start. Sideways, under the name.
-	y := land ? h * 0.1 + ts * 5.5 : h * 0.6
+	y := land ? name_y + ts * 5.5 : h * 0.6
 	// A new seed flashes white and pops, then settles.
 	k := clamp(1 - f32(s.frame_time - s.run.seed_at) / 0.4, 0, 1)
 	if s.run.seed_at == 0 do k = 0

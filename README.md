@@ -1,4 +1,6 @@
-# Squishy
+# A Blob Called Squishy
+
+(Squishy for short.)
 
 A mobile 2D side-view platformer where you're a translucent, squishy, blue
 metaball. You roll, kick and frisbee through levels at Sonic-ish pace.
