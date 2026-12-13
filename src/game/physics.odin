@@ -310,7 +310,7 @@ ball_forces :: proc(s: ^State, dt: f32) {
 	bt := &s.tuning.ball
 	b.vel.y += bt.gravity * gravity_scale(s) * dt
 	// The round ball feels a little of an updraft.
-	w := wind_at(s, b.pos) + rain_at(s, b.pos)
+	w := wind_at(s, b.pos, ball = true) + rain_at(s, b.pos)
 	if w != {} {
 		rel := b.vel - w
 		b.vel -= rel * min(bt.updraft_push * dt * 4, 1) * Vec2{0.2, 1}

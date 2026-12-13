@@ -209,8 +209,8 @@ cb_ghost :: proc(c: ^Chunk_Builder, r: Rect, cycle, on_frac, offset: f32) {add_g
 cb_gate :: proc(c: ^Chunk_Builder, r: Rect) {add_gate(&c.s.room, cb_rect(c, r))}
 cb_one_way :: proc(c: ^Chunk_Builder, r: Rect, dir: f32) {add_one_way(&c.s.room, cb_rect(c, r), c.flip ? -dir : dir)}
 cb_belt :: proc(c: ^Chunk_Builder, r: Rect, speed: f32) {add_belt(&c.s.room, cb_rect(c, r), c.flip ? -speed : speed)}
-cb_wind :: proc(c: ^Chunk_Builder, area: Rect, vel: Vec2, pull: f32 = 0) {
-	add_wind(&c.s.room, {cb_rect(c, area), {c.flip ? -vel.x : vel.x, vel.y}, pull})
+cb_wind :: proc(c: ^Chunk_Builder, area: Rect, vel: Vec2, pull: f32 = 0, disc_only := false) {
+	add_wind(&c.s.room, {cb_rect(c, area), {c.flip ? -vel.x : vel.x, vel.y}, pull, disc_only})
 }
 // A mover: its rect at a; a and b are its top-left at each end (Shuttle, Ride).
 cb_mover :: proc(c: ^Chunk_Builder, r: Rect, m: Mover) {
@@ -543,7 +543,7 @@ CHUNKS := [?]Chunk {
 		cb_slick(c, {13, -13, 1, 13})
 		cb_ground(c, 14, 22, -13)
 		r := cb_rect(c, {8, -17, 5, 17})
-		add_wind(&c.s.room, {r, {0, -11}, 0}) // (no pull to its middle: steer out over the top)
+		add_wind(&c.s.room, {r, {0, -11}, 0, false}) // (no pull to its middle: steer out over the top)
 	}},
 	// A chimney: wall-jump up between a pillar and the cliff (no glow or
 	// arrows here: the Meadow taught it).
@@ -654,6 +654,9 @@ CHUNKS := [?]Chunk {
 		cb_solid(c, {9, -40, 31, 40 - BRIDGE_ROOF})
 		add_spikes(&c.s.room, cb_rect(c, {9, -BRIDGE_ROOF, 31, 0.45}), {0, 1}) // (not the first tile: a disc\ jump in from the ledge clears it, Mark)
 		cb_wind(c, {8, -BRIDGE_ROOF, 32, BRIDGE_ROOF + BRIDGE_FLOOR}, {12, 0}, 14)
+		// Its breath out over the ledge (Mark): a disc\ at the lip rides in
+		// under the roof's face. Disc only: a ball on the ledge isn't blown in.
+		cb_wind(c, {BRIDGE_LEAD, -BRIDGE_ROOF, 8 - BRIDGE_LEAD, BRIDGE_ROOF}, {12, 0}, 14, disc_only = true)
 		cb_ground(c, 40, 46, BRIDGE_FLOOR) // under the updraft
 		cb_wind(c, {40, -30, 6, 30 + BRIDGE_FLOOR}, {0, -11})
 		cb_slick(c, {45, -18, 1, 18 + BRIDGE_FLOOR})
@@ -1012,6 +1015,7 @@ DROP_PIT :: 12 // u down to its spikes
 DROP_UP :: 13 - DROP_POST // u up to the way on (13 over the post: more than a jump and a double jump, or one Hang Tap)
 BRIDGE_ROOF :: 3 // u over the ledge: the wind bridge's roof
 BRIDGE_FLOOR :: 4 // u under it: its floor
+BRIDGE_LEAD :: 4 // u into the ledge where the wind's disc-only breath starts
 // Zone 4's.
 THUMP_UP :: 16 // u up the thump door's cliff (the spring's boost and a Hang Tap N)
 SWITCH_PIT :: 5 // u down the switch drop's plank to its pit
