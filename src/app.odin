@@ -51,7 +51,7 @@ app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.A
 	app.ctx = context
 	appstate^ = app
 
-	if !sdl.SetAppMetadata("Squishy", "0.1.0", "com.xsand10s.squishy") {
+	if !sdl.SetAppMetadata("A Blob Called Squishy", "0.1.0", "com.xsand10s.squishy") {
 		log.warnf("SDL_SetAppMetadata failed: %s", sdl.GetError()) // cosmetic; keep going
 	}
 
@@ -82,7 +82,7 @@ app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.A
 		flags += {.RESIZABLE}
 	}
 	// On a phone the size is ignored and the window fills the screen.
-	app.window = sdl.CreateWindow("Squishy", PHONE_SHORT, PHONE_LONG, flags)
+	app.window = sdl.CreateWindow("A Blob Called Squishy", PHONE_SHORT, PHONE_LONG, flags)
 	if app.window == nil {
 		log.errorf("SDL_CreateWindow failed: %s", sdl.GetError())
 		return .FAILURE
