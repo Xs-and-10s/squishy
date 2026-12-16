@@ -9,7 +9,8 @@ files): a lead, a bass and a soft hat, two bars of sixteenths.
 Between zones the buffer stretch (the checkpoint) fades the music out; past
 it the next zone's tune starts and fades in (Mark's plan). The synth changes
 tune only once the old one has faded to silence, so they never overlap.
-The title plays the Meadow's tune; the sandbox plays none.
+The title plays its own theme (TITLE_SONGS, Mark's pick); the sandbox plays
+none.
 */
 
 R :: 99 // a rest
@@ -114,6 +115,76 @@ RESERVE_SONGS := [?]Song {
 		bass_line = {-24, R, R, R, R, R, R, R, -28, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, -24, R, R, R, -19, R, R, R}},
 }
 
+// Title themes (Mark, 2026-12-16): Dew took too long to draw you in. Each of
+// these hooks on its first note, then grows the longer you stay and watch
+// Squishy's moves (B adds a second voice, B' lifts the key, C breathes
+// before the hook comes round again). Iconic, a dash of adrenaline, a hint
+// of mystery. Tap the name on the title (or THEME) to cycle them; the last
+// pick is Dew, the old title tune, to compare.
+TITLE_NAMES := [?]cstring{"BLUE SIGNAL", "UNDERTOW", "GOO RUSH", "LANTERN", "SQUISH ANTHEM"}
+TITLE_SONGS := [len(TITLE_NAMES)]Song {
+	// 1 "Blue Signal": A harmonic minor. A repeated-note pickup leaps an
+	// octave and falls through the leading tone (G#, the mystery), over
+	// Am - F - E. Filtered pulse lead, driving octave bass, hat. B: an echo
+	// an octave up; B': up a minor third; C: half time with far thunder.
+	{bpm = 138, root = 440, lead = .Square, lead_decay = 0.2, lead_lp = 2400, bass = .Triangle, bass_decay = 0.18, hat = true,
+		melody = {0, R, 0, R, 12, R, 11, 7, 8, R, 7, R, 3, R, 2, R, 0, R, 0, R, 12, R, 11, 7, 8, R, 11, R, 14, R, 12, R},
+		bass_line = {-24, R, -12, R, -24, R, -12, R, -24, R, -12, R, -24, R, -12, R, -28, R, -16, R, -28, R, -16, R, -29, R, -17, R, -29, R, -17, R},
+		harmony = {-9, R, R, R, -5, R, R, R, -4, R, R, R, -5, R, R, R, -4, R, R, R, -9, R, R, R, -1, R, R, R, -5, R, R, R},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true},
+	// 2 "Undertow": D, a rising tritone hook (D - G# - A) and a flat
+	// second (Eb) at the turn: the deep end. Bright triangle lead, a
+	// syncopated bass. B: an eerie echo a fifth up; C: the lead faint.
+	{bpm = 116, root = 587.33, lead = .Triangle, lead_decay = 0.35, bass = .Triangle, bass_decay = 0.2, hat = true,
+		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
+		bass_line = {-24, R, R, -24, R, R, -12, R, -24, R, R, -24, R, R, -14, -12, -28, R, R, -28, R, R, -16, R, -26, R, R, -26, R, R, -25, R},
+		harmony = {-5, R, R, R, R, R, R, R, -2, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -5, R, R, R, -11, R, R, R},
+		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_echo = 7, b_echo_lag = 3, c_lead = 0.3},
+	// 3 "Goo Rush": G minor-mixolydian, a racing anthem over G - F - Eb - D
+	// with sixteenth octave bass (the adrenaline). B: parallel fourths
+	// (old and strange) and an echo; B': up a whole step; C: half time.
+	{bpm = 152, root = 392, lead = .Saw, lead_decay = 0.16, lead_lp = 2400, bass = .Triangle, bass_decay = 0.1, hat = true,
+		melody = {0, R, 0, R, 7, R, R, 5, R, 7, R, 10, R, 12, R, R, 12, R, 10, R, 7, R, R, 5, R, 3, R, 5, 7, R, R, R},
+		bass_line = {-24, -12, -24, -12, -24, -12, -24, -12, -26, -14, -26, -14, -26, -14, -26, -14, -28, -16, -28, -16, -28, -16, -28, -16, -29, -17, -29, -17, -29, -17, -27, -25},
+		harmony = {-5, R, -5, R, 2, R, R, 0, R, 2, R, 5, R, 7, R, R, 7, R, 5, R, 2, R, R, 0, R, -2, R, 0, 2, R, R, R},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 1}, {}, {}}, b_echo = 12, b_echo_lag = 2, bp_shift = 2, c_lead = 0.5, c_half = true, c_boom = true},
+	// 4 "Lantern": E minor, a music-box arpeggio that never stops (the
+	// hook is the pattern itself) over Em - C - Am - B7; the D# in B7 is the
+	// mystery. B: a slow sine tune rises over it; B': a whole step up; C:
+	// the arpeggio faint under that tune.
+	{bpm = 132, root = 659.25, lead = .Triangle, lead_decay = 0.12, bass = .Triangle, bass_decay = 0.5, hat = true,
+		melody = {0, 7, 12, 15, 14, 12, 7, 12, -4, 3, 8, 12, 15, 12, 8, 3, 5, 12, 17, 20, 19, 17, 12, 8, 7, 11, 14, 17, 19, 17, 14, 11},
+		bass_line = {-24, R, R, R, R, R, -24, R, -28, R, R, R, R, R, -28, R, -19, R, R, R, R, R, -19, R, -17, R, R, R, -17, R, -13, R},
+		harmony = {7, R, R, R, R, R, R, R, 8, R, R, R, R, R, 7, R, 5, R, R, R, R, R, R, R, -1, R, R, R, 2, R, R, R},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, bp_shift = 2, c_lead = 0.25, c_harm = 1},
+	// 5 "Squish Anthem": C major with a sly chromatic turn (G#, D#) over
+	// C - Ab - F - G: bright and cheeky, a mascot's tune. B: an echo an
+	// octave up and chord tones; B': a half step up (the classic lift).
+	{bpm = 140, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2600, bass = .Triangle, bass_decay = 0.2, hat = true,
+		melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, R, 0, R, 2, R, 3, R, 4, R, 7, R, R},
+		bass_line = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -31, R, -19, -31, -29, R, -17, R, -29, R, -17, -25},
+		harmony = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -3, R, R, R, -1, R, R, R, 2, R, R, R},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 1, c_lead = 0.3, c_half = true},
+}
+
+// A tune's id (the synth's bed.tune): a Zone's own tune, or past the zones,
+// a title theme. 0 (.Any): none.
+tune_song :: proc(id: int) -> ^Song {
+	if id >= len(Zone) do return &TITLE_SONGS[clamp(id - len(Zone), 0, len(TITLE_SONGS) - 1)]
+	return &TUNES[Zone(clamp(id, 0, len(Zone) - 1))]
+}
+
+// The title's pick (s.run.title_song): 0 .. the themes, then Dew.
+TITLE_PICKS :: len(TITLE_SONGS) + 1
+
+title_tune :: proc(pick: int) -> int {
+	return pick >= len(TITLE_SONGS) ? int(Zone.Meadow) : len(Zone) + pick
+}
+
+title_tune_name :: proc(pick: int) -> cstring {
+	return pick >= len(TITLE_SONGS) ? "DEW (OLD)" : TITLE_NAMES[pick]
+}
+
 // The calypso kit, a sixteenth each: 1 high bongo, 2 low bongo, 3 conga.
 CALYPSO := [32]u8 {
 	3, 0, 0, 1, 0, 0, 2, 0, 3, 0, 1, 0, 2, 0, 1, 1,
@@ -121,7 +192,7 @@ CALYPSO := [32]u8 {
 }
 
 Music :: struct {
-	playing:    Zone, // (.Any: none)
+	playing:    int, // a tune id (tune_song; 0: none)
 	clock:      f32, // s into the tune
 	step:       int,
 	lead_f, lead_ph, lead_env, lead_y, lead_g: f32,
@@ -158,13 +229,13 @@ semi :: proc(root: f32, n: i8) -> f32 {return root * math.pow(2, f32(n) / 12)}
 // The next music sample (before its fade).
 music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	m := &sy.music
-	want := Zone(clamp(int(sy.bed.tune), 0, len(Zone) - 1))
+	want := int(sy.bed.tune)
 	if want != m.playing && sy.now.music < 0.01 {
 		// Faded out: on to the new tune, from its start.
 		m^ = {playing = want, step = -1}
 	}
-	if m.playing == .Any do return 0
-	tune := &TUNES[m.playing]
+	if m.playing == 0 do return 0
+	tune := tune_song(m.playing)
 	step_len := 60 / tune.bpm / 4
 	want_t := sy.bed.tempo > 0 ? sy.bed.tempo : 1
 	if m.tempo <= 0 do m.tempo = 1
@@ -309,17 +380,17 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 
 // What the music should play now (sound_tick): the zone's tune, faded out
 // over a buffer between zones.
-music_bed :: proc(s: ^State) -> (tune: Zone, level: f32) {
+music_bed :: proc(s: ^State) -> (tune: int, level: f32) {
 	switch {
 	case s.run.mode == .Title:
-		return .Meadow, 0.7
+		return title_tune(s.run.title_song), 0.7
 	case !s.level.on:
-		return .Any, 0
+		return 0, 0
 	}
 	a, b, t := zone_blend(s, s.ball.pos.x)
-	if a != b && t > 0 do return a, 0 // (the buffer: silence)
+	if a != b && t > 0 do return int(a), 0 // (the buffer: silence)
 	if a == .Any do a = .Meadow
 	level = 1
 	if s.run.mode == .Paused || s.run.mode == .End do level = 0.4
-	return a, level
+	return int(a), level
 }

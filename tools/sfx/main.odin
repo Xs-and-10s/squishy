@@ -9,6 +9,10 @@ level does (fading through silence).
 
 	odin run tools/sfx -- <out.wav> [crush] form <zone> <parts> <secs>
 
+	odin run tools/sfx -- <out.wav> [crush] title <n> <secs>
+
+With "title": title theme n (1 ..; the last is Dew) for secs, its own form.
+
 With "form": one zone's tune for secs, through the form given as parts and
 loops, e.g. "A4,B4,C2" (P: B'; or "-" for the song's own form). BP_SHIFT=n
 sets B''s key change.
@@ -30,6 +34,18 @@ main :: proc() {
 	game.synth_init(sy, t)
 	gap := game.SYNTH_RATE * 9 / 10
 	samples: [dynamic]i16
+	if len(os.args) > 5 && os.args[3] == "title" {
+		n, _ := strconv.parse_int(os.args[4])
+		secs, _ := strconv.parse_int(os.args[5])
+		sec := make([]f32, game.SYNTH_RATE)
+		sy.bed = {tune = f32(game.title_tune(n - 1)), music = 1}
+		for _ in 0 ..< secs {
+			game.synth_render(sy, sec)
+			for x in sec do append(&samples, i16(clamp(x, -1, 1) * 32767))
+		}
+		write_wav(out, samples[:])
+		return
+	}
 	if len(os.args) > 6 && os.args[3] == "form" {
 		z := game.Zone.Meadow
 		switch os.args[4] {
