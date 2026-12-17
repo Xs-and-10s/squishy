@@ -18,7 +18,7 @@ R :: 99 // a rest
 // A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
 // loops each, round and round. A: the tune. B: with its harmony. C: the
 // tune much quieter, alone (a breather before A comes back).
-Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, Ap} // (Ap: A', bass and hat with only the song's ap_lead notes: a lead-in to A); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
+Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp} // (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
 
 Form_Part :: struct {
 	part:  Part,
@@ -51,7 +51,8 @@ Song :: struct {
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
 	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
-	ap_lead:    [32]i8, // part A': the lead's only notes (R: rest)
+	bp_melody:  [32]i8, // part B': a bridge tune of its own (in B''s key), if set; else the tune's
+	kick:       bool, // a soft kick on the beats (none in a half-time C)
 }
 
 // Mark's picks (2026-12-11): the Meadow (and the title) plays "Dew", the
@@ -122,7 +123,7 @@ RESERVE_SONGS := [?]Song {
 // before the hook comes round again). Iconic, a dash of adrenaline, a hint
 // of mystery. Tap the name on the title (or THEME) to cycle them; the last
 // pick is Dew, the old title tune, to compare.
-TITLE_NAMES := [?]cstring{"BLUE SIGNAL", "UNDERTOW", "GOO RUSH", "LANTERN", "SQUISH ANTHEM"}
+TITLE_NAMES := [?]cstring{"BLUE SIGNAL", "UNDERTOW", "GOO RUSH", "LANTERN", "SQUISH ANTHEM", "UNDERTOW II"}
 TITLE_SONGS := [len(TITLE_NAMES)]Song {
 	// 1 "Blue Signal": A harmonic minor. A repeated-note pickup leaps an
 	// octave and falls through the leading tone (G#, the mystery), over
@@ -136,14 +137,11 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 	// 2 "Undertow": D, a rising tritone hook (D - G# - A) and a flat
 	// second (Eb) at the turn: the deep end. Bright triangle lead, a
 	// syncopated bass. B: an eerie echo a fifth up; C: the lead faint.
-	// Mark's form (2026-12-16): C1 A'1 A2 B4 C2, A' = bass and hat, then
-	// four quarter notes stepping down (A G F Eb) into the hook's D.
 	{bpm = 116, root = 587.33, lead = .Triangle, lead_decay = 0.35, bass = .Triangle, bass_decay = 0.2, hat = true,
 		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
 		bass_line = {-24, R, R, -24, R, R, -12, R, -24, R, R, -24, R, R, -14, -12, -28, R, R, -28, R, R, -16, R, -26, R, R, -26, R, R, -25, R},
 		harmony = {-5, R, R, R, R, R, R, R, -2, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -5, R, R, R, -11, R, R, R},
-		ap_lead = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, 7, R, R, R, 5, R, R, R, 3, R, R, R, 1, R, R, R},
-		form = {{.C, 1}, {.Ap, 1}, {.A, 2}, {.B, 4}, {.C, 2}, {}}, b_echo = 7, b_echo_lag = 3, c_lead = 0.3},
+		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_echo = 7, b_echo_lag = 3, c_lead = 0.3},
 	// 3 "Goo Rush": G minor-mixolydian, a racing anthem over G - F - Eb - D
 	// with sixteenth octave bass (the adrenaline). B: parallel fourths
 	// (old and strange) and an echo; B': up a whole step; C: half time.
@@ -164,13 +162,30 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 	// 5 "Squish Anthem": C major with a sly chromatic turn (G#, D#) over
 	// C - Ab - F - G: bright and cheeky, a mascot's tune. B: an echo an
 	// octave up and chord tones; B': up a fourth, to F (the IV: a lift
-	// that still sounds like home; Mark found the half step threw it off).
+	// that still sounds like home; Mark found the half step threw it off),
+	// with a bridge tune of its own: longer notes, lydian (the raised
+	// fourth over its I, and a #11 over its IV), floating, not busy.
 	{bpm = 140, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2600, bass = .Triangle, bass_decay = 0.2, hat = true,
 		melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, R, 0, R, 2, R, 3, R, 4, R, 7, R, R},
 		bass_line = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -31, R, -19, -31, -29, R, -17, R, -29, R, -17, -25},
 		harmony = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -3, R, R, R, -1, R, R, R, 2, R, R, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
+		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
+	// 6 "Undertow II" (a tester found Undertow missing something): the same
+	// hook, with what it lacked: a pulse (a soft kick on the beats and a
+	// driving, syncopated octave bass), a second voice answering in the
+	// hook's gaps (B), a key lift (B' up a minor third) and a half-time C
+	// with far thunder.
+	{bpm = 120, root = 587.33, lead = .Triangle, lead_decay = 0.32, bass = .Triangle, bass_decay = 0.14, hat = true, kick = true,
+		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
+		bass_line = {-24, R, -24, -12, R, -24, -12, R, -24, R, -24, -12, R, -24, -14, -12, -28, R, -28, -16, R, -28, -16, R, -26, R, -26, -14, R, -26, -25, R},
+		harmony = {-5, R, R, R, R, R, -6, -5, 0, R, R, R, -2, R, R, R, -4, R, R, R, R, R, -6, -4, -9, R, R, R, -11, R, -12, R},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 7, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true},
 }
+
+// Squish Anthem's other bridge (Mark is comparing): B' down a whole step
+// (B flat), mixolydian: syncopated, a flat seventh up front, swagger.
+ANTHEM_MIXO_BRIDGE := [32]i8{7, R, 10, R, 12, R, 10, 7, R, 8, R, R, 7, R, 5, R, 5, R, R, 9, R, R, 12, R, 10, R, R, R, 7, R, R, R}
 
 // A tune's id (the synth's bed.tune): a Zone's own tune, or past the zones,
 // a title theme. 0 (.Any): none.
@@ -206,6 +221,7 @@ Music :: struct {
 	harm_f, harm_ph, harm_env, harm_g: f32,
 	echo_f, echo_ph, echo_env, echo_g, echo_y: f32,
 	boom_ph, boom_env: f32,
+	kick_ph, kick_env: f32,
 	loop:       int, // loops played of the current form part...
 	part:       int, // ...which is this one (an index into the song's form)
 	drum_f, drum_ph, drum_env, shake_env, shake_y: f32,
@@ -276,14 +292,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		if n := tune.harmony[s]; n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 			m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 		}
+		mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 		if b && tune.b_echo != 0 {
-			if n := tune.melody[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
+			if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
 				m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
 			}
 		}
-		if part == .Ap {
-			if n := tune.ap_lead[s]; n != R do m.lead_f, m.lead_env = semi(tune.root, n), 1
-		} else if n := tune.melody[s]; n != R {
+		if n := mel[s]; n != R {
 			m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
 		}
 		half := cc && tune.c_half
@@ -296,6 +311,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 		}
 		if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
+		if tune.kick && s % 4 == 0 && !(cc && tune.c_half) do m.kick_env = 1
 		if tune.hat && s % 2 == 0 do m.hat_env = s % 4 == 2 ? 1 : 0.5
 		if tune.calypso {
 			switch CALYPSO[s] {
@@ -355,6 +371,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.boom_ph -= math.floor(m.boom_ph)
 		out += math.sin(math.TAU * m.boom_ph) * m.boom_env * 0.35
 		m.boom_env *= 1 - 3.5 * dt
+	}
+	if m.kick_env > 0.001 {
+		// A soft kick: a sine diving from ~190 Hz (so phone speakers still
+		// hear its body) to ~55, quick.
+		e := m.kick_env
+		m.kick_ph += (55 + 135 * e * e) * dt
+		m.kick_ph -= math.floor(m.kick_ph)
+		out += math.sin(math.TAU * m.kick_ph) * e * 0.3
+		m.kick_env *= 1 - 16 * dt
 	}
 	if m.bass_env > 0.001 {
 		m.bass_ph += m.bass_f * dt
