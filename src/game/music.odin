@@ -121,10 +121,24 @@ RESERVE_SONGS := [?]Song {
 // these hooks on its first note, then grows the longer you stay and watch
 // Squishy's moves (B adds a second voice, B' lifts the key, C breathes
 // before the hook comes round again). Iconic, a dash of adrenaline, a hint
-// of mystery. Tap the name on the title (or THEME) to cycle them; the last
-// pick is Dew, the old title tune, to compare.
-TITLE_NAMES := [?]cstring{"BLUE SIGNAL", "UNDERTOW", "GOO RUSH", "LANTERN", "SQUISH ANTHEM", "UNDERTOW II"}
+// of mystery. The first plays; THEME (debug builds) and a tap on the name
+// (not in tester builds) cycle them; the last pick is Dew, the old title
+// tune, to compare. The numbers are the candidates' from Mark's thread.
+// The rest wait for zones: Mark wants 5 (with the lydian bridge), 1 and 4
+// as level music.
+TITLE_NAMES := [?]cstring{"UNDERTOW II", "BLUE SIGNAL", "UNDERTOW", "GOO RUSH", "LANTERN", "SQUISH ANTHEM"}
 TITLE_SONGS := [len(TITLE_NAMES)]Song {
+	// "Undertow II", THE TITLE THEME (Mark, 2026-12-16, provisional: playtesters
+	// will tell). Candidate 6 (a tester found Undertow missing something): the same
+	// hook, with what it lacked: a pulse (a soft kick on the beats and a
+	// driving, syncopated octave bass), a second voice answering in the
+	// hook's gaps (B), a key lift (B' up a minor third) and a half-time C
+	// with far thunder.
+	{bpm = 120, root = 587.33, lead = .Triangle, lead_decay = 0.32, bass = .Triangle, bass_decay = 0.14, hat = true, kick = true,
+		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
+		bass_line = {-24, R, -24, -12, R, -24, -12, R, -24, R, -24, -12, R, -24, -14, -12, -28, R, -28, -16, R, -28, -16, R, -26, R, -26, -14, R, -26, -25, R},
+		harmony = {-5, R, R, R, R, R, -6, -5, 0, R, R, R, -2, R, R, R, -4, R, R, R, R, R, -6, -4, -9, R, R, R, -11, R, -12, R},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 7, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true},
 	// 1 "Blue Signal": A harmonic minor. A repeated-note pickup leaps an
 	// octave and falls through the leading tone (G#, the mystery), over
 	// Am - F - E. Filtered pulse lead, driving octave bass, hat. B: an echo
@@ -171,16 +185,6 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		harmony = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -3, R, R, R, -1, R, R, R, 2, R, R, R},
 		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
 		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
-	// 6 "Undertow II" (a tester found Undertow missing something): the same
-	// hook, with what it lacked: a pulse (a soft kick on the beats and a
-	// driving, syncopated octave bass), a second voice answering in the
-	// hook's gaps (B), a key lift (B' up a minor third) and a half-time C
-	// with far thunder.
-	{bpm = 120, root = 587.33, lead = .Triangle, lead_decay = 0.32, bass = .Triangle, bass_decay = 0.14, hat = true, kick = true,
-		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
-		bass_line = {-24, R, -24, -12, R, -24, -12, R, -24, R, -24, -12, R, -24, -14, -12, -28, R, -28, -16, R, -28, -16, R, -26, R, -26, -14, R, -26, -25, R},
-		harmony = {-5, R, R, R, R, R, -6, -5, 0, R, R, R, -2, R, R, R, -4, R, R, R, R, R, -6, -4, -9, R, R, R, -11, R, -12, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 7, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true},
 }
 
 // Squish Anthem's other bridge (Mark is comparing): B' down a whole step

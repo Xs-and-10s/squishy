@@ -185,7 +185,7 @@ level_zone_name :: proc(t: ^testing.T) {
 	testing.expect(t, string(game.zone_name(.Meadow)) == "1 MEADOW", "its name")
 }
 
-// [frame] A tap on the title's name changes the theme (any build: Mark
+// [frame] A tap on the title's name changes the theme (not in tester builds: Mark
 // tries them on his phone); it doesn't start the run. THEME does the same.
 @(test)
 phone_title_name_changes_theme :: proc(t: ^testing.T) {

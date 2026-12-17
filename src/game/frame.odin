@@ -324,7 +324,7 @@ menu_touch :: proc(s: ^State, e: Touch_Event) {
 		pressed := r.pressed
 		r.press_id, r.pressed, r.press_bg, r.press_name = 0, .None, false, false
 		if name {
-			next_title_song(s) // (any build: Mark tries the themes on TestFlight too)
+			next_title_song(s) // (not in tester builds: title_name_rect)
 		} else if bg {
 			demo_exit(s) // off he goes; then the run
 			note_input(s, "title: play seed %v", s.level.seed)
@@ -380,8 +380,10 @@ next_title_song :: proc(s: ^State) {
 	note_input(s, "title: theme %v", title_tune_name(s.run.title_song))
 }
 
-// The title's name (pt), where a tap changes the theme.
+// The title's name (pt), where a tap changes the theme (none in a tester
+// build: playtesters all hear the title theme).
 title_name_rect :: proc(s: ^State) -> Rect {
+	when TESTER_BUILD do return {}
 	pt := s.px_per_pt
 	ts := text_scale(s) * 8
 	h := s.screen.y
