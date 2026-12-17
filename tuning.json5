@@ -556,8 +556,8 @@
     hp: [3, 2, 1],              // thumps on his middle to split Big / Medium; hits to pop a Small
     hop_dist: [5, 4, 2.5],        // u along the floor a hop covers
     hop_high: [2, 2.5, 2],      // u high a hop goes
-    rest: [1.2, 0.8, 0.8],      // s sat between hops...
-    windup: [0.4, 0.3, 0.3],    // ...then the tell: squashing down, eyes sliding to the next hop's side
+    rest: [1.2, 0.8, 0.5],      // s sat between hops (smaller = quicker)...
+    windup: [0.4, 0.3, 0.25],    // ...then the tell: squashing down, eyes sliding to the next hop's side
     long_rest: 2,         // s: Big rests this long after every 2nd hop
     middle: 0.4,          // a thump this close to his middle (x, share of his radius) hurts him; else you bounce off
     drop_high: 24,        // u over the floor he drops in from (through the gate): out of sight, even held upright
@@ -581,5 +581,19 @@
     slick_accel: 12,      // u/s²: it builds this fast past roll speed
     slick_hold: 2,        // s it lasts after you roll off it
     slick_spread: 24,     // u/s the goo runs out along the floor
+    thump_stop: 0.12,     // s of hit-stop for a thump that hurts Big or Medium...
+    split_stop: 0.18,     // ...and for the thump that splits one
+    thump_shake: 0.45,    // u of screen shake for both
+    apart: true,          // pieces don't overlap: they bump off each other (twins ready to merge still merge)
+    quake_perch: 1.5,     // s up on the planks before Big or Medium quakes instead of hopping: shakes you off (0 = never)
+    quake_high: 0.6,      // u: the quake's little hop
+    quake_shake: 0.35,    // u of screen shake when it lands
+    lunge_range: 3,       // u past his side: you on the floor this close in front, Big lunges to swallow you (0 = never)
+    lunge_windup: 0.55,   // s of its tell (the gulp, wide)
+    lunge_speed: 11,      // u/s
+    lunge_dist: 5,        // u it runs
+    swallow_hold: 0.8,    // s you're held inside him...
+    spit_out: 9,          // ...then spat out this fast...
+    spit_up: 9,           // ...and up, with a wound
   },
 }
