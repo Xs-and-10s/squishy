@@ -671,6 +671,7 @@ boss_hit_stop :: proc(s: ^State, stop: f32) {
 // A hit that counts: a thump on Big or Medium, anything on a Small.
 boss_hurt :: proc(s: ^State, p: ^Boss_Piece, dir: Vec2) {
 	bt := &s.tuning.boss
+	chain_hit(s) // in the air: the chain's next tone, as for enemies (flair.odin)
 	p.hp -= 1
 	p.flash = 0.15
 	p.squash = 1 // a pancake, slowly filling back out
