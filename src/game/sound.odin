@@ -336,6 +336,17 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		hz := 440 * math.pow(f32(2), steps[min(n, 3) - 1] / 12)
 		v(sy, {wave = .Sine, f0 = hz * 0.5, f1 = hz, dur = 0.2, gain = 0.32, wobble = 0.1, wobble_hz = 22})
 		v(sy, {wave = .Triangle, f0 = hz, f1 = hz, dur = 0.25, gain = 0.1, delay = 0.08, curve = 2.5})
+	case .Boss_Thump:
+		// Into him: a deep, wet punch (low-passed saw harmonics for a phone
+		// speaker), a squelch, and his groan.
+		v(sy, {wave = .Sine, f0 = 120, f1 = 35, dur = 0.3 + 0.15 * k, gain = 0.65})
+		v(sy, {wave = .Saw, f0 = 85, f1 = 45, dur = 0.25, gain = 0.3, lp = 600, wobble = 0.1, wobble_hz = 12})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.14, gain = 0.45, lp = 1800, attack = 0.001, curve = 2.5})
+		v(sy, {wave = .Saw, f0 = 140, f1 = 95, dur = 0.35, gain = 0.15, lp = 900, delay = 0.12, wobble = 0.06, wobble_hz = 7})
+	case .Boss_Wave:
+		// The shockwave rushing by: a muddy whoosh.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.3, gain = 0.3, lp = 900, attack = 0.08, curve = 1.5})
+		v(sy, {wave = .Sine, f0 = 65, f1 = 45, dur = 0.25, gain = 0.3, attack = 0.04})
 	case .Pierce:
 		// Tearing through: a ripping growl (low-passed saw harmonics, so a
 		// phone speaker hears it) and a torn-air hiss.

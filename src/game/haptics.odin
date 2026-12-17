@@ -74,6 +74,8 @@ Buzz :: enum u8 {
 	Boss_Split,   // ...splits in two: goo tearing
 	Boss_Merge,   // ...two twins merge back: a slurp
 	Stem_Up,      // a Lollipop's stem springs up after the win (scale = 1/3, 2/3, 1)
+	Boss_Thump,   // a thump goes into Saggy (scale: 1 Big, 0.6 Medium): a heavy hit and a deep rumble
+	Boss_Wave,    // his landing's shockwave runs close by you: a low rumble
 }
 
 // One tap or buzz, at strength.
@@ -228,6 +230,13 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 		haptic(s, 0.9, 0.7, 0.14)
 	case .Boss_Merge:
 		haptic(s, 0.35, 0.2, 0, 0.15)
+	case .Boss_Thump:
+		// In: a hard crack, then a deep rumble that sags away.
+		haptic(s, 1, 0.85)
+		haptic(s, 1, 0.1, 0.01, 0.12 + 0.12 * k)
+		haptic(s, 0.6, 0.05, 0.14 + 0.12 * k, 0.15)
+	case .Boss_Wave:
+		haptic(s, 0.45, 0.1, 0, 0.12)
 	case .Stem_Up:
 		haptic(s, 0.3 + 0.3 * k, 0.8)
 	case .Pierce:

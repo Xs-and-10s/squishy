@@ -581,5 +581,8 @@
     slick_accel: 12,      // u/s²: it builds this fast past roll speed
     slick_hold: 2,        // s it lasts after you roll off it
     slick_spread: 24,     // u/s the goo runs out along the floor
+    thump_stop: 0.12,     // s of hit-stop for a thump that hurts Big or Medium...
+    split_stop: 0.18,     // ...and for the thump that splits one
+    thump_shake: 0.45,    // u of screen shake for both
   },
 }

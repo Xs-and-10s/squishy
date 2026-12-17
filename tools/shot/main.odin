@@ -23,7 +23,8 @@ many seconds:
 	W<n>       the goal reached through n Lollipops (default 3; the end screen follows)
 	B          the boss: the main run's storm arena, at its post
 	Q<n>       Saggy posed (after B, once he's in): 0 sat, 1 the gulp, 2 mid-hop,
-	           3 landing jiggle, 4 thumped, 5 one dent, 6 two dents, 7 the 2 Medium, 8 the 4 Small
+	           3 landing jiggle, 4 thumped, 5 one dent, 6 two dents, 7 the 2 Medium, 8 the 4 Small,
+	           9 the landing's shockwaves
 	M<n>       the run frame: 0 title, 1 pause, 2 a run
 
 e.g. "0:R,0.6:K90,1.1:D15" rolls right, jumps, then goes disc at 15° down-right.
@@ -262,6 +263,11 @@ pose_saggy :: proc(s: ^game.State, n: int) {
 		a.eye = -1
 		b := place(s, 1, .Medium, x + 3, 1)
 		b.eye = 1
+	case 9:
+		// Just landed: the shockwaves running out.
+		p := place(s, 0, .Big, x, 0)
+		p.jiggle, p.jig_t = 1, 0.25
+		for dir, j in ([2]f32{-1, 1}) do bs.ripples[j] = {alive = true, x = x + dir * 3.4, y = bs.floor, dir = dir, gone = 1, reach = 6}
 	case 8:
 		for i in 0 ..< 4 {
 			p := place(s, i, .Small, x - 2.5 + f32(i) * 1.9, i == 2 ? 1 : 0)
