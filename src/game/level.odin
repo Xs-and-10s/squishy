@@ -168,10 +168,10 @@ cb_spikes :: proc(c: ^Chunk_Builder, x0: f32, n: int, floor: f32) {
 }
 
 // A walker (Smoothie, or Spiky) standing on the floor at y, pacing x0..x1.
-cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false) {
+cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false, aim := false) {
 	p := cb_point(c, {x, floor - 0.55})
 	a, b := cb_point(c, {x0, floor}).x, cb_point(c, {x1, floor}).x
-	spawn_enemy(c.s, {pos = p, x0 = min(a, b), x1 = max(a, b), spiked = spiked})
+	spawn_enemy(c.s, {pos = p, x0 = min(a, b), x1 = max(a, b), spiked = spiked, aim = aim})
 }
 
 // Water (its top is the surface).
@@ -818,6 +818,25 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 13, 22, -12)
 		cb_solid(c, {8, -30, 1, 26}) // (no jumping round it: a wall over the lift)
 	}},
+	// The storm arena (the boss fight plan): Saggy's room, and the
+	// Lollipops' run-up. A post, then a boss gate that locks behind you;
+	// he drops in, and fights you on the floor that runs on into the goal's
+	// runway. The Lollipops stay folded down till he's beaten (goal_open).
+	// Two planks over his head (5 u: clear of Big) to wait on, or hop from.
+	{name = "storm arena", kind = .Lesson, zone = .Storm, w = ARENA_W, build = proc(c: ^Chunk_Builder) {
+		cb_ground(c, 0, ARENA_W, 0)
+		add_checkpoint(&c.s.room, cb_point(c, {2.5, 0}))
+		cb_solid(c, {ARENA_GATE, -30, 1, 22})
+		cb_gate(c, {ARENA_GATE, -8, 1, 8})
+		cb_semi(c, {12, -5, 4, 0.35})
+		cb_semi(c, {22, -5, 4, 0.35})
+		bs := &c.s.boss
+		bs.on = true
+		bs.x0 = cb_point(c, {ARENA_GATE + 1, 0}).x
+		bs.x1 = cb_point(c, {ARENA_W + GOAL_TAKEOFF - 0.5, 0}).x // (on into the goal's runway, up to the takeoff mark)
+		bs.floor = cb_point(c, {0, 0}).y
+		bs.trigger = cb_point(c, {ARENA_GATE + 2.5, 0}).x
+	}},
 	// A switch tower: stand on the blue step and jump into the switch box
 	// over it: red comes, blue goes (your step too), so double jump on to
 	// the red step, and up to the ledge.
@@ -934,9 +953,9 @@ CHUNKS := [?]Chunk {
 		cb_spikes(c, 8, int(LADDER_WALL) - 8, LADDER_PIT)
 		cb_ground(c, 8, LADDER_WALL, LADDER_PIT)
 		cb_solid(c, {LADDER_A.x, LADDER_A.y, 1, 1})
-		cb_enemy(c, LADDER_A.x + 0.5, LADDER_A.y, LADDER_A.x + 0.5, LADDER_A.x + 0.5)
+		cb_enemy(c, LADDER_A.x + 0.5, LADDER_A.y, LADDER_A.x + 0.5, LADDER_A.x + 0.5, aim = true)
 		cb_solid(c, {LADDER_B.x, LADDER_B.y, 1, 1})
-		cb_enemy(c, LADDER_B.x + 0.5, LADDER_B.y, LADDER_B.x + 0.5, LADDER_B.x + 0.5)
+		cb_enemy(c, LADDER_B.x + 0.5, LADDER_B.y, LADDER_B.x + 0.5, LADDER_B.x + 0.5, aim = true)
 		cb_slick(c, {LADDER_WALL, -LADDER_UP, 1, LADDER_UP + LADDER_PIT})
 		cb_ground(c, LADDER_WALL + 1, 40, -LADDER_UP)
 	}},
@@ -1068,7 +1087,7 @@ LEVEL_RUN := [?]Run_Step{
 	{name = "storm gate"}, {name = "switch drop"}, {name = "smoothie ladder"},
 	{name = "storm post"}, {name = "thump door"}, {name = "spike well"}, {name = "strong dig"},
 	{name = "storm post"}, {name = "wind shaft"}, {name = "ghost stairs"}, {name = "storm deck"},
-	{name = "storm lift"},
+	{name = "storm lift"}, {name = "storm arena"},
 	{name = "goal"},
 }
 
@@ -1284,6 +1303,8 @@ leave_level :: proc(s: ^State) {
 // row at the speed you fly it: time the jump to the first, and the others
 // open as you get to them.
 GOAL_RINGS :: 3
+ARENA_W :: 30 // u: the storm arena (Saggy's room), before the goal
+ARENA_GATE :: 5 // u into it: the boss gate (the post's before it)
 GOAL_W :: 44 // u: the goal chunk (a runway, the rings, room to land)
 GOAL_TAKEOFF :: 10 // u into the chunk: where that jump leaves the ground
 // (Ring 3 sits on the ground, its middle a ring's radius up: rolling
@@ -1344,7 +1365,7 @@ add_practice :: proc(c: ^Chunk_Builder, foot: Vec2, h: f32) {
 goal_sync :: proc(s: ^State, dt: f32) {
 	lv := &s.level
 	b := &s.ball
-	if lv.ring_feet[0] == {} do return
+	if lv.ring_feet[0] == {} || !goal_open(s) do return
 	arc := GOAL_ARC
 	arrive := GOAL_ARRIVE
 	mark := lv.ring_feet[0].x - arc[0].x
@@ -1373,6 +1394,10 @@ goal_cue :: proc(s: ^State) {
 	lv := &s.level
 	b := &s.ball
 	if lv.ring_feet[0] == {} do return
+	if !goal_open(s) {
+		lv.cue_t, lv.cue_lit = -1, false
+		return
+	}
 	arc := GOAL_ARC
 	mark := lv.ring_feet[0].x - arc[0].x
 	d := mark - b.pos.x
@@ -1441,6 +1466,7 @@ level_tick :: proc(s: ^State, dt: f32) {
 		}
 	}
 	for i in 0 ..< GOAL_RINGS {
+		if !goal_open(s) do break // (folded down: Saggy's still about)
 		ring := goal_ring_center(s, i)
 		crossed := (lv.prev_x - ring.x) * (x - ring.x) <= 0 && lv.prev_x != x
 		inside := abs(s.ball.pos.y - ring.y) < GOAL_RING - ball_radius(s) * 0.3
@@ -1486,7 +1512,10 @@ draw_goal :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on do return
 	for i in 0 ..< GOAL_RINGS {
-		draw_lollipop(r, s, goal_ring_center(s, i), lv.ring_feet[i], goal_ring_width(s, i), lv.passed[i], lv.miss_at)
+		up := goal_rise(s, i) // (folded down while Saggy's about, then springing up)
+		if up <= 0.01 do continue
+		foot := lv.ring_feet[i]
+		draw_lollipop(r, s, foot + (goal_ring_center(s, i) - foot) * up, foot, goal_ring_width(s, i), lv.passed[i], lv.miss_at)
 	}
 	for p, i in lv.practice[:lv.practice_n] {
 		draw_lollipop(r, s, p.center, p.foot, practice_width(s, i), p.passed, p.miss_at)

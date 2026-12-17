@@ -35,7 +35,7 @@ touch :: proc(s: ^State, e: Touch_Event) {
 	if s.tuning.debug_overlay && tune_touch(s, e) do return // the tuning panel's
 	if frame_touch(s, e) do return // the pause button, the timer (frame.odin)
 	if e.phase == .Down && s.tuning.debug_overlay {
-		for b in Debug_Button do if in_rect(debug_button_rect(s, b), e.pos) {
+		for b in Debug_Button do if debug_button_shown(b) && in_rect(debug_button_rect(s, b), e.pos) {
 			debug_press(s, b)
 			return
 		}
@@ -266,6 +266,7 @@ Debug_Button :: enum {
 	Zone,    // in a level: skip to the next zone's checkpoint (testing; the clock starts over)
 	Teach,   // cycle the teach aids (teach.odin): murals and ghost, murals, ghost, neither
 	Lights,  // flip the light map (look.lights, color.odin)
+	Boss,    // in the main run: to the storm arena's post, Saggy waiting past the gate
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -281,14 +282,22 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Level do return {s.safe[0] + 72 + DEBUG_BUTTON_PT + gap, 4, DEBUG_BUTTON_PT, 32} // right of LAB
 	if b == .Zone do return {s.safe[0] + 72 + 2 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of LVL
 	if b == .Teach do return {s.safe[0] + 72 + 3 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of ZON
+	if b == .Boss do return {s.safe[0] + 72 + 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under ZON
+	if b == .Juice do return {s.safe[0] + 72, 40, DEBUG_BUTTON_PT, 32} // under LAB
 	if b == .Lights do return {s.safe[0] + 72 + 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under TCH
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
 	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
 	if b == .Tint do return {w - s.safe[2] - 5 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of RNG
-	if b == .Juice do return {w - s.safe[2] - 6 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of BG
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
+}
+
+// Shown in the overlay (Mark, 2026-12-17: the row was too crowded, BOS
+// hidden under BG). CRU, RNG and BG are settled picks (the TUN panel
+// still has their values); their buttons are retired.
+debug_button_shown :: proc(b: Debug_Button) -> bool {
+	return b != .Crush && b != .Ring && b != .Tint
 }
 
 debug_press :: proc(s: ^State, b: Debug_Button) {
@@ -343,6 +352,8 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		begin_run(s, level_new_seed(s))
 	case .Zone:
 		skip_zone(s)
+	case .Boss:
+		warp_boss(s)
 	case .Restart:
 		stats := s.stats
 		s.enemies = {}
@@ -406,4 +417,28 @@ skip_zone :: proc(s: ^State) {
 		note_input(s, "debug: skip to the next zone")
 		return
 	}
+}
+
+// BOS: to the storm arena's post (the main run's, started if need be), as
+// if you'd just touched it, disc in hand, the clock from 0. Saggy waits
+// past the gate.
+warp_boss :: proc(s: ^State) {
+	if !s.level.on || !s.boss.on do begin_run(s, MAIN_RUN)
+	if !s.boss.on do return
+	best := -1
+	for f, i in s.room.checkpoints[:s.room.checkpoint_n] {
+		if f.x < s.boss.trigger && (best < 0 || f.x > s.room.checkpoints[best].x) do best = i
+	}
+	if best < 0 do return
+	s.boss.cleared = false
+	boss_reset(s)
+	reset_logic(s) // (the gate shut again, not locked)
+	s.life = {checkpoint = best + 1}
+	reset_ball(s)
+	s.ball.pos = respawn_point(s)
+	camera_reset(s, s.ball.pos)
+	lv := &s.level
+	if lv.disc_at != {} do lv.has_disc = true
+	lv.time, lv.time_up, lv.show = 0, false, {}
+	note_input(s, "debug: to the boss")
 }

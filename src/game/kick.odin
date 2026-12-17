@@ -239,6 +239,12 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		finish_kick(s, .Enemy, s.enemies[enemy].pos, -dir, dir)
 		if wall_kind == .None do return true
 	}
+	if enemy < 0 {
+		if i := find_boss_piece(s, dir); i >= 0 {
+			kick_boss_piece(s, i, dir)
+			return true
+		}
+	}
 	if enemy < 0 && kick_block(s, dir) do return true
 
 	if wall_kind != .None {
@@ -350,7 +356,7 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		if b.hang_t > 0 {
 			// From a hang tap: the explosive launch, like every hang move.
 			start_jump(s)
-			burst(s, dir * kt.hang_dash, kt.hang_dash_carry)
+			burst(s, dash_aim(s, dir) * kt.hang_dash, kt.hang_dash_carry)
 			b.dash_t = kt.hang_burst_time
 		} else {
 			b.vel = dir * max(kt.dash_speed, linalg.dot(b.vel, dir))
@@ -476,7 +482,7 @@ hang_move :: proc(s: ^State, dir: Vec2) -> bool {
 		return false
 	}
 	start_jump(s) // ends the hang
-	burst(s, dir * speed, carry)
+	burst(s, (kind == .Hang_Dash ? dash_aim(s, dir) : dir) * speed, carry)
 	if kind == .Hang_Dash do b.dash_t = kt.hang_burst_time // it hits like a dash
 	finish_kick(s, kind, b.pos - dir * ball_radius(s), -dir, dir)
 	return true
@@ -609,6 +615,31 @@ find_enemy :: proc(s: ^State, dir: Vec2) -> int {
 		if gap < best_gap {
 			best, best_gap = i, gap
 		}
+	}
+	return best
+}
+
+// A Hang Tap dash's aim assist, for Saggy's pieces only (on Smoothies it
+// opened the smoothie ladder's lock): the nearest boss piece within
+// kick.dash_aim degrees of the dash's line and kick.dash_aim_reach u bends
+// the dash straight onto it. Otherwise the dash's own direction.
+dash_aim :: proc(s: ^State, dir: Vec2) -> Vec2 {
+	kt := &s.tuning.kick
+	if kt.dash_aim <= 0 || kt.dash_aim_reach <= 0 do return dir
+	b := &s.ball
+	d := linalg.normalize0(dir)
+	cos_aim := math.cos(kt.dash_aim * math.RAD_PER_DEG)
+	best := d
+	best_dist := f32(math.F32_MAX)
+	consider :: proc(b: ^Ball, d: Vec2, at: Vec2, reach, cos_aim: f32, best: ^Vec2, best_dist: ^f32) {
+		v := at - b.pos
+		dist := linalg.length(v)
+		if dist < 1e-4 || dist > reach || dist >= best_dist^ do return
+		if linalg.dot(v / dist, d) < cos_aim do return
+		best^, best_dist^ = v / dist, dist
+	}
+	if s.boss.started && !s.boss.cleared {
+		for p in s.boss.pieces do if p.alive do consider(b, d, p.pos, kt.dash_aim_reach, cos_aim, &best, &best_dist)
 	}
 	return best
 }

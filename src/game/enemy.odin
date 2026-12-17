@@ -30,6 +30,7 @@ Enemy :: struct {
 	ground:     bool, // standing on something (a knocked one skids only then)
 	fish:       bool, // a Lake fish (fish_tick): swims after you, can't be hurt
 	roll:       f32,  // a frozen fish rolls belly-up: 0 upright → 1 belly-up (deaths.odin; drawing)
+	aim:        bool, // a stomp aim spot (the smoothie ladder): a near-miss fall is drawn onto it (kick.stomp_aim)
 	popped:     bool, // slid under and popped up (kick.slide_pop): the next hit before it lands does 1 extra HP
 }
 
@@ -47,6 +48,7 @@ spawn_enemy :: proc(s: ^State, e: Enemy) {
 
 enemies_tick :: proc(s: ^State, dt: f32) {
 	et := &s.tuning.enemy
+	stomp_magnet(s, dt)
 	for &e in s.enemies {
 		if e.home == {} do continue
 		if !e.alive {
@@ -298,6 +300,7 @@ thump_land :: proc(s: ^State) {
 	buzz(s, .Thump_Land)
 	impact(s, .Thump, s.ball.pos)
 	if kt.thump_radius <= 0 do return
+	boss_thump_land(s) // (Smalls close by pop too)
 	for &e, i in s.enemies {
 		if !e.alive || e.fish || e.spiked && !kt.thump_hits_spiked do continue
 		gap := linalg.length(e.pos - s.ball.pos) - ball_radius(s) - s.tuning.enemy.radius
@@ -361,4 +364,25 @@ fish_tick :: proc(s: ^State, e: ^Enemy, dt: f32) {
 	contacts: [MAX_CONTACTS]Contact
 	collide_circle(s, &e.pos, &e.vel, m, contacts[:], 0, 6)
 	touch_enemy(s, e)
+}
+
+// The smoothie ladder's stomp aim (Mark's line: jump in, bounce off the
+// roof, stomp the first, chain onto the second): falling onto one of its
+// Smoothies (Enemy.aim), a near miss (within kick.stomp_aim u past its
+// edge, at most 3 u above it) is drawn sideways onto its top. Only there:
+// everywhere else it opened lesson locks.
+stomp_magnet :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	reach := s.tuning.kick.stomp_aim
+	if reach <= 0 || b.grounded || b.vel.y <= 0 || b.thump || b.form != .Ball || s.life.dying do return
+	best: ^Enemy
+	for &e in s.enemies {
+		if !e.alive || !e.aim || e.spiked || e.fish do continue
+		dy := e.pos.y - b.pos.y
+		if dy <= 0 || dy > 3 do continue
+		if abs(e.pos.x - b.pos.x) > ball_radius(s) + s.tuning.enemy.radius + reach do continue
+		if best == nil || abs(e.pos.x - b.pos.x) < abs(best.pos.x - b.pos.x) do best = &e
+	}
+	if best == nil do return
+	b.pos.x += (best.pos.x - b.pos.x) * min(8 * dt, 1)
 }

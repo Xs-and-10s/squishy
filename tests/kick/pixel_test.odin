@@ -41,9 +41,9 @@ phone_tint_button :: proc(t: ^testing.T) {
 	s := phone({50, 29.5})
 	defer free(s)
 	testing.expect_value(t, s.tuning.look.zone_tint, 0)
-	q := game.debug_button_rect(s, .Tint)
+	testing.expect(t, !game.debug_button_shown(.Tint), "retired from the overlay (TUN still has it)")
 	for want in ([]f32{1, 0}) {
-		tap_at(s, 9, {q.x + q.w / 2, q.y + q.h / 2})
+		game.debug_press(s, .Tint)
 		testing.expect_value(t, s.tuning.look.zone_tint, want)
 	}
 }
@@ -55,9 +55,9 @@ phone_ring_button :: proc(t: ^testing.T) {
 	s := phone({50, 29.5})
 	defer free(s)
 	testing.expect_value(t, s.tuning.water.shock_ring, 1)
-	q := game.debug_button_rect(s, .Ring)
+	testing.expect(t, !game.debug_button_shown(.Ring), "retired from the overlay (TUN still has it)")
 	for want in ([]f32{2, 0, 1}) {
-		tap_at(s, 9, {q.x + q.w / 2, q.y + q.h / 2})
+		game.debug_press(s, .Ring)
 		testing.expect_value(t, s.tuning.water.shock_ring, want)
 	}
 }
@@ -69,11 +69,11 @@ phone_crush_button :: proc(t: ^testing.T) {
 	s := phone({50, 29.5})
 	defer free(s)
 	testing.expect_value(t, s.tuning.sound.crush, 0.5)
-	q := game.debug_button_rect(s, .Crush)
+	testing.expect(t, !game.debug_button_shown(.Crush), "retired from the overlay (TUN still has it)")
 	seen := [dynamic]f32{}
 	defer delete(seen)
 	for _ in 0 ..< 5 {
-		tap_at(s, 9, {q.x + q.w / 2, q.y + q.h / 2})
+		game.debug_press(s, .Crush)
 		append(&seen, s.tuning.sound.crush)
 	}
 	testing.expectf(t, seen[0] == 0.75 && seen[1] == 1 && seen[2] == 0 && seen[3] == 0.25 && seen[4] == 0.5, "cycles (%v)", seen)
