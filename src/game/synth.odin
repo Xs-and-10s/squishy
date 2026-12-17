@@ -63,6 +63,7 @@ Sound_Bed :: struct {
 	music:    f32, // 0..1: the music's level (it fades slowly: music.odin)...
 	tune:     f32, // ...and which tune (an id: tune_song; changes only once faded out)
 	tempo:    f32, // the music's speed, times (0: 1; the hurry-up)
+	music_end:  bool, // the title's tapped: its tune ends (end_chord)
 	music_fade: f32, // s the music takes to fade all the way, in a straight line (0: the usual slow ease)
 }
 

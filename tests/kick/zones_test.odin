@@ -159,9 +159,10 @@ music_hurry_eases_from_a_bar_line :: proc(t: ^testing.T) {
 	testing.expect_value(t, sy.music.tempo, 1)
 }
 
-// [music] Tapped to play, the title theme fades out over his way out and is
-// silent as the run starts; the Meadow's tune then starts at once and is
-// up within a moment (Mark, 2026-12-16: the old handoff took ~4 s).
+// [music] Tapped to play, the title theme ends: a chord rings out over his
+// way out, and nothing after it; as the run starts the Meadow's tune comes
+// up within a moment (Mark, 2026-12-16: the old handoff took ~4 s, a
+// plain quick fade was too abrupt).
 @(test)
 music_title_to_run_is_tight :: proc(t: ^testing.T) {
 	sy := new(game.Synth)
@@ -173,10 +174,16 @@ music_title_to_run_is_tight :: proc(t: ^testing.T) {
 	sy.bed = {tune = f32(title), music = 0.7}
 	for _ in 0 ..< 80 do game.synth_render(sy, buf) // 4 s: up
 	testing.expectf(t, sy.music.playing == title && sy.now.music > 0.65, "the title theme (%v)", sy.now.music)
-	sy.bed = {tune = f32(title), music = 0, music_fade = game.TITLE_FADE_OUT / 0.7} // tapped: his way out
-	for _ in 0 ..< int(game.DEMO_EXIT_T * 20) do game.synth_render(sy, buf)
-	testing.expectf(t, sy.now.music == 0, "silent as the run starts (%v)", sy.now.music)
-	sy.bed = {tune = f32(game.Zone.Meadow), music = 1, music_fade = game.RUN_FADE_IN} // the run
-	for _ in 0 ..< 6 do game.synth_render(sy, buf) // 0.3 s
-	testing.expectf(t, sy.music.playing == int(game.Zone.Meadow) && sy.now.music > 0.99, "the Meadow's, up in 0.3 s (%v)", sy.now.music)
+	sy.bed = {tune = f32(title), music = 0.7, music_end = true} // tapped: his way out
+	game.synth_render(sy, buf)
+	testing.expect(t, sy.music.ending, "its ending, at once")
+	early, late: f32
+	for i in 0 ..< int(game.DEMO_EXIT_T * 20) - 1 {
+		game.synth_render(sy, buf)
+		for x in buf do if i < 5 {early = max(early, abs(x))} else if i >= 22 {late = max(late, abs(x))}
+	}
+	testing.expectf(t, early > 0.05 && late < early * 0.3, "it rings, then dies away (%v, then %v)", early, late)
+	sy.bed = {tune = f32(game.Zone.Meadow), music = 1, music_fade = game.RUN_FADE} // the run
+	for _ in 0 ..< 24 do game.synth_render(sy, buf) // 1.2 s
+	testing.expectf(t, sy.music.playing == int(game.Zone.Meadow) && !sy.music.ending && sy.now.music > 0.99, "the Meadow's, up (%v)", sy.now.music)
 }

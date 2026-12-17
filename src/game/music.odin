@@ -53,6 +53,7 @@ Song :: struct {
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
 	bp_melody:  [32]i8, // part B': a bridge tune of its own (in B''s key), if set; else the tune's
 	kick:       bool, // a soft kick on the beats (none in a half-time C)
+	end_chord:  [4]i8, // the ending when the title is tapped: lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
 // Mark's picks (2026-12-11): the Meadow (and the title) plays "Dew", the
@@ -138,7 +139,10 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
 		bass_line = {-24, R, -24, -12, R, -24, -12, R, -24, R, -24, -12, R, -24, -14, -12, -28, R, -28, -16, R, -28, -16, R, -26, R, -26, -14, R, -26, -25, R},
 		harmony = {-5, R, R, R, R, R, -6, -5, 0, R, R, R, -2, R, R, R, -4, R, R, R, R, R, -6, -4, -9, R, R, R, -11, R, -12, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 7, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 7, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true,
+		// Tapped: a C major chord (D's flat seventh, and the Meadow's key: a
+		// pivot that opens the door to Dew) rings out with far thunder.
+		end_chord = {10, 5, 2, -26}},
 	// 1 "Blue Signal": A harmonic minor. A repeated-note pickup leaps an
 	// octave and falls through the leading tone (G#, the mystery), over
 	// Am - F - E. Filtered pulse lead, driving octave bass, hat. B: an echo
@@ -226,6 +230,7 @@ Music :: struct {
 	echo_f, echo_ph, echo_env, echo_g, echo_y: f32,
 	boom_ph, boom_env: f32,
 	kick_ph, kick_env: f32,
+	ending:     bool, // the ending's played (end_chord): nothing more
 	loop:       int, // loops played of the current form part...
 	part:       int, // ...which is this one (an index into the song's form)
 	drum_f, drum_ph, drum_env, shake_env, shake_y: f32,
@@ -237,6 +242,7 @@ Music :: struct {
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
+END_RING :: 0.9 // s: the ending chord's notes fade this slowly
 
 osc :: proc(w: Wave, ph: f32, sy: ^Synth) -> f32 {
 	switch w {
@@ -272,58 +278,74 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	}
 	m.clock += dt * m.tempo
 	if s := int(m.clock / step_len) % 32; s != m.step {
-		if s % 16 == 0 && m.tempo != want_t && !m.ramping {
-			// A bar line: off it goes.
-			m.ramping, m.ramp_rate = true, abs(want_t - m.tempo) / (16 * HURRY_RAMP * step_len)
+		if sy.bed.music_end && !m.ending && tune.end_chord != {} {
+			// Tapped to play: the ending, on this sixteenth. A chord that
+			// rings out over his way out (end_chord), with far thunder;
+			// nothing after it.
+			m.ending = true
+			c := tune.end_chord
+			m.lead_f, m.lead_env = semi(tune.root, c[0]), 1
+			m.harm_f, m.harm_env = semi(tune.root, c[1]), 1
+			m.echo_f, m.echo_env = semi(tune.root, c[2]), 1
+			m.bass_f, m.bass_env = semi(tune.root, c[3]), 1
+			m.boom_env = 1
 		}
-		if s < m.step {
-			// Round the loop: on through the form.
-			m.loop += 1
-			if tune.form[m.part].loops > 0 && m.loop >= int(tune.form[m.part].loops) {
-				m.loop = 0
-				m.part += 1
-				if m.part >= len(tune.form) || tune.form[m.part].loops == 0 do m.part = 0
+		if m.ending {
+			m.step = s
+		} else {
+			if s % 16 == 0 && m.tempo != want_t && !m.ramping {
+				// A bar line: off it goes.
+				m.ramping, m.ramp_rate = true, abs(want_t - m.tempo) / (16 * HURRY_RAMP * step_len)
 			}
-		}
-		m.step = s
-		part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
-		b := part == .B || part == .Bp || part == .Bpp
-		cc := part == .C || part == .Cp || part == .Cpp
-		shift: i8 = b ? tune.b_shift : 0
-		if part == .Bp do shift += tune.bp_shift
-		if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
-		if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
-		if n := tune.harmony[s]; n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
-			m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-		}
-		mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
-		if b && tune.b_echo != 0 {
-			if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
-				m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
+			if s < m.step {
+				// Round the loop: on through the form.
+				m.loop += 1
+				if tune.form[m.part].loops > 0 && m.loop >= int(tune.form[m.part].loops) {
+					m.loop = 0
+					m.part += 1
+					if m.part >= len(tune.form) || tune.form[m.part].loops == 0 do m.part = 0
+				}
 			}
-		}
-		if n := mel[s]; n != R {
-			m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
-		}
-		half := cc && tune.c_half
-		if half && s % 8 == 0 {
-			// Half time: the bass on the half bar only (in the minor: the
-			// bass line's passing G# held there sounded major, Mark).
-			n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
-			if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-		} else if n := tune.bass_line[s]; n != R && !half {
-			m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-		}
-		if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
-		if tune.kick && s % 4 == 0 && !(cc && tune.c_half) do m.kick_env = 1
-		if tune.hat && s % 2 == 0 do m.hat_env = s % 4 == 2 ? 1 : 0.5
-		if tune.calypso {
-			switch CALYPSO[s] {
-			case 1: m.drum_f, m.drum_env = 520, 1
-			case 2: m.drum_f, m.drum_env = 340, 1
-			case 3: m.drum_f, m.drum_env = 190, 1
+			m.step = s
+			part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
+			b := part == .B || part == .Bp || part == .Bpp
+			cc := part == .C || part == .Cp || part == .Cpp
+			shift: i8 = b ? tune.b_shift : 0
+			if part == .Bp do shift += tune.bp_shift
+			if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
+			if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
+			if n := tune.harmony[s]; n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
-			m.shake_env = s % 4 == 2 ? 1 : 0.45
+			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
+			if b && tune.b_echo != 0 {
+				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
+					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
+				}
+			}
+			if n := mel[s]; n != R {
+				m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
+			}
+			half := cc && tune.c_half
+			if half && s % 8 == 0 {
+				// Half time: the bass on the half bar only (in the minor: the
+				// bass line's passing G# held there sounded major, Mark).
+				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
+				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
+			} else if n := tune.bass_line[s]; n != R && !half {
+				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
+			}
+			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
+			if tune.kick && s % 4 == 0 && !(cc && tune.c_half) do m.kick_env = 1
+			if tune.hat && s % 2 == 0 do m.hat_env = s % 4 == 2 ? 1 : 0.5
+			if tune.calypso {
+				switch CALYPSO[s] {
+				case 1: m.drum_f, m.drum_env = 520, 1
+				case 2: m.drum_f, m.drum_env = 340, 1
+				case 3: m.drum_f, m.drum_env = 190, 1
+				}
+				m.shake_env = s % 4 == 2 ? 1 : 0.45
+			}
 		}
 	}
 	out: f32
@@ -342,9 +364,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(250)
 		lvl: f32 = 1
-		if tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp || tune.form[m.part].part == .Cpp) do lvl = tune.c_lead
+		end_decay: f32 = m.ending ? END_RING : 0
+		if !m.ending && tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp || tune.form[m.part].part == .Cpp) do lvl = tune.c_lead
 		out += x * m.lead_g * 0.22 * lvl
-		m.lead_env *= 1 - dt / max(tune.lead_decay, 0.01) * 2.5
+		m.lead_env *= 1 - dt / max(tune.lead_decay, end_decay, 0.01) * 2.5
 	}
 	if m.harm_env > 0.001 {
 		m.harm_ph += m.harm_f * dt
@@ -356,9 +379,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			x += 0.5 * math.sin(math.TAU * m.harm_ph * 2) * e * e + 0.3 * math.sin(math.TAU * m.harm_ph * 3) * e * e * e
 		}
 		hl: f32 = 1
-		if tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do hl = tune.c_harm
+		if !m.ending && tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do hl = tune.c_harm
 		out += x * m.harm_g * 0.16 * hl
-		m.harm_env *= 1 - dt / max(tune.lead_decay * 1.4, 0.01) * 2.5
+		m.harm_env *= 1 - dt / max(tune.lead_decay * 1.4, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.echo_env > 0.001 {
 		// The echo: the lead's own wave, softer and duller.
@@ -367,7 +390,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(250)
 		out += m.echo_y * m.echo_g * 0.12
-		m.echo_env *= 1 - dt / max(tune.lead_decay, 0.01) * 2.5
+		m.echo_env *= 1 - dt / max(tune.lead_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.boom_env > 0.001 {
 		// Far thunder: a low sine that sinks as it fades.
@@ -390,7 +413,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bass_ph -= math.floor(m.bass_ph)
 		m.bass_g += (m.bass_env - m.bass_g) * lp_k(250)
 		out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
-		m.bass_env *= 1 - dt / max(tune.bass_decay, 0.01) * 2.5
+		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.hat_env > 0.001 {
 		x := noise(sy)
@@ -415,17 +438,14 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 }
 
 // The title to the run, smooth but tight (Mark, 2026-12-16: the old slow
-// fade out and in took ~4 s past the tap). Tapped to play, the title theme
-// fades out in a straight line over his way out (DEMO_EXIT_T), silent just
-// as the run starts; then the Meadow's tune starts on its downbeat and
-// comes up in a moment. Elsewhere: the usual slow ease (0).
-TITLE_FADE_OUT :: 1.35 // s for the title theme's 0.7 to reach silence (< DEMO_EXIT_T)
-RUN_FADE_IN :: 0.25 // s for the run's tune to come up
+// fade out and in took ~4 s; a plain quick fade was too abrupt). Tapped to
+// play, the title theme ends: a chord on the next sixteenth that rings out
+// over his way out (end_chord). As the run starts, what's left of it fades
+// quickly, and the Meadow's tune starts on its downbeat and comes up over
+// RUN_FADE (a straight line). Elsewhere: the usual slow ease (0).
+RUN_FADE :: 0.6 // s for a full fade, at the run's start
 music_fade :: proc(s: ^State) -> f32 {
-	switch {
-	case s.run.mode == .Title && s.run.demo.exiting: return TITLE_FADE_OUT / 0.7
-	case s.run.mode == .Play && s.level.on && s.level.time < 0.6: return RUN_FADE_IN
-	}
+	if s.run.mode == .Play && s.level.on && s.level.time < 1.2 do return RUN_FADE
 	return 0
 }
 
@@ -434,7 +454,7 @@ music_fade :: proc(s: ^State) -> f32 {
 music_bed :: proc(s: ^State) -> (tune: int, level: f32) {
 	switch {
 	case s.run.mode == .Title:
-		return title_tune(s.run.title_song), s.run.demo.exiting ? 0 : 0.7
+		return title_tune(s.run.title_song), 0.7 // (tapped: its ending rings, sound_tick)
 	case !s.level.on:
 		return 0, 0
 	}

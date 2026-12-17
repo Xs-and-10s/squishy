@@ -47,12 +47,12 @@ main :: proc() {
 		}
 		sy.bed = {tune = title, music = 0.7}
 		run(sy, tenth, &samples, 80)
-		sy.bed = {tune = title, music = 0, music_fade = game.TITLE_FADE_OUT / 0.7}
+		sy.bed = {tune = title, music = 0.7, music_end = true}
 		run(sy, tenth, &samples, int(game.DEMO_EXIT_T * 10))
-		sy.bed = {tune = f32(game.Zone.Meadow), music = 1, music_fade = game.RUN_FADE_IN}
-		run(sy, tenth, &samples, 6)
+		sy.bed = {tune = f32(game.Zone.Meadow), music = 1, music_fade = game.RUN_FADE}
+		run(sy, tenth, &samples, 12)
 		sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
-		run(sy, tenth, &samples, 74)
+		run(sy, tenth, &samples, 68)
 		write_wav(out, samples[:])
 		return
 	}
