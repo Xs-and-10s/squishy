@@ -66,6 +66,8 @@ Run :: struct {
 	press_bg:  bool,      // (title) a touch down off the buttons: a tap there plays...
 	press_name: bool,     // ...unless it's on the name: that changes the theme
 	title_song: int,      // the title's theme (title_tune; Mark tries them, 2026-12-16)
+	hush:      f32,       // s of steady frames since the title opened (its theme waits out a hush: music.odin)
+	launched:  bool,      // the title's been left once (its first hush, at launch, is longer)
 	song_at:   f64,       // frame_time the theme last changed (its name shows)
 	splats:    int,       // this run's
 	// The run report (the end screen): where the time went and where the
@@ -126,8 +128,10 @@ begin_run :: proc(s: ^State, seed: u32) {
 }
 
 open_menu :: proc(s: ^State, m: Mode) {
+	if s.run.mode == .Title && m != .Title do s.run.launched = true
 	s.run.mode = m
 	s.run.opened_at = s.frame_time
+	if m == .Title do s.run.hush = 0
 	s.run.pressed, s.run.press_id, s.run.press_bg = .None, 0, false
 	gestures.cancel_all(&s.recognizer) // held thumbs let go
 	s.key_move = 0

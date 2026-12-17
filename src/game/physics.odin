@@ -330,6 +330,11 @@ ball_forces :: proc(s: ^State, dt: f32) {
 		planted := b.saw_stick > 0 // just thumped it: no slide yet
 		if b.ride_saw > 0 && !planted do friction *= s.tuning.movers.seesaw_grip
 		roll(s, dt, bt.roll_accel * ground_grip(s, true), top, friction)
+		// The goo slick (after Saggy): past roll speed it builds fast, up to its own top.
+		slick := slick_top(s)
+		if slick > 0 && b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && b.vel.x * b.move < slick {
+			b.vel.x += b.move * min(s.tuning.boss.slick_accel * dt, slick - b.vel.x * b.move)
+		}
 		if b.ride_saw > 0 && !planted {
 			// A tipped seesaw: gravity along it pulls you downhill (after the
 			// roll, so a turnaround's stop isn't undone), and it grips less,
@@ -338,11 +343,12 @@ ball_forces :: proc(s: ^State, dt: f32) {
 			b.vel.x += math.sin(a) * bt.gravity * s.tuning.movers.seesaw_slide * dt
 		}
 		// Keep holding at top speed and it keeps building, slowly, to run_max.
-		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < bt.run_max {
+		if b.move != 0 && b.vel.x * b.move >= bt.roll_max - 0.01 && abs(b.vel.x) < (slick > 0 ? slick : bt.run_max) { // (the slick: its own top)
 			b.vel.x += b.move * bt.run_accel * dt
 		}
 		// Faster than that (a dash, a kick): ease back down.
-		if abs(b.vel.x) > bt.run_max do b.vel.x -= math.sign(b.vel.x) * min(bt.ground_friction * dt, abs(b.vel.x) - bt.run_max)
+		run_max := max(bt.run_max, slick)
+		if abs(b.vel.x) > run_max do b.vel.x -= math.sign(b.vel.x) * min(bt.ground_friction * dt, abs(b.vel.x) - run_max)
 		// The thumb fences the column: no faster than its distance allows,
 		// easing down quickly when it's pulled in (not while dashing).
 		if cap := fence_speed(s); cap > 0 && b.move != 0 && b.dash_t == 0 && b.vel.x * b.move > cap {

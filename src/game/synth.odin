@@ -65,6 +65,7 @@ Sound_Bed :: struct {
 	tempo:    f32, // the music's speed, times (0: 1; the hurry-up)
 	music_end:  bool, // the title's tapped: its tune ends (end_chord)
 	music_fade: f32, // s the music takes to fade all the way, in a straight line (0: the usual slow ease)
+	music_cut:  bool, // a tune coming in starts at full level at once (no fade in: its start heard whole)
 }
 
 Synth :: struct {
@@ -197,6 +198,7 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			d := dt / b.music_fade
 			n.music = want_music > n.music ? min(n.music + d, want_music) : max(n.music - d, want_music)
 		} else do n.music += (want_music - n.music) * lp_k(0.35)
+		if b.music_cut && int(b.tune) == sy.music.playing && want_music > n.music do n.music = want_music
 
 		mix: f32
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)

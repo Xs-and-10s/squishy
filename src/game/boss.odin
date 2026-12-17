@@ -27,6 +27,17 @@ goal_open): the run's end opens.
 
 A splat during the fight sends him back past the gate as Big (Mark: the
 full reset; keep_stage brings him back at the stage you'd reached).
+
+Boss PR 3, the music and juice: Blue Signal plays from his drop (the Storm
+song cut short), a step faster at each split (boss.tempo; music.odin), and
+ends on a ringing A major chord when he's beaten. His landings shake the
+screen by size and kick up dust; the first, from the sky, with thunder. A
+good thump spins his eyes; a split tears a goo strand that snaps, in a
+moment of slow-mo; twins merging back slurp. The last Small's pop sprays
+goo that runs out into a GOO SLICK over the runway: rolling on it lifts
+your top speed to boss.slick_speed, and it lasts boss.slick_hold s after
+you leave it (the triple's ~13.5 u/s from the short runway). The ring
+stems spring up one by one, each with a rising boing.
 */
 package game
 
@@ -70,6 +81,9 @@ Boss_Piece :: struct {
 	squash:     f32, // 0..1: flattened (a thump, a landing) or crouched (the windup); drawing
 	wobble:     f32, // s of jiggle left (a landing, a kick, a bounce); drawing
 	ground:     bool,
+	spin:       f32, // s of dizzy eyes left (a good thump)
+	strand:     f32, // s left of the goo strand to its twin (a split)...
+	twin:       i8,  // ...that twin's index + 1 (0: none)
 }
 
 Boss :: struct {
@@ -77,14 +91,23 @@ Boss :: struct {
 	x0, x1:     f32,  // world x: the arena's floor, wall to the takeoff mark
 	floor:      f32,  // world y of the floor's top
 	trigger:    f32,  // world x: past it (through the gate) he drops in
+	door:       f32,  // world x: the arena chunk's start (its post); from just before it, the music hushes
+	seen:       bool, // he's dropped into view (the music starts; it plays on through splats till he's beaten)
 	started:    bool,
 	cleared:    bool,
-	cleared_at: f64, // frame_time (the Lollipops spring up)
+	cleared_at: f64, // frame_time (when he was beaten)
+	since:      f32, // s of world time since (the Lollipops spring up)
 	time:       f32, // s of the fight so far
 	diving:     bool, // a SW/SE air dash down is under way: it counts as a thump till you land (or hit)
 	stage:      Boss_Size, // the smallest size reached (boss.keep_stage: a splat brings him back at it)
 	pieces:     [MAX_BOSS]Boss_Piece,
 	ripples:    [MAX_RIPPLES]Ripple,
+	last_pop:   Vec2, // where the last Small popped (the slick runs out from there)
+	// The goo slick (after the win): world x it covers so far (it spreads).
+	slick:      bool,
+	slick_l, slick_r: f32,
+	slick_t:    f32, // s of slick speed left (boss.slick_hold after you roll off it)
+	stems:      int, // ring stems sprung so far (a boing each)
 }
 
 Boss_Tuning :: struct {
@@ -110,6 +133,13 @@ Boss_Tuning :: struct {
 	split_heal: int,  // wounds a split heals (a reward for the right move)
 	thump_magnet: f32, // u: a thump starting over a piece (its radius + this, either side) is drawn onto its middle (0 = off)
 	keep_stage: bool, // a splat brings him back at the stage you'd reached (Big, the 2 Medium, the 4 Small), not Big
+	tempo:      [Boss_Size]f32, // the music's speed while the biggest left is this size
+	land_shake: [Boss_Size]f32, // u of screen shake for a landing (his drop in: twice Big's)
+	split_slow: f32, // s of slow-mo at a split
+	slick_speed: f32, // u/s: top speed on the goo slick (0: no slick); the triple's speed, so holding on is enough
+	slick_accel: f32, // u/s² it builds past roll speed (to slick_speed)
+	slick_hold: f32, // s it lasts after you roll off it
+	slick_spread: f32, // u/s the goo runs out along the floor
 }
 
 DEFAULT_BOSS :: Boss_Tuning {
@@ -119,10 +149,12 @@ DEFAULT_BOSS :: Boss_Tuning {
 	hop_high = {.Big = 2, .Medium = 2.5, .Small = 2},
 	rest = {.Big = 1.2, .Medium = 0.8, .Small = 0.8},
 	windup = {.Big = 0.4, .Medium = 0.3, .Small = 0.3},
-	long_rest = 2, middle = 0.4, drop_high = 14,
+	long_rest = 2, middle = 0.4, drop_high = 24,
 	split_out = 6, split_up = 9, split_mercy = 1.2, kick_push = 6, contact_cd = 0.25,
 	ripple = {.Big = 6, .Medium = 3, .Small = 0}, ripple_high = 0.4, ripple_speed = 10, merge_time = 8,
 	small_flee = true, split_heal = 1, keep_stage = false, thump_magnet = 1.5,
+	tempo = {.Big = 1, .Medium = 1.06, .Small = 1.12}, land_shake = {.Big = 0.3, .Medium = 0.15, .Small = 0.05},
+	split_slow = 0.3, slick_speed = 13.5, slick_accel = 12, slick_hold = 2, slick_spread = 24,
 }
 
 boss_radius :: proc(s: ^State, p: Boss_Piece) -> f32 {return s.tuning.boss.radius[p.size]}
@@ -157,7 +189,11 @@ boss_reset :: proc(s: ^State) {
 
 boss_tick :: proc(s: ^State, dt: f32) {
 	bs := &s.boss
-	if !bs.on || bs.cleared do return
+	if !bs.on do return
+	if bs.cleared {
+		cleared_tick(s, dt)
+		return
+	}
 	if s.life.dying {
 		if bs.started {
 			boss_reset(s)
@@ -176,15 +212,18 @@ boss_tick :: proc(s: ^State, dt: f32) {
 	ripples_tick(s, dt)
 	merge_tick(s)
 	alive := 0
+	top := s.camera.y - camera_view(s).y * 0.5 // (the view's top edge: y is down)
 	for &p in bs.pieces {
 		if !p.alive do continue
 		piece_tick(s, &p, dt)
 		if p.alive do alive += 1
+		if p.alive && p.pos.y + boss_radius(s, p) > top do bs.seen = true // (dropping into view: the music)
 	}
 	if alive == 0 {
 		bs.cleared, bs.cleared_at = true, s.frame_time
 		s.run.boss_time = bs.time
 		buzz(s, .Fanfare, 1)
+		if s.tuning.boss.slick_speed > 0 do bs.slick, bs.slick_l, bs.slick_r = true, bs.last_pop.x, bs.last_pop.x
 		note_input(s, "boss: beaten in %.1f s", bs.time)
 	}
 }
@@ -224,6 +263,8 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 	p.flash = max(p.flash - dt, 0)
 	p.contact_cd = max(p.contact_cd - dt, 0)
 	p.wobble = max(p.wobble - dt, 0)
+	p.spin = max(p.spin - dt, 0)
+	p.strand = max(p.strand - dt, 0)
 	if p.phase != .Windup do p.squash = max(p.squash - dt * 2.5, 0)
 
 	was_ground := p.ground
@@ -251,7 +292,7 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 			p.vel.x = 0
 			p.squash = max(p.squash, 0.5)
 			p.wobble = 0.5
-			if p.size == .Big do buzz(s, .Thump_Land)
+			boss_landing(s, p^)
 			if reach := bt.ripple[p.size]; reach > 0 {
 				for dir in ([2]f32{-1, 1}) do for &w in bs.ripples do if !w.alive {
 					w = {alive = true, x = p.pos.x + dir * r * 0.8, y = p.pos.y + r, dir = dir, reach = reach}
@@ -313,6 +354,7 @@ piece_touch :: proc(s: ^State, p: ^Boss_Piece) {
 			if kt.enemy_refresh do refresh_air_moves(s)
 			log_event(s, Kick_Kind.Thump, p.pos, {0, 1})
 			buzz(s, .Enemy_Hit)
+			if p.size != .Small do buzz(s, .Thump_Land) // (heavy: it went in)
 		} else {
 			shoulder_bounce(s, p, n)
 		}
@@ -371,6 +413,7 @@ boss_hurt :: proc(s: ^State, p: ^Boss_Piece, dir: Vec2) {
 	p.flash = 0.15
 	p.squash = 1 // a pancake, slowly filling back out
 	p.wobble = 0.6
+	if p.size != .Small do p.spin = 0.9
 	if p.hp > 0 {
 		impact(s, .Hit, p.pos, dir)
 		note_input(s, "boss: %v hit (%v left)", p.size, p.hp)
@@ -379,7 +422,9 @@ boss_hurt :: proc(s: ^State, p: ^Boss_Piece, dir: Vec2) {
 	if p.size == .Small {
 		p.alive = false
 		s.stats.defeated += 1
+		s.boss.last_pop = p.pos
 		impact(s, .Kill, p.pos, dir)
+		goo_spray(s, p.pos, bt.radius[p.size], dir, last_small(s) ? 3 : 1)
 		note_input(s, "boss: a Small popped")
 		return
 	}
@@ -388,18 +433,27 @@ boss_hurt :: proc(s: ^State, p: ^Boss_Piece, dir: Vec2) {
 	next := Boss_Size(int(old.size) + 1)
 	nr := bt.radius[next]
 	p.alive = false
-	for side in ([2]f32{-1, 1}) {
-		for &q in s.boss.pieces do if !q.alive {
+	made: [2]int = {-1, -1}
+	for side, k in ([2]f32{-1, 1}) {
+		for &q, i in s.boss.pieces do if !q.alive {
 			q = {alive = true, size = next, hp = bt.hp[next], phase = .Air, face = side, eye = side, squash = 0.4, wobble = 0.5, contact_cd = 0.3}
 			q.pos = {old.pos.x + side * nr * 0.6, old.pos.y + bt.radius[old.size] - nr}
 			q.vel = {side * bt.split_out, -bt.split_up}
+			made[k] = i
 			break
 		}
+	}
+	if made[0] >= 0 && made[1] >= 0 {
+		// The goo strand between them stretches, then snaps (drawn).
+		s.boss.pieces[made[0]].strand, s.boss.pieces[made[0]].twin = SPLIT_STRAND, i8(made[1] + 1)
 	}
 	s.life.mercy_t = max(s.life.mercy_t, bt.split_mercy)
 	s.life.wounds = max(s.life.wounds - bt.split_heal, 0)
 	if next > s.boss.stage do s.boss.stage = next
 	impact(s, .Kill, old.pos, dir)
+	if s.tuning.juice.on && bt.split_slow > 0 do s.impact.slow, s.impact.slow_k = max(s.impact.slow, bt.split_slow), 0
+	goo_spray(s, old.pos, bt.radius[old.size], dir, 1)
+	buzz(s, .Boss_Split)
 	note_input(s, "boss: split into 2 %v", next)
 }
 
@@ -459,6 +513,7 @@ merge_tick :: proc(s: ^State) {
 		p = {alive = true, size = up, hp = bt.hp[up], phase = .Air, face = p.face, eye = p.face, squash = 0.5, wobble = 0.6, contact_cd = 0.3}
 		p.pos = {mid.x, floor - nr - 0.2}
 		p.vel = {0, -4}
+		sfx(s, .Boss_Merge)
 		note_input(s, "boss: two merged back into a %v", up)
 	}
 }
@@ -519,6 +574,112 @@ kick_boss_piece :: proc(s: ^State, i: int, dir: Vec2) {
 	finish_kick(s, .Enemy, p.pos, -dir, dir)
 }
 
+// A piece landing: the floor shakes (by size) and dust flies; his drop in
+// from the sky lands with thunder and a flash.
+@(private = "file")
+boss_landing :: proc(s: ^State, p: Boss_Piece) {
+	bt := &s.tuning.boss
+	jt := &s.tuning.juice
+	shake := bt.land_shake[p.size]
+	if p.size == .Big && p.hops == 0 {
+		shake *= 2
+		sfx(s, .Rain_Start, 1) // (thunder)
+		if jt.on do s.flash = 1
+	}
+	if p.size != .Small do buzz(s, .Boss_Land, p.size == .Big ? 1 : 0.5)
+	if !jt.on do return
+	if shake > s.impact.shake do s.impact.shake, s.impact.shake_full = shake, shake
+	r := bt.radius[p.size]
+	n := p.size == .Big ? 10 : p.size == .Medium ? 6 : 3
+	for i in 0 ..< n {
+		side: f32 = i % 2 == 0 ? -1 : 1
+		k := spark_rand(i * 7 + int(s.tick))
+		add_bit(s, {kind = .Spark, pos = p.pos + {side * r * (0.6 + 0.4 * k), r * 0.9}, vel = {side * (3 + 4 * k), -(1 + 2 * spark_rand(i * 3 + int(s.tick) + 5))}, life = 0.35 + 0.2 * k, size = 0.12 + 0.1 * k, col = {0.72, 0.74, 0.82, 0.7}})
+	}
+}
+
+// His goo flying (a split, a Small's pop; more for the last).
+@(private = "file")
+goo_spray :: proc(s: ^State, at: Vec2, r: f32, dir: Vec2, more: int) {
+	jt := &s.tuning.juice
+	if !jt.on do return
+	d := linalg.normalize0(dir)
+	n := int(f32(jt.pop_bits) * f32(more))
+	for i in 0 ..< n {
+		a := f32(i) / f32(max(n, 1)) * math.TAU + spark_rand(i * 5 + int(s.tick)) * 0.5
+		v := Vec2{math.cos(a), math.sin(a)}
+		sp := 4 + 5 * spark_rand(i * 13 + int(s.tick) + 1)
+		add_bit(s, {kind = .Juice, pos = at + v * r * 0.6, vel = v * sp + d * 3 + {0, -4}, life = 0.5 + 0.3 * spark_rand(i * 3 + int(s.tick)), size = 0.08 + 0.08 * spark_rand(i + 17), col = {0.35, 0.55, 0.95, 0.9}})
+	}
+	if more > 1 do buzz(s, .Fruit_Pop)
+}
+
+// None left (the one just hurt was the last).
+@(private = "file")
+last_small :: proc(s: ^State) -> bool {
+	for p in s.boss.pieces do if p.alive do return false
+	return true
+}
+
+SPLIT_STRAND :: 0.25 // s the goo strand between a split's twins lasts before it snaps
+STEM_DELAY :: 0.6 // s after the win before the first ring stem springs up...
+STEM_GAP :: 0.25 // ...and between stems
+
+// After the win: the ring stems spring up (a boing each), and the goo slick
+// runs out along the floor; rolling on it keeps its speed going.
+@(private = "file")
+cleared_tick :: proc(s: ^State, dt: f32) {
+	bs := &s.boss
+	bt := &s.tuning.boss
+	bs.since += dt
+	for i in bs.stems ..< 3 {
+		if bs.since < STEM_DELAY + f32(i) * STEM_GAP do break
+		bs.stems = i + 1
+		sfx(s, .Stem_Up, f32(i + 1) / 3)
+	}
+	if !bs.slick {
+		bs.slick_t = 0
+		return
+	}
+	bs.slick_l = max(bs.slick_l - bt.slick_spread * dt, bs.x0)
+	bs.slick_r = min(bs.slick_r + bt.slick_spread * dt, bs.x1 + 0.5)
+	if on_slick(s) do bs.slick_t = bt.slick_hold
+	else do bs.slick_t = max(bs.slick_t - dt, 0)
+}
+
+on_slick :: proc(s: ^State) -> bool {
+	bs := &s.boss
+	b := &s.ball
+	return bs.slick && b.grounded && b.pos.x >= bs.slick_l && b.pos.x <= bs.slick_r && abs(b.pos.y + ball_radius(s) - bs.floor) < 0.3
+}
+
+// The slick's top speed while it lasts (physics.odin), else 0.
+slick_top :: proc(s: ^State) -> f32 {
+	return s.boss.slick_t > 0 ? s.tuning.boss.slick_speed : 0
+}
+
+// Blue Signal (TITLE_SONGS[1]): the boss song.
+BOSS_TUNE :: len(Zone) + 1
+BOSS_HUSH :: 2 // u before the arena's door where the Storm song starts fading to silence (Mark: ominous)
+
+// The fight's music (music.odin). on: you're at the arena (the Storm song
+// hushes); playing: he's dropped into view (Mark: a surprise, but one a keen
+// player can see coming): Blue Signal, a step faster for each size down
+// (the biggest piece left), on through splats (a surprise only once);
+// beaten, its chord rings (end).
+boss_music :: proc(s: ^State) -> (on: bool, tempo: f32, end: bool, playing: bool) {
+	bs := &s.boss
+	if !bs.on || (s.run.boss_tries == 0 && s.ball.pos.x < bs.door - BOSS_HUSH) do return
+	biggest := Boss_Size.Small
+	some := false
+	for p in bs.pieces do if p.alive {
+		some = true
+		if p.size < biggest do biggest = p.size
+	}
+	if !some do biggest = bs.cleared ? .Small : .Big
+	return true, s.tuning.boss.tempo[biggest], bs.cleared, bs.seen || bs.cleared
+}
+
 // The Lollipops are folded down until the boss is beaten (no boss: always up).
 goal_open :: proc(s: ^State) -> bool {return !s.boss.on || s.boss.cleared}
 
@@ -527,7 +688,7 @@ goal_open :: proc(s: ^State) -> bool {return !s.boss.on || s.boss.cleared}
 goal_rise :: proc(s: ^State, i: int) -> f32 {
 	if !s.boss.on do return 1
 	if !s.boss.cleared do return 0
-	t := clamp((f32(s.frame_time - s.boss.cleared_at) - 0.6 - f32(i) * 0.25) / 0.35, 0, 1)
+	t := clamp((s.boss.since - STEM_DELAY - f32(i) * STEM_GAP) / 0.35, 0, 1)
 	return 1 + math.sin(t * math.PI) * 0.25 * (1 - t) - (1 - t) * (1 - t) * (1 - t) // (ease out, a little bounce)
 }
 
@@ -538,8 +699,21 @@ draw_boss :: proc(r: ^sdl.Renderer, s: ^State) {
 	if !bs.on || !bs.started do return
 	k := px_per_u(s)
 	t := f32(s.world_time)
-	// The shockwaves: a bump of dust and goo running along the floor, fading.
 	bt := &s.tuning.boss
+	if bs.slick && bs.slick_r > bs.slick_l {
+		// The goo slick: a glossy blue skin on the floor, a highlight
+		// sliding along it, brighter while its speed is yours.
+		a := world_to_px(s, {bs.slick_l, bs.floor})
+		w := (bs.slick_r - bs.slick_l) * k
+		h := max(0.14 * k, 2)
+		glow: f32 = bs.slick_t > 0 ? 1 : 0.75
+		fill_rect(r, a - {0, h * 0.6}, {w, h}, {0.3 * glow, 0.5 * glow, 0.95 * glow, 0.75})
+		fill_rect(r, a - {0, h * 0.6}, {w, max(h * 0.3, 1)}, {0.75, 0.88, 1, 0.6 * glow})
+		sx := bs.slick_l + math.mod(t * 9, max(bs.slick_r - bs.slick_l, 0.01))
+		g := world_to_px(s, {sx, bs.floor})
+		soft_ellipse(r, g - {0, h * 0.5}, {0.8 * k, 0}, {0, h * 0.5}, {1, 1, 1, 0.55 * glow}, {0.75, 0.88, 1, 0})
+	}
+	// The shockwaves: a bump of dust and goo running along the floor, fading.
 	for w in bs.ripples {
 		if !w.alive do continue
 		fade := 1 - w.gone / max(w.reach, 0.01)
@@ -560,6 +734,20 @@ draw_boss :: proc(r: ^sdl.Renderer, s: ^State) {
 		body := [4]f32{0.16, 0.3, 0.62, 0.9}
 		core := [4]f32{0.3, 0.5, 0.88, 0.92}
 		if p.flash > 0 do body, core = {1, 1, 1, 1}, {1, 1, 1, 1}
+		if p.strand > 0 && p.twin > 0 {
+			// A split's goo strand to its twin: thinning in the middle, then gone.
+			q := bs.pieces[p.twin - 1]
+			if q.alive {
+				fade := p.strand / SPLIT_STRAND
+				qr := s.tuning.boss.radius[q.size] * k
+				a, b := world_to_px(s, p.pos), world_to_px(s, q.pos)
+				for i in 0 ..= 8 {
+					u := f32(i) / 8
+					pinch := 0.25 + 0.75 * abs(2 * u - 1)
+					disc_fill(r, a + (b - a) * u, max(qr * 0.45 * pinch * fade, 1), body)
+				}
+			}
+		}
 		// The sag: a wide low belly under a narrower dome.
 		soft_ellipse(r, c + {0, rad * tall * 0.35}, {rad * wide * 1.12, 0}, {0, rad * tall * 0.65}, body, body)
 		soft_ellipse(r, c, {rad * wide * 0.92, 0}, {0, rad * tall}, body, body)
@@ -569,7 +757,13 @@ draw_boss :: proc(r: ^sdl.Renderer, s: ^State) {
 		for side in ([2]f32{-1, 1}) {
 			e := c + {p.eye * rad * wide * 0.42 + side * rad * 0.2, -rad * tall * 0.45}
 			disc_fill(r, e, eye_r * 1.5, {0.9, 0.95, 1, 1})
-			disc_fill(r, e + {p.eye * eye_r * 0.5, 0}, eye_r, {0.03, 0.03, 0.08, 1})
+			look := Vec2{p.eye * eye_r * 0.5, 0}
+			if p.spin > 0 {
+				// Dizzy (a good thump): the pupils go round, each its own way.
+				a := t * 16 * side
+				look = {math.cos(a), math.sin(a)} * eye_r * 0.55
+			}
+			disc_fill(r, e + look, eye_r, {0.03, 0.03, 0.08, 1})
 		}
 	}
 }

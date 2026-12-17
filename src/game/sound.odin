@@ -46,7 +46,15 @@ sound_tick :: proc(s: ^State) {
 	bed.tune, bed.music = f32(tune), level
 	bed.music_fade = music_fade(s)
 	bed.music_end = s.run.mode == .Title && s.run.demo.exiting
+	bed.music_cut = s.run.mode == .Title // (after its hush: from the top, full)
 	if hurrying(s) do bed.tempo = s.tuning.logic.hurry_tempo
+	if on, tempo, end, _ := boss_music(s); on {
+		// The fight's steps (they multiply with the hurry-up), and its end;
+		// it starts at full, on his landing.
+		bed.tempo = (bed.tempo > 0 ? bed.tempo : 1) * tempo
+		bed.music_end = end
+		bed.music_cut = true
+	}
 	if s.life.dying {
 		// The splat's own sounds only (the fly back is a whoosh).
 		if s.life.flying do bed.air = 0.5
@@ -304,6 +312,30 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Sine, f0 = 900, f1 = 260, dur = 0.06, gain = 0.3, attack = 0.001})
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.12, gain = 0.35, lp = 2200, delay = 0.01, curve = 2.5})
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.18, gain = 0.15, lp = 1200, delay = 0.08, curve = 3})
+	case .Boss_Land:
+		// Saggy landing: a deep wet thud (Big's lower and longer), a squelch.
+		v(sy, {wave = .Sine, f0 = 70 + 40 * (1 - k), f1 = 28, dur = 0.25 + 0.2 * k, gain = 0.6})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.18, gain = 0.3, lp = 600 + 400 * (1 - k), curve = 2.5})
+		v(sy, {wave = .Sine, f0 = 160, f1 = 90, dur = 0.12, gain = 0.2, delay = 0.03, wobble = 0.1, wobble_hz = 14})
+	case .Boss_Split:
+		// Goo stretching (a rising, wobbling groan), then the snap and splat.
+		v(sy, {wave = .Saw, f0 = 90, f1 = 180, dur = 0.16, gain = 0.25, lp = 700, wobble = 0.15, wobble_hz = 20, attack = 0.02})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.06, gain = 0.55, lp = 5000, delay = 0.15, attack = 0.001, curve = 3})
+		v(sy, {wave = .Sine, f0 = 800, f1 = 200, dur = 0.08, gain = 0.35, delay = 0.15})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.3, gain = 0.25, lp = 1400, delay = 0.2, curve = 2.5})
+	case .Boss_Merge:
+		// A slurp: a falling-then-rising gulp through goo.
+		v(sy, {wave = .Sine, f0 = 420, f1 = 140, dur = 0.14, gain = 0.35, wobble = 0.12, wobble_hz = 18})
+		v(sy, {wave = .Sine, f0 = 150, f1 = 520, dur = 0.16, gain = 0.3, delay = 0.12, wobble = 0.08, wobble_hz = 24})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.25, gain = 0.15, lp = 900, attack = 0.03, curve = 1.5})
+	case .Stem_Up:
+		// A stem springing up: a boing, a step higher each (A, C#, E: the
+		// win chord's notes).
+		n := max(int(k * 3 + 0.5), 1)
+		steps := [3]f32{0, 4, 7}
+		hz := 440 * math.pow(f32(2), steps[min(n, 3) - 1] / 12)
+		v(sy, {wave = .Sine, f0 = hz * 0.5, f1 = hz, dur = 0.2, gain = 0.32, wobble = 0.1, wobble_hz = 22})
+		v(sy, {wave = .Triangle, f0 = hz, f1 = hz, dur = 0.25, gain = 0.1, delay = 0.08, curve = 2.5})
 	case .Pierce:
 		// Tearing through: a ripping growl (low-passed saw harmonics, so a
 		// phone speaker hears it) and a torn-air hiss.
