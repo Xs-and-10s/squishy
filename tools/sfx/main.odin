@@ -11,6 +11,13 @@ level does (fading through silence).
 
 	odin run tools/sfx -- <out.wav> [crush] title <n> <secs>
 
+	odin run tools/sfx -- <out.wav> [crush] boss
+
+With "boss": Saggy's fight as the music plays it: the Storm song, cut as
+he drops (thunder, his landing), Blue Signal at 1.00, a split, 1.06, two
+merging back, another split, 1.12, the last pop and the win chord, and
+the ring stems springing up.
+
 With "title": title theme n (1 ..; the last is Dew) for secs, its own form.
 
 With "form": one zone's tune for secs, through the form given as parts and
@@ -53,6 +60,44 @@ main :: proc() {
 		run(sy, tenth, &samples, 12)
 		sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
 		run(sy, tenth, &samples, 68)
+		write_wav(out, samples[:])
+		return
+	}
+	if len(os.args) > 3 && os.args[3] == "boss" {
+		tenth := make([]f32, game.SYNTH_RATE / 10)
+		play :: proc(sy: ^game.Synth, buf: []f32, samples: ^[dynamic]i16, tenths: int) {
+			for _ in 0 ..< tenths {
+				game.synth_render(sy, buf)
+				for x in buf do append(samples, i16(clamp(x, -1, 1) * 32767))
+			}
+		}
+		bt := game.DEFAULT_BOSS
+		sy.bed = {tune = f32(game.Zone.Storm), music = 1}
+		play(sy, tenth, &samples, 50)
+		sy.bed = {tune = f32(game.BOSS_TUNE), music = 1, music_fade = game.BOSS_FADE}
+		game.synth_event(sy, .Rain_Start, 1)
+		play(sy, tenth, &samples, 8)
+		game.synth_event(sy, .Boss_Land, 1)
+		play(sy, tenth, &samples, 110)
+		game.synth_event(sy, .Boss_Split, 1)
+		sy.bed.tempo = bt.tempo[.Medium]
+		play(sy, tenth, &samples, 6)
+		game.synth_event(sy, .Boss_Land, 0.5)
+		play(sy, tenth, &samples, 60)
+		game.synth_event(sy, .Boss_Merge, 1)
+		play(sy, tenth, &samples, 30)
+		game.synth_event(sy, .Boss_Split, 1)
+		sy.bed.tempo = bt.tempo[.Small]
+		play(sy, tenth, &samples, 90)
+		game.synth_event(sy, .Fruit_Pop, 1)
+		game.synth_event(sy, .Fanfare, 1)
+		sy.bed.music_end = true
+		play(sy, tenth, &samples, 6)
+		for i in 0 ..< 3 {
+			game.synth_event(sy, .Stem_Up, f32(i + 1) / 3)
+			play(sy, tenth, &samples, 3)
+		}
+		play(sy, tenth, &samples, 30)
 		write_wav(out, samples[:])
 		return
 	}

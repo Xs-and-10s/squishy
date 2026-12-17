@@ -70,6 +70,10 @@ Buzz :: enum u8 {
 	Chain,        // an air-attack chain's next link (flair.odin; scale = link / 16)
 	Fanfare,      // through a Lollipop: a trumpet trill (scale = Lollipops / 3)
 	Cue_Tick,     // the takeoff cue's countdown (scale 1/3, 2/3, then 1 on the mark: the TOCK)
+	Boss_Land,    // Saggy lands (scale: 1 Big, 0.5 Medium) (boss.odin)
+	Boss_Split,   // ...splits in two: goo tearing
+	Boss_Merge,   // ...two twins merge back: a slurp
+	Stem_Up,      // a Lollipop's stem springs up after the win (scale = 1/3, 2/3, 1)
 }
 
 // One tap or buzz, at strength.
@@ -214,6 +218,18 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 	case .Fruit_Pop:
 		// A soft wet squelch, under the hit's crack.
 		haptic(s, 0.45, 0.3, 0.04, 0.06)
+	case .Boss_Land:
+		// A heavy body coming down: a dull thud (Big's carries).
+		haptic(s, 0.35 + 0.4 * k, 0.15)
+		if k > 0.75 do haptic(s, 0.4, 0.05, 0.02, 0.12)
+	case .Boss_Split:
+		// Goo tearing: a stretch, then the snap.
+		haptic(s, 0.4, 0.2, 0, 0.12)
+		haptic(s, 0.9, 0.7, 0.14)
+	case .Boss_Merge:
+		haptic(s, 0.35, 0.2, 0, 0.15)
+	case .Stem_Up:
+		haptic(s, 0.3 + 0.3 * k, 0.8)
 	case .Pierce:
 		// Tearing through: a deep rumble under the hit, dying away.
 		haptic(s, 0.9, 0.25, 0.02, 0.16)

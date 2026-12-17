@@ -570,5 +570,16 @@
     split_heal: 1,        // wounds a split heals (a reward for the right move)
     thump_magnet: 1.5,    // u: a thump starting over a piece (its radius + this, either side) is drawn onto its middle (0 = off)
     keep_stage: false,    // a splat brings him back at the stage you reached (Big, 2 Medium, 4 Small); off (Mark): back to Big
+    ripple: [6, 3, 0],    // u a landing's shockwave runs along the floor, each way (0: none); it hurts you on the floor
+    ripple_high: 0.4,     // u: its height
+    ripple_speed: 10,     // u/s
+    merge_time: 8,        // s: two pieces of one size left alone this long hop together and merge (0 = never)
+    tempo: [1, 1.06, 1.12], // the boss song's speed while the biggest piece left is this size (x the hurry-up)
+    land_shake: [0.3, 0.15, 0.05], // u of screen shake for a landing (his drop in: twice Big's)
+    split_slow: 0.3,      // s of slow-mo at a split
+    slick_speed: 13.5,    // u/s: top speed on the goo slick his last pop leaves (0: no slick); the triple's speed (15 overshot it)
+    slick_accel: 12,      // u/s²: it builds this fast past roll speed
+    slick_hold: 2,        // s it lasts after you roll off it
+    slick_spread: 24,     // u/s the goo runs out along the floor
   },
 }
