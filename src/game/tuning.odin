@@ -349,6 +349,8 @@ Ball_Tuning :: struct {
 Kick_Tuning :: struct {
 	reach:          f32, // u from the ball's surface to a kickable surface
 	enemy_reach:    f32, // u from the ball's surface to an enemy's surface
+	dash_aim:       f32, // deg: a Hang Tap dash with a boss piece this close to its line bends onto it...
+	dash_aim_reach: f32, // ...within this many u (0 = off)
 	cone:           f32, // deg: an enemy must lie within this of the (8-way) swipe
 	cooldown:       f32, // s between kicks
 	swipe_up_jumps: bool, // a swipe up with nothing above, while grounded, jumps anyway
@@ -540,7 +542,7 @@ DEFAULT_TUNING :: Tuning {
 		speed_hit = 12.5, wall_splat = 0.15, wall_splat_speed = 9, bump = 7, updraft_push = 0.25,
 	},
 	kick = {
-		reach = 0.6, enemy_reach = 1.3, cone = 50,
+		reach = 0.6, enemy_reach = 1.3, cone = 50, dash_aim = 30, dash_aim_reach = 6,
 		cooldown = 0.12, swipe_up_jumps = true, swipe_down_jumps = false, semi_drop = 0.25, semi_drop_speed = 3, semi_drop_side = 3,
 		ground_speed = 8.6, ground_lateral = 5,
 		full_jump_speed = 22.1, full_jump_in = 0.75, pt_per_inch = 160, pt_per_inch_ref = 153.33, jump_grow_time = 0.25,

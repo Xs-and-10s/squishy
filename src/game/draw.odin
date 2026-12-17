@@ -535,6 +535,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	// The debug buttons (top-right corner).
 	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON", .Teach = "TCH", .Lights = "LIT", .Boss = "BOS"}
 	for b in Debug_Button {
+		if !debug_button_shown(b) do continue
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt
 		size := Vec2{q.w, q.h} * s.px_per_pt

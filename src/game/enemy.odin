@@ -363,3 +363,4 @@ fish_tick :: proc(s: ^State, e: ^Enemy, dt: f32) {
 	collide_circle(s, &e.pos, &e.vel, m, contacts[:], 0, 6)
 	touch_enemy(s, e)
 }
+

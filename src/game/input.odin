@@ -35,7 +35,7 @@ touch :: proc(s: ^State, e: Touch_Event) {
 	if s.tuning.debug_overlay && tune_touch(s, e) do return // the tuning panel's
 	if frame_touch(s, e) do return // the pause button, the timer (frame.odin)
 	if e.phase == .Down && s.tuning.debug_overlay {
-		for b in Debug_Button do if in_rect(debug_button_rect(s, b), e.pos) {
+		for b in Debug_Button do if debug_button_shown(b) && in_rect(debug_button_rect(s, b), e.pos) {
 			debug_press(s, b)
 			return
 		}
@@ -283,14 +283,21 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Zone do return {s.safe[0] + 72 + 2 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of LVL
 	if b == .Teach do return {s.safe[0] + 72 + 3 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of ZON
 	if b == .Boss do return {s.safe[0] + 72 + 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under ZON
+	if b == .Juice do return {s.safe[0] + 72, 40, DEBUG_BUTTON_PT, 32} // under LAB
 	if b == .Lights do return {s.safe[0] + 72 + 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under TCH
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
 	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
 	if b == .Tint do return {w - s.safe[2] - 5 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of RNG
-	if b == .Juice do return {w - s.safe[2] - 6 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of BG
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
+}
+
+// Shown in the overlay (Mark, 2026-12-17: the row was too crowded, BOS
+// hidden under BG). CRU, RNG and BG are settled picks (the TUN panel
+// still has their values); their buttons are retired.
+debug_button_shown :: proc(b: Debug_Button) -> bool {
+	return b != .Crush && b != .Ring && b != .Tint
 }
 
 debug_press :: proc(s: ^State, b: Debug_Button) {
