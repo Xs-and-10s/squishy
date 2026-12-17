@@ -551,17 +551,21 @@
   boss: {
     radius: [2, 1.3, 0.8],      // u
     hp: [3, 2, 1],              // thumps on his middle to split Big / Medium; hits to pop a Small
-    hop_dist: [5, 4, 3],        // u along the floor a hop covers
+    hop_dist: [5, 4, 2.5],        // u along the floor a hop covers
     hop_high: [2, 2.5, 2],      // u high a hop goes
-    rest: [1.2, 0.8, 0.5],      // s sat between hops...
-    windup: [0.4, 0.3, 0.2],    // ...then the tell: squashing down, eyes sliding to the next hop's side
+    rest: [1.2, 0.8, 0.8],      // s sat between hops...
+    windup: [0.4, 0.3, 0.3],    // ...then the tell: squashing down, eyes sliding to the next hop's side
     long_rest: 2,         // s: Big rests this long after every 2nd hop
-    middle: 0.3,          // a thump this close to his middle (x, share of his radius) hurts him; else you bounce off
+    middle: 0.4,          // a thump this close to his middle (x, share of his radius) hurts him; else you bounce off
     drop_high: 14,        // u over the floor he drops in from (through the gate)
     split_out: 6,         // u/s a split's two pieces fly apart...
     split_up: 9,          // ...and up
     split_mercy: 1.2,     // s of mercy for Squishy after a split
     kick_push: 6,         // u/s a kick or a shoulder bounce on Big or Medium pushes you back
     contact_cd: 0.25,     // s between counted touches of one piece
+    small_flee: true,     // Smalls hop away from you (scared), not at you
+    split_heal: 1,        // wounds a split heals (a reward for the right move)
+    thump_magnet: 1.5,    // u: a thump starting over a piece (its radius + this, either side) is drawn onto its middle (0 = off)
+    keep_stage: true,     // a splat brings him back at the stage you reached (Big, 2 Medium, 4 Small), not Big
   },
 }

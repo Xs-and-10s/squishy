@@ -8,7 +8,9 @@ its boss gate (which locks behind you) he drops from the sky.
 He hops, lands and rests, again and again. Before each hop he squashes
 down and his eyes slide to the side he's about to go: the tell.
 
-Only a thump (Hang Tap, then S) on his middle hurts him. A thump off his
+Only a thump (Hang Tap, then S; or a SW/SE air dash down onto him) on
+his middle hurts him (a thump that
+starts over him is drawn onto his middle: boss.thump_magnet). A thump off his
 middle, or a plain landing on top, bounces you off unhurt (and gives your
 air moves back, so you can try the thump from there); kicks and dashes
 only wobble him. Touching his side hurts you.
@@ -17,10 +19,14 @@ Sizes (boss.* in tuning.json5, indexed Big, Medium, Small):
   Big:    3 thumps, then he splits into 2 Medium
   Medium: 2 thumps each, then each splits into 2 Small
   Small:  1 hit of anything, like a Smoothie (a kick, a stomp, a dash...)
-Each size hops quicker than the last. When the last piece is gone the
-Lollipops spring up (level.odin: goal_open): the run's end opens.
+Each size hops quicker than the last. Smalls are scared: they hop away
+from you (boss.small_flee). A thump landing on the floor pops any Small
+close by, as it would an enemy. Each split heals a wound (split_heal).
+When the last piece is gone the Lollipops spring up (level.odin:
+goal_open): the run's end opens.
 
-A splat during the fight resets him: back to Big, waiting past the gate.
+A splat during the fight sends him back past the gate; with keep_stage he
+comes back at the stage you'd reached (2 Medium, or 4 Small), else Big.
 */
 package game
 
@@ -65,6 +71,8 @@ Boss :: struct {
 	cleared:    bool,
 	cleared_at: f64, // frame_time (the Lollipops spring up)
 	time:       f32, // s of the fight so far
+	diving:     bool, // a SW/SE air dash down is under way: it counts as a thump till you land (or hit)
+	stage:      Boss_Size, // the smallest size reached (boss.keep_stage: a splat brings him back at it)
 	pieces:     [MAX_BOSS]Boss_Piece,
 }
 
@@ -83,17 +91,22 @@ Boss_Tuning :: struct {
 	split_mercy: f32, // s of mercy for Squishy after a split (no piece can land on you)
 	kick_push:  f32, // u/s a kick (or a shoulder bounce) on Big or Medium pushes you back
 	contact_cd: f32, // s between counted touches of one piece
+	small_flee: bool, // Smalls hop away from you (scared), not at you
+	split_heal: int,  // wounds a split heals (a reward for the right move)
+	thump_magnet: f32, // u: a thump starting over a piece (its radius + this, either side) is drawn onto its middle (0 = off)
+	keep_stage: bool, // a splat brings him back at the stage you'd reached (Big, the 2 Medium, the 4 Small), not Big
 }
 
 DEFAULT_BOSS :: Boss_Tuning {
 	radius = {.Big = 2, .Medium = 1.3, .Small = 0.8},
 	hp = {.Big = 3, .Medium = 2, .Small = 1},
-	hop_dist = {.Big = 5, .Medium = 4, .Small = 3},
+	hop_dist = {.Big = 5, .Medium = 4, .Small = 2.5},
 	hop_high = {.Big = 2, .Medium = 2.5, .Small = 2},
-	rest = {.Big = 1.2, .Medium = 0.8, .Small = 0.5},
-	windup = {.Big = 0.4, .Medium = 0.3, .Small = 0.2},
-	long_rest = 2, middle = 0.3, drop_high = 14,
+	rest = {.Big = 1.2, .Medium = 0.8, .Small = 0.8},
+	windup = {.Big = 0.4, .Medium = 0.3, .Small = 0.3},
+	long_rest = 2, middle = 0.4, drop_high = 14,
 	split_out = 6, split_up = 9, split_mercy = 1.2, kick_push = 6, contact_cd = 0.25,
+	small_flee = true, split_heal = 1, keep_stage = true, thump_magnet = 1.5,
 }
 
 boss_radius :: proc(s: ^State, p: Boss_Piece) -> f32 {return s.tuning.boss.radius[p.size]}
@@ -104,11 +117,17 @@ boss_start :: proc(s: ^State) {
 	bt := &s.tuning.boss
 	bs.started, bs.time = true, 0
 	bs.pieces = {}
-	r := bt.radius[.Big]
-	mid := (bs.x0 + bs.x1) * 0.5
-	face: f32 = s.ball.pos.x < mid ? -1 : 1
-	bs.pieces[0] = {alive = true, size = .Big, hp = bt.hp[.Big], pos = {mid, bs.floor - r - bt.drop_high}, phase = .Air, face = face, eye = face}
-	note_input(s, "boss: Saggy drops in")
+	size := bt.keep_stage ? bs.stage : .Big
+	n := 1 << uint(size) // (1 Big, 2 Medium, 4 Small)
+	r := bt.radius[size]
+	for i in 0 ..< n {
+		// Spread over the arena's far side (one: its middle).
+		x := (bs.x0 + bs.x1) * 0.5
+		if n > 1 do x = bs.x0 + (bs.x1 - bs.x0) * (0.35 + 0.6 * f32(i) / f32(n - 1))
+		face: f32 = s.ball.pos.x < x ? -1 : 1
+		bs.pieces[i] = {alive = true, size = size, hp = bt.hp[size], pos = {x, bs.floor - r - bt.drop_high - f32(i) * 1.5}, phase = .Air, face = face, eye = face}
+	}
+	note_input(s, "boss: Saggy drops in (%v x%v)", size, n)
 }
 
 // A splat in the fight (or a restart): back to Big, waiting past the gate.
@@ -116,6 +135,7 @@ boss_reset :: proc(s: ^State) {
 	bs := &s.boss
 	if bs.cleared do return
 	bs.started, bs.pieces, bs.time = false, {}, 0
+	if !s.tuning.boss.keep_stage do bs.stage = .Big
 }
 
 boss_tick :: proc(s: ^State, dt: f32) {
@@ -133,6 +153,9 @@ boss_tick :: proc(s: ^State, dt: f32) {
 		return
 	}
 	bs.time += dt
+	if down_dash(s) do bs.diving = true
+	if s.ball.grounded || s.ball.form != .Ball || s.ball.dash_t > 0 && s.ball.dash_dir.y <= 0.5 do bs.diving = false
+	thump_magnet(s, dt)
 	alive := 0
 	for &p in bs.pieces {
 		if !p.alive do continue
@@ -144,6 +167,31 @@ boss_tick :: proc(s: ^State, dt: f32) {
 		buzz(s, .Fanfare, 1)
 		note_input(s, "boss: beaten in %.1f s", bs.time)
 	}
+}
+
+// A downward air dash (SW, SE; Mark: they thump him too).
+down_dash :: proc(s: ^State) -> bool {
+	b := &s.ball
+	return b.dash_t > 0 && !b.grounded && b.dash_dir.y > 0.5 && s.tuning.kick.dash_hits
+}
+
+// The thump's aim assist: falling in a thump over a piece (Big or
+// Medium), you're drawn onto its middle, so a thump that's close counts.
+@(private = "file")
+thump_magnet :: proc(s: ^State, dt: f32) {
+	b := &s.ball
+	bt := &s.tuning.boss
+	if !(b.thump || s.boss.diving) || bt.thump_magnet <= 0 do return
+	best: ^Boss_Piece
+	for &p in s.boss.pieces {
+		if !p.alive || p.size == .Small || p.pos.y < b.pos.y do continue
+		dx := abs(p.pos.x - b.pos.x)
+		if dx > bt.radius[p.size] + bt.thump_magnet do continue
+		if best == nil || dx < abs(best.pos.x - b.pos.x) do best = &p
+	}
+	if best == nil do return
+	b.pos.x += (best.pos.x - b.pos.x) * min(12 * dt, 1)
+	b.vel.x = 0
 }
 
 @(private = "file")
@@ -191,6 +239,7 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 		if p.t <= 0 && p.ground {
 			// Toward Squishy, unless the wall's right there.
 			p.face = s.ball.pos.x < p.pos.x ? -1 : 1
+			if p.size == .Small && bt.small_flee do p.face = -p.face // (scared: away from you)
 			room := p.face < 0 ? p.pos.x - r - bs.x0 : bs.x1 - r - p.pos.x
 			if room < 0.5 do p.face = -p.face
 			p.phase, p.t = .Windup, bt.windup[p.size]
@@ -227,8 +276,8 @@ piece_touch :: proc(s: ^State, p: ^Boss_Piece) {
 	n := v / d
 	p.contact_cd = bt.contact_cd
 	above := n.y < -0.5
-	if b.thump {
-		b.thump = false
+	if b.thump || (s.boss.diving && p.size != .Small) {
+		b.thump, b.dash_t, s.boss.diving = false, 0, false
 		middle := abs(b.pos.x - p.pos.x) <= r * bt.middle
 		if above && (middle || p.size == .Small) {
 			boss_hurt(s, p, {0, 1})
@@ -321,8 +370,24 @@ boss_hurt :: proc(s: ^State, p: ^Boss_Piece, dir: Vec2) {
 		}
 	}
 	s.life.mercy_t = max(s.life.mercy_t, bt.split_mercy)
+	s.life.wounds = max(s.life.wounds - bt.split_heal, 0)
+	if next > s.boss.stage do s.boss.stage = next
 	impact(s, .Kill, old.pos, dir)
 	note_input(s, "boss: split into 2 %v", next)
+}
+
+// A thump landed on the floor (thump_land): Smalls this close pop, like
+// any enemy near a thump (Big and Medium only take one on the middle).
+boss_thump_land :: proc(s: ^State) {
+	bs := &s.boss
+	if !bs.on || !bs.started || bs.cleared do return
+	kt := &s.tuning.kick
+	for &p in bs.pieces {
+		if !p.alive || p.size != .Small do continue
+		gap := linalg.length(p.pos - s.ball.pos) - ball_radius(s) - boss_radius(s, p)
+		if gap > kt.thump_radius do continue
+		boss_hurt(s, &p, linalg.normalize0(p.pos - s.ball.pos + {0, -0.5}))
+	}
 }
 
 // A kick's target among the pieces (like find_enemy): the nearest in the

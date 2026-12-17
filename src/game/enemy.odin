@@ -298,6 +298,7 @@ thump_land :: proc(s: ^State) {
 	buzz(s, .Thump_Land)
 	impact(s, .Thump, s.ball.pos)
 	if kt.thump_radius <= 0 do return
+	boss_thump_land(s) // (Smalls close by pop too)
 	for &e, i in s.enemies {
 		if !e.alive || e.fish || e.spiked && !kt.thump_hits_spiked do continue
 		gap := linalg.length(e.pos - s.ball.pos) - ball_radius(s) - s.tuning.enemy.radius
