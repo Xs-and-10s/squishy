@@ -9,10 +9,18 @@ options:
   deploymentTarget:
     iOS: "17.4"                           # Odin dev-2026-12 default minimum for iOS
   createIntermediateGroups: true
+  # Written as LastUpgradeCheck (project) and LastUpgradeVersion (scheme), so
+  # Xcode doesn't flag a freshly generated project as needing an upgrade.
+  xcodeVersion: "26.4"
 
 settings:
   base:
     DEVELOPMENT_TEAM: 7NZCR64534          # Apple team id, for device builds (same as lostlink)
+    # Xcode 26's "Update to recommended settings". Baked in here because
+    # `xcodegen generate` throws away whatever Xcode writes. No Swift in the
+    # app, so both only silence the warning.
+    ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOL_EXTENSIONS: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
 
 targets:
   Squishy:
