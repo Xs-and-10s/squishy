@@ -68,6 +68,7 @@ Run :: struct {
 	title_song: int,      // the title's theme (title_tune; Mark tries them, 2026-12-16)
 	hush:      f32,       // s of steady frames since the title opened (its theme waits out a hush: music.odin)
 	launched:  bool,      // the title's been left once (its first hush, at launch, is longer)
+	quit_tune: int,       // quit to the title: the run's tune, which ends on a chord (0: none)
 	song_at:   f64,       // frame_time the theme last changed (its name shows)
 	splats:    int,       // this run's
 	// The run report (the end screen): where the time went and where the
@@ -99,6 +100,12 @@ MENU_GAP :: 14 // pt
 // the seed given).
 open_title :: proc(s: ^State, seed: Maybe(u32) = nil) {
 	if v, ok := seed.?; ok do s.level.seed = v
+	// Quit from a run: its tune ends on a chord as the title comes up
+	// (music.odin), like the title's own ending into a run.
+	s.run.quit_tune = 0
+	if s.level.on {
+		if tune, level := music_bed(s); level > 0 do s.run.quit_tune = tune
+	}
 	s.level.on = false
 	s.run.stage = true
 	s.enemies = {}
@@ -115,6 +122,7 @@ open_title :: proc(s: ^State, seed: Maybe(u32) = nil) {
 begin_run :: proc(s: ^State, seed: u32) {
 	s.run.stage = false
 	s.run.demo = {} // (the title's way out is over: menus take touches again)
+	s.run.quit_tune = 0
 	s.key_move = 0
 	start_level(s, seed)
 	s.run.splats = 0

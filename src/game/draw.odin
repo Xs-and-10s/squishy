@@ -54,6 +54,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_bits(r, s)
 	draw_impact_rings(r, s)
 	draw_trail(r, s) // (flair.odin)
+	draw_vortices(r, s, false) // (water.odin: the hollow and the eye, under Squishy)
 	if !s.life.dying {
 		draw_hang_glow(r, s)
 		c, rad, _ := ball_look(s)
@@ -68,6 +69,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_splat(r, s)
 	if !s.run.stage && s.room.water_n > 0 {
 		draw_water(r, s)
+		draw_vortices(r, s, true) // (their arms and foam, over the water's tint)
 		// Rock stays rock under the water (the water tints what swims in
 		// it, not the lake's walls).
 		draw_solids(r, s)
@@ -208,8 +210,13 @@ draw_wall_hints :: proc(r: ^sdl.Renderer, s: ^State) {
 	sd := f32(side)
 	k := px_per_u(s)
 	c := world_to_px(s, s.ball.pos)
-	col := [4]f32{0.85, 0.95, 1, 0.35}
-	w := max(k * 0.06, 2)
+	// Bright, on a dark plate, with a dark edge (Mark, 2026-12-17: the
+	// faint white was lost on the Meadow's pale sky), breathing a little
+	// so the eye goes to it.
+	glow := 0.85 + 0.15 * math.sin(f32(s.frame_time) * 5)
+	col := [4]f32{1, 1, 1, glow}
+	edge := [4]f32{0.04, 0.08, 0.16, 0.9}
+	w := max(k * 0.08, 3)
 	arrow :: proc(r: ^sdl.Renderer, a, d: Vec2, len, w: f32, col: [4]f32) {
 		b := a + d * len
 		thick_line(r, a, b, w, col)
@@ -217,19 +224,33 @@ draw_wall_hints :: proc(r: ^sdl.Renderer, s: ^State) {
 		thick_line(r, b, b - d * len * 0.35 + side * len * 0.25, w, col)
 		thick_line(r, b, b - d * len * 0.35 - side * len * 0.25, w, col)
 	}
+	// An arrow with its word under it: a plate, the dark edge, then the
+	// bright stroke.
+	hint :: proc(r: ^sdl.Renderer, s: ^State, a, d: Vec2, size, w: f32, word: cstring, tx, ty: f32, col, edge: [4]f32) {
+		ts := text_scale(s) * 8
+		n := f32(len(string(word)))
+		lo := Vec2{min(a.x, a.x + d.x * size, tx) - size * 0.35, min(a.y, a.y + d.y * size) - size * 0.35}
+		hi := Vec2{max(a.x, a.x + d.x * size, tx + n * ts) + size * 0.35, ty + ts + size * 0.2}
+		fill_rect(r, lo, hi - lo, {0.04, 0.08, 0.16, 0.45 * col.a})
+		o := max(w * 0.45, 1.5)
+		for off in ([4]Vec2{{o, 0}, {-o, 0}, {0, o}, {0, -o}}) {
+			arrow(r, a + off, d, size, w, edge)
+			text(r, s, tx + off.x, ty + off.y, word, edge)
+		}
+		arrow(r, a, d, size, w, col)
+		text(r, s, tx, ty, word, col)
+	}
 	// Stacked on the open side, each labelled underneath.
 	ts := text_scale(s) * 8 // px per character
 	// Climb: a swipe up (or S); with kick.up_climbs off, only S, so the
 	// arrow points down.
-	base := c + {-sd * 1.3 * k, -1.6 * k}
-	if s.tuning.kick.up_climbs do arrow(r, base + {0, 0.8 * k}, {0, -1}, 0.8 * k, w, col)
-	else do arrow(r, base, {0, 1}, 0.8 * k, w, col)
-	text(r, s, base.x - 2.5 * ts, base.y + 0.9 * k, "climb", col)
+	base := c + {-sd * 1.7 * k, -1.6 * k}
+	if s.tuning.kick.up_climbs do hint(r, s, base + {0, 0.8 * k}, {0, -1}, 0.8 * k, w, "climb", base.x - 2.5 * ts, base.y + 0.9 * k, col, edge)
+	else do hint(r, s, base, {0, 1}, 0.8 * k, w, "climb", base.x - 2.5 * ts, base.y + 0.9 * k, col, edge)
 	if s.ball.grounded do return // (on the ground: climb, by jumping up it; the leap is for the air)
-	base2 := base + {0, 1.9 * k}
+	base2 := base + {0, 2.1 * k}
 	d2 := linalg.normalize(Vec2{sd, 1})
-	arrow(r, base2 - d2 * 0.4 * k, d2, 0.8 * k, w, col)
-	text(r, s, base2.x - 2 * ts, base2.y + 0.7 * k, "leap", col)
+	hint(r, s, base2 - d2 * 0.4 * k, d2, 0.8 * k, w, "leap", base2.x - 2 * ts, base2.y + 0.7 * k, col, edge)
 }
 
 draw_winds :: proc(r: ^sdl.Renderer, s: ^State) {

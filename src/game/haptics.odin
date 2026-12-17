@@ -76,6 +76,7 @@ Buzz :: enum u8 {
 	Stem_Up,      // a Lollipop's stem springs up after the win (scale = 1/3, 2/3, 1)
 	Boss_Thump,   // a thump goes into Saggy (scale: 1 Big, 0.6 Medium): a heavy hit and a deep rumble
 	Boss_Wave,    // his landing's shockwave runs close by you: a low rumble
+	Vortex_Caught, // a vortex's eye takes Squishy: a gulp, then it spins him (water.odin)
 }
 
 // One tap or buzz, at strength.
@@ -237,6 +238,10 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 		haptic(s, 0.6, 0.05, 0.14 + 0.12 * k, 0.15)
 	case .Boss_Wave:
 		haptic(s, 0.45, 0.1, 0, 0.12)
+	case .Vortex_Caught:
+		// Grabbed: a soft thud, then a churning rumble.
+		haptic(s, 0.7, 0.3)
+		haptic(s, 0.45, 0.1, 0.05, 0.3)
 	case .Stem_Up:
 		haptic(s, 0.3 + 0.3 * k, 0.8)
 	case .Pierce:

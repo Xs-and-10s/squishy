@@ -236,21 +236,62 @@ draw_windows :: proc(r: ^sdl.Renderer, s: ^State, base, par, a: f32) {
 	}
 }
 
+// Clouds (Mark, 2026-12-17: the old ones, a few circles on a bar, looked
+// poor up close): two layers, far ones small, pale and slow, near ones
+// bigger. Each its own shape from a hash: a row of puffs, biggest in the
+// middle, on a flat bottom, with a shaded underside (the puffs again, in
+// the shade color, a little lower) and a bright rim on top.
 draw_clouds :: proc(r: ^sdl.Renderer, s: ^State, a: f32) {
 	k := px_per_u(s)
 	w, h := s.screen.x, s.screen.y
 	t := f32(s.world_time)
-	span := w + 16 * k
-	for i in 0 ..< 6 {
-		x := spark_rand(i + 700) * span - s.camera.x * 0.08 * k + t * k * 0.3 * (0.5 + spark_rand(i + 701))
-		x = math.mod(math.mod(x, span) + span, span) - 8 * k
-		y := h * (0.08 + 0.3 * spark_rand(i + 702))
-		size := (2 + 2 * spark_rand(i + 703)) * k
-		col := [4]f32{1, 1, 1, a * 0.75}
-		disc_fill(r, {x, y}, size * 0.55, col)
-		disc_fill(r, {x + size * 0.55, y + size * 0.12}, size * 0.42, col)
-		disc_fill(r, {x - size * 0.5, y + size * 0.15}, size * 0.38, col)
-		fill_rect(r, {x - size * 0.8, y + size * 0.1}, {size * 1.75, size * 0.42}, col)
+	for i in 0 ..< 9 {
+		near := i >= 4 // (4 far, 5 near)
+		seed := i * 37 + 700
+		size := (near ? 3 + 1.6 * spark_rand(seed + 3) : 1.6 + 1 * spark_rand(seed + 3)) * k // its width
+		par: f32 = near ? 0.1 : 0.05
+		span := w + 10 * k
+		// (Spread out along its layer, a little jitter: they don't pile up.)
+		slot := near ? f32(i - 4) / 5 : f32(i) / 4
+		x := (slot + 0.15 * spark_rand(seed)) * span - s.camera.x * par * k + t * k * (near ? 0.35 : 0.15) * (0.6 + 0.8 * spark_rand(seed + 1))
+		x = math.mod(math.mod(x, span) + span, span) - 5 * k
+		y := h * (near ? 0.24 + 0.12 * spark_rand(seed + 2) : 0.17 + 0.08 * spark_rand(seed + 2)) // (under the HUD)
+		alpha := a * (near ? 0.95 : 0.6)
+		lit := [4]f32{0.93, 0.95, 0.99, alpha}
+		shade := near ? [4]f32{0.8, 0.86, 0.95, alpha} : [4]f32{0.82, 0.88, 0.97, alpha}
+		rim := [4]f32{1, 1, 1, alpha}
+		// The puffs: a row of n along the bottom, alternating big and
+		// small, and a row of fewer on top of them (a cauliflower top),
+		// the biggest in the middle.
+		n := 4 + int(spark_rand(seed + 4) * 3)
+		Puff :: struct {c: Vec2, r: f32}
+		puffs: [12]Puff
+		m := 0
+		for j in 0 ..< n {
+			f := (f32(j) + 0.5) / f32(n) // 0..1 across
+			bell := math.sin(f * math.PI)
+			rad := size * (0.1 + 0.08 * bell + 0.04 * spark_rand(seed + 10 + j)) * (j % 2 == 0 ? 1 : 0.8)
+			px := x + (f - 0.5) * size * 0.88 + (spark_rand(seed + 20 + j) - 0.5) * size * 0.05
+			puffs[m] = {{px, y - rad * 0.5}, rad}
+			m += 1
+		}
+		for j in 0 ..< n - 2 {
+			f := (f32(j) + 1) / f32(n - 1)
+			bell := math.sin(f * math.PI)
+			rad := size * (0.1 + 0.1 * bell + 0.04 * spark_rand(seed + 30 + j))
+			px := x + (f - 0.5) * size * 0.7 + (spark_rand(seed + 40 + j) - 0.5) * size * 0.08
+			puffs[m] = {{px, y - size * (0.12 + 0.1 * bell) - rad * 0.3}, rad}
+			m += 1
+		}
+		n = m
+		bottom := y + size * 0.06
+		// The underside: puffs and the flat bottom, in shade.
+		for p in puffs[:n] do disc_fill(r, p.c + {0, size * 0.05}, p.r, shade)
+		fill_rect(r, {x - size * 0.48, y - size * 0.06}, {size * 0.96, bottom - y + size * 0.06}, shade)
+		// The lit top: the same puffs a little smaller and higher.
+		for p in puffs[:n] do disc_fill(r, p.c - {0, size * 0.04}, p.r * 0.86, lit)
+		// A bright rim on the biggest puffs' tops (sunlit edge).
+		for p in puffs[:n] do if p.r > size * 0.17 do disc_fill(r, p.c - {p.r * 0.25, p.r * 0.4}, p.r * 0.4, rim)
 	}
 }
 

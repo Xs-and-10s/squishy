@@ -720,7 +720,7 @@ CHUNKS := [?]Chunk {
 		lake_room(c)
 		cb_solid(c, {4, -40, 24, 40 + DOOR_TOP})
 		cb_solid(c, {4, DOOR_TOP + DOOR_H, 24, LAKE_BED - DOOR_TOP - DOOR_H})
-		cb_flow(c, {kind = .Vortex, area = {DOOR_VX - 4, DOOR_TOP + DOOR_H * 0.5 - 4, 8, 8}, spin = DOOR_SPIN, core = 1.5, inflow = DOOR_PULL})
+		cb_flow(c, {kind = .Vortex, area = {DOOR_VX - DOOR_REACH, DOOR_TOP + DOOR_H * 0.5 - DOOR_REACH, DOOR_REACH * 2, DOOR_REACH * 2}, spin = DOOR_SPIN, core = 1.8, inflow = DOOR_PULL})
 		cb_solid(c, {21, DOOR_TOP, 2, 1.5}) // the doorway: a wall with a gap in its middle
 		cb_solid(c, {21, DOOR_TOP + DOOR_H - 1.5, 2, 1.5})
 	}},
@@ -1057,7 +1057,8 @@ NIBBLY_TOP :: 20 // y of the Nibbly tunnel's roof (it's 2 u high)
 DOOR_TOP :: 15 // y of the vortex door corridor's roof...
 DOOR_H :: 6 // ...and its height
 DOOR_VX :: 12 // x of its vortex's middle
-DOOR_PULL :: 8 // u/s its vortex draws you in...
+DOOR_REACH :: 6 // u: its vortex's reach (Mark swam straight through the 4 u one)...
+DOOR_PULL :: 10 // u/s ...it draws you in this fast...
 DOOR_SPIN :: 0 // ...and turns you round (slow: it holds you, it doesn't fling you on)
 HATCH_CYCLE :: 0.1 // s (world) of the hatch's blink: shut, then open...
 HATCH_SHUT :: 0.6 // ...for this much of it (0.06 s shut, 0.04 s open: 0.5 s and 0.33 s in a Hang Tap)

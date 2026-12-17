@@ -22,8 +22,9 @@ Platforms with a behavior (the first batch of platform types):
   strong floor three rows deep is three thumps (thump, pop, Hang Tap,
   thump). Weak (plain) breakables let an attack plow through every block
   in its path while it lasts.
-- Slick (glazed wet stone): solid, but its sides aren't walls: no wall
-  slide, wall jumps, wall bounces or wall aids. Teach spots use it so a
+- Slick (a waterfall over stone; Mark picked it, 2026-12-17, so it shows
+  why): solid, but its sides aren't walls: no wall slide, wall jumps,
+  wall bounces or wall aids. Teach spots use it so a
   cliff can't be climbed past the lesson.
 - Floating ice (Ice with hits): cracks when hit N or S the same ways, and
   breaks on the last hit (3). Ice on the ground never breaks.
@@ -59,7 +60,7 @@ Room.live holds the solids and blocks that are there right now.
 Block_Kind :: enum {
 	Breakable,
 	Strong,  // banded stone: breaks one block per hit, ends the attack and pops you back
-	Slick,   // glazed wet stone: solid, but no wall slide, wall jumps or wall bounces on its sides
+	Slick,   // a waterfall over stone: solid, but no wall slide, wall jumps or wall bounces on its sides
 	Crystal, // shock crystal (yellow glass): solid; only a Shock breaks it (it hums and brightens while one charges)
 	Crumble, // cracked stone: shakes, then falls for good (back when you respawn)
 	Cloud,   // top only (jump up through): wobbles, poofs away, comes back
@@ -299,7 +300,8 @@ attack_dir :: proc(s: ^State) -> (dir: Vec2, ok: bool) {
 // plow on through), wakes crumbling ones you stand on, bounces you off
 // springs, and notes ice underfoot. Returns how many contacts remain
 // (broken blocks' contacts are dropped).
-block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2, attack: bool) -> int {
+// moved: where the ball got to before the collision pushed it back.
+block_contacts :: proc(s: ^State, contacts: []Contact, before, moved: Vec2, adir: Vec2, attack: bool) -> int {
 	b := &s.ball
 	bt := &s.tuning.blocks
 	b.on_ice = false
@@ -423,8 +425,11 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 		refresh_air_moves(s)
 		look_impact(&s.look, -adir, 14, s.tuning.look)
 	} else if broke && !bounced {
-		// Through it, at the speed you had.
+		// Through it, at the speed you had, and the way you'd have gone
+		// (the collision's push back out along the attack is undone: it
+		// cost a few frames a short step, a hitch thumping down a pit).
 		b.vel = before
+		b.pos += adir * max(linalg.dot(moved - b.pos, adir), 0)
 	}
 	return n
 }
@@ -581,22 +586,7 @@ draw_blocks :: proc(r: ^sdl.Renderer, s: ^State) {
 		case .Slick:
 			p := world_to_px(s, {rect.x, rect.y})
 			size := Vec2{rect.w, rect.h} * k
-			// Glazed wet stone: dark teal with diagonal gloss streaks that
-			// drift down (the water on it), and a bright wet edge each side.
-			fill_rect(r, p, size, SLICK)
-			edge := max(k * 0.07, line)
-			fill_rect(r, p, {edge, size.y}, {0.55, 0.78, 0.85, 0.9})
-			fill_rect(r, p + {size.x - edge, 0}, {edge, size.y}, {0.55, 0.78, 0.85, 0.9})
-			STREAK :: 1.6 // u between streaks
-			off := math.mod(t * 0.6, STREAK)
-			for y := -STREAK + off; y < rect.h; y += STREAK {
-				for x: f32 = 0.2; x < rect.w; x += 1.2 {
-					a := Vec2{rect.x + x, rect.y + y}
-					bb := a + {0.5, 0.5}
-					if a.y < rect.y || bb.y > rect.y + rect.h || bb.x > rect.x + rect.w do continue
-					thick_line(r, world_to_px(s, a), world_to_px(s, bb), max(line, k * 0.05), {0.6, 0.85, 0.92, 0.35})
-				}
-			}
+			draw_waterfall(r, s, rect, p, size)
 		case .Crumble:
 			if b.gone do continue // (its pieces are shards)
 			shake: Vec2
@@ -810,4 +800,66 @@ draw_crystal :: proc(r: ^sdl.Renderer, s: ^State, rect: Rect, i: int) {
 	c := p + size * 0.5
 	bolt(r, c + {-size.x * 0.25, -size.y * 0.35}, c + {size.x * 0.25, size.y * 0.35}, 3, i, 0.25, max(k * 0.06, thin_line(s)), {1, 1, 1, 0.45 + 0.5 * g})
 	if g > 0 do soft_ellipse(r, c, {size.x * (0.8 + 0.4 * g), 0}, {0, size.y * (0.8 + 0.4 * g)}, {1, 0.95, 0.5, 0.25 * g}, {1, 0.95, 0.5, 0})
+}
+
+// A slick block: a waterfall pouring down a stone face (Mark, 2026-12-17:
+// the glazed stone didn't say why you can't climb it; water rushing down
+// it washes you off). A sheet of water a little wider than the stone,
+// streaks racing down it, a curl over the lip, and where it lands on
+// something, boiling foam; where it ends in the air, it spills on as a
+// thinning curtain of drops. Spray flicks off both faces.
+draw_waterfall :: proc(r: ^sdl.Renderer, s: ^State, rect: Rect, p, size: Vec2) {
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	line := max(thin_line(s), k * 0.05)
+	SHEET :: 0.15 // u the water stands proud of the stone each side
+	fill_rect(r, p, size, SLICK)
+	fill_rect(r, p - {k * SHEET, 0}, size + {k * SHEET * 2, 0}, {0.3, 0.6, 0.9, 0.85})
+	// Streaks racing down, each lane its own speed.
+	for x: f32 = 0.08; x < rect.w + SHEET * 2 - 0.05; x += 0.22 {
+		n := int((rect.x + x) * 100)
+		sp := 7 + 4 * spark_rand(n)
+		for j in 0 ..< int(rect.h / 1.8) + 1 {
+			y := math.mod(t * sp + f32(j) * 1.8 + spark_rand(n + j) * 1.8, max(rect.h, 0.1))
+			l := 0.5 + 0.6 * spark_rand(n + j + 1)
+			a := Vec2{rect.x - SHEET + x, rect.y + y}
+			b := Vec2{a.x, min(a.y + l, rect.y + rect.h)}
+			thick_line(r, world_to_px(s, a), world_to_px(s, b), line, {0.85, 0.95, 1, 0.75})
+		}
+	}
+	// The curl over the lip.
+	fill_rect(r, p - {k * (SHEET + 0.05), k * 0.12}, {size.x + k * (SHEET + 0.05) * 2, k * 0.22}, {0.75, 0.9, 1, 1})
+	bottom := rect.y + rect.h
+	landed := false
+	for q in s.room.live[:s.room.live_n] {
+		if q == rect do continue
+		if q.y <= bottom + 0.05 && q.y + q.h > bottom + 0.05 && q.x < rect.x + rect.w && q.x + q.w > rect.x {
+			landed = true
+			break
+		}
+	}
+	if landed {
+		// Foam boiling where it lands.
+		for i in 0 ..< 7 {
+			fx := rect.x - 0.3 + (rect.w + 0.6) * f32(i) / 6
+			bob := 0.12 * math.sin(t * 9 + f32(i) * 2.1)
+			disc_fill(r, world_to_px(s, {fx, bottom - 0.15 + bob}), k * (0.22 + 0.08 * spark_rand(i)), {0.95, 0.98, 1, 0.95})
+		}
+	} else {
+		// Off the end into the air: a curtain of drops, thinning as it falls.
+		for i in 0 ..< 14 {
+			ph := math.mod(t * 1.6 + spark_rand(i * 7), 1)
+			x := rect.x - SHEET + (rect.w + SHEET * 2) * spark_rand(i * 3 + 1)
+			q := Vec2{x, bottom + ph * 2.5}
+			disc_fill(r, world_to_px(s, q), k * 0.07, {0.8, 0.93, 1, 0.85 * (1 - ph)})
+		}
+	}
+	// Spray flicking off the faces.
+	for i in 0 ..< 8 {
+		ph := math.mod(t * 1.3 + spark_rand(i * 3), 1)
+		side: f32 = i % 2 == 0 ? -1 : 1
+		x := side < 0 ? rect.x - SHEET : rect.x + rect.w + SHEET
+		q := Vec2{x + side * ph * 0.6, rect.y + rect.h * spark_rand(i * 5) + ph * 1.2}
+		if q.y < bottom do disc_fill(r, world_to_px(s, q), k * 0.06, {0.85, 0.95, 1, 0.8 * (1 - ph)})
+	}
 }

@@ -45,8 +45,8 @@ sound_tick :: proc(s: ^State) {
 	tune, level := music_bed(s)
 	bed.tune, bed.music = f32(tune), level
 	bed.music_fade = music_fade(s)
-	bed.music_end = s.run.mode == .Title && s.run.demo.exiting
-	bed.music_cut = s.run.mode == .Title // (after its hush: from the top, full)
+	bed.music_end = s.run.mode == .Title && (s.run.demo.exiting || quitting(s))
+	bed.music_cut = s.run.mode == .Title && !quitting(s) // (after its hush: from the top, full)
 	if hurrying(s) do bed.tempo = s.tuning.logic.hurry_tempo
 	if on, tempo, end, _ := boss_music(s); on {
 		// The fight's steps (they multiply with the hurry-up), and its end;
@@ -72,6 +72,13 @@ sound_tick :: proc(s: ^State) {
 		if b.form == .Disc do bed.air = min(bed.air * 1.4 + 0.1, 1)
 	}
 	if b.in_water do bed.water = 1
+	if b.in_water && !s.life.dying {
+		for f in s.room.flows[:s.room.flow_n] do if f.kind == .Vortex && f.blow <= 0 {
+			rim := f.area.w * 0.5 + 2
+			bed.vortex = max(bed.vortex, clamp(1 - linalg.length(b.pos - vortex_center(f)) / rim, 0, 1) * 0.7)
+		}
+		if b.vortex > 0 do bed.vortex = 1
+	}
 	// Rain: loudest in it, fading out with distance (from where you are).
 	for k in s.room.blocks[:s.room.block_n] {
 		if k.kind != .Storm || k.t <= 0 do continue
@@ -347,6 +354,11 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		// The shockwave rushing by: a muddy whoosh.
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.3, gain = 0.3, lp = 900, attack = 0.08, curve = 1.5})
 		v(sy, {wave = .Sine, f0 = 65, f1 = 45, dur = 0.25, gain = 0.3, attack = 0.04})
+	case .Vortex_Caught:
+		// Swallowed: a deep gulp sliding down and a rush of churning water.
+		v(sy, {wave = .Sine, f0 = 300, f1 = 70, dur = 0.3, gain = 0.4, wobble = 0.15, wobble_hz = 9})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.5, gain = 0.3, lp = 700, attack = 0.05, curve = 1.6})
+		v(sy, {wave = .Sine, f0 = 140, f1 = 520, dur = 0.12, gain = 0.15, delay = 0.22, wobble = 0.1, wobble_hz = 20})
 	case .Pierce:
 		// Tearing through: a ripping growl (low-passed saw harmonics, so a
 		// phone speaker hears it) and a torn-air hiss.

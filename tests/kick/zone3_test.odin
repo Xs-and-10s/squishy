@@ -221,3 +221,51 @@ zone3_crystals :: proc(t: ^testing.T) {
 	for q in s.room.blocks[:s.room.block_n] do if q.kind == .Crystal && q.gone do broken += 1
 	testing.expect(t, broken == n, "a Shock breaks them all")
 }
+
+// Mark swam straight through the vortex (2026-12-17): darting with chained
+// strokes as fast as they come, along the middle or hugging either wall,
+// it still catches you, and once it has you strokes do nothing.
+@(test)
+zone3_vortex_no_darting_past :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for y in ([]f32{game.DOOR_TOP + 0.6, game.DOOR_TOP + game.DOOR_H * 0.5, game.DOOR_TOP + game.DOOR_H - 0.6}) {
+		x0, y0 := teach_with(s, "vortex door")
+		s.ball.pos, s.ball.vel = {x0 + 5, y0 + y}, {}
+		caught := false
+		for _ in 0 ..< 480 {
+			if s.life.dying do break
+			s.key_move = 1
+			if s.ball.stroke_cd == 0 do game.handle_gesture(s, {kind = .Swipe, dir = {1, 0}, len = 1000})
+			game.tick(s, DT)
+			if s.ball.vortex > 0 do caught = true
+			if s.ball.pos.x > x0 + 24 do break
+		}
+		s.key_move = 0
+		testing.expectf(t, caught && s.ball.pos.x < x0 + 21, "darting along y %v: caught, not through (at %v)", y, s.ball.pos - {x0, y0})
+	}
+}
+
+// Caught, a Shock blasts you out the way you came in: on through the door.
+@(test)
+zone3_vortex_shock_shoots_through :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	x0, y0 := teach_with(s, "vortex door")
+	s.ball.pos, s.ball.vel = {x0 + 7, y0 + game.DOOR_TOP + game.DOOR_H * 0.5}, {4, 0}
+	for _ in 0 ..< 120 {
+		game.tick(s, DT)
+		if s.ball.vortex > 0 do break
+	}
+	if !testing.expect(t, s.ball.vortex > 0, "caught") do return
+	for _ in 0 ..< 30 do game.tick(s, DT)
+	testing.expect(t, game.shock(s), "a Shock")
+	through := false
+	s.key_move = 1 // (and on: swimming)
+	defer s.key_move = 0
+	for _ in 0 ..< 120 {
+		game.tick(s, DT)
+		if s.ball.pos.x > x0 + 23.5 do through = true
+	}
+	testing.expectf(t, through && !s.life.dying && s.ball.vortex == 0, "shot out through the door (at %v)", s.ball.pos - {x0, y0})
+}
