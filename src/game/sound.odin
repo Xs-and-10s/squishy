@@ -44,6 +44,7 @@ sound_tick :: proc(s: ^State) {
 	if !s.tuning.sounds do return
 	tune, level := music_bed(s)
 	bed.tune, bed.music = f32(tune), level
+	bed.music_fade = music_fade(s)
 	if hurrying(s) do bed.tempo = s.tuning.logic.hurry_tempo
 	if s.life.dying {
 		// The splat's own sounds only (the fly back is a whoosh).

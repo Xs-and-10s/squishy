@@ -34,6 +34,28 @@ main :: proc() {
 	game.synth_init(sy, t)
 	gap := game.SYNTH_RATE * 9 / 10
 	samples: [dynamic]i16
+	if len(os.args) > 3 && os.args[3] == "handoff" {
+		// The title theme 8 s, a tap (his 1.5 s way out), then the run's
+		// first 8 s: the music's handoff as the game plays it.
+		tenth := make([]f32, game.SYNTH_RATE / 10)
+		title := f32(game.title_tune(0))
+		run :: proc(sy: ^game.Synth, buf: []f32, samples: ^[dynamic]i16, n: int) {
+			for _ in 0 ..< n {
+				game.synth_render(sy, buf)
+				for x in buf do append(samples, i16(clamp(x, -1, 1) * 32767))
+			}
+		}
+		sy.bed = {tune = title, music = 0.7}
+		run(sy, tenth, &samples, 80)
+		sy.bed = {tune = title, music = 0, music_fade = game.TITLE_FADE_OUT / 0.7}
+		run(sy, tenth, &samples, int(game.DEMO_EXIT_T * 10))
+		sy.bed = {tune = f32(game.Zone.Meadow), music = 1, music_fade = game.RUN_FADE_IN}
+		run(sy, tenth, &samples, 6)
+		sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
+		run(sy, tenth, &samples, 74)
+		write_wav(out, samples[:])
+		return
+	}
 	if len(os.args) > 5 && os.args[3] == "title" {
 		n, _ := strconv.parse_int(os.args[4])
 		secs, _ := strconv.parse_int(os.args[5])

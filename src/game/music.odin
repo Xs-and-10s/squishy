@@ -414,12 +414,27 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	return out
 }
 
+// The title to the run, smooth but tight (Mark, 2026-12-16: the old slow
+// fade out and in took ~4 s past the tap). Tapped to play, the title theme
+// fades out in a straight line over his way out (DEMO_EXIT_T), silent just
+// as the run starts; then the Meadow's tune starts on its downbeat and
+// comes up in a moment. Elsewhere: the usual slow ease (0).
+TITLE_FADE_OUT :: 1.35 // s for the title theme's 0.7 to reach silence (< DEMO_EXIT_T)
+RUN_FADE_IN :: 0.25 // s for the run's tune to come up
+music_fade :: proc(s: ^State) -> f32 {
+	switch {
+	case s.run.mode == .Title && s.run.demo.exiting: return TITLE_FADE_OUT / 0.7
+	case s.run.mode == .Play && s.level.on && s.level.time < 0.6: return RUN_FADE_IN
+	}
+	return 0
+}
+
 // What the music should play now (sound_tick): the zone's tune, faded out
 // over a buffer between zones.
 music_bed :: proc(s: ^State) -> (tune: int, level: f32) {
 	switch {
 	case s.run.mode == .Title:
-		return title_tune(s.run.title_song), 0.7
+		return title_tune(s.run.title_song), s.run.demo.exiting ? 0 : 0.7
 	case !s.level.on:
 		return 0, 0
 	}

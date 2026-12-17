@@ -158,3 +158,25 @@ music_hurry_eases_from_a_bar_line :: proc(t: ^testing.T) {
 	for _ in 0 ..< 3000 do game.synth_render(sy, buf)
 	testing.expect_value(t, sy.music.tempo, 1)
 }
+
+// [music] Tapped to play, the title theme fades out over his way out and is
+// silent as the run starts; the Meadow's tune then starts at once and is
+// up within a moment (Mark, 2026-12-16: the old handoff took ~4 s).
+@(test)
+music_title_to_run_is_tight :: proc(t: ^testing.T) {
+	sy := new(game.Synth)
+	defer free(sy)
+	game.synth_init(sy, game.DEFAULT_TUNING.sound)
+	buf := make([]f32, game.SYNTH_RATE / 20)
+	defer delete(buf)
+	title := game.title_tune(0)
+	sy.bed = {tune = f32(title), music = 0.7}
+	for _ in 0 ..< 80 do game.synth_render(sy, buf) // 4 s: up
+	testing.expectf(t, sy.music.playing == title && sy.now.music > 0.65, "the title theme (%v)", sy.now.music)
+	sy.bed = {tune = f32(title), music = 0, music_fade = game.TITLE_FADE_OUT / 0.7} // tapped: his way out
+	for _ in 0 ..< int(game.DEMO_EXIT_T * 20) do game.synth_render(sy, buf)
+	testing.expectf(t, sy.now.music == 0, "silent as the run starts (%v)", sy.now.music)
+	sy.bed = {tune = f32(game.Zone.Meadow), music = 1, music_fade = game.RUN_FADE_IN} // the run
+	for _ in 0 ..< 6 do game.synth_render(sy, buf) // 0.3 s
+	testing.expectf(t, sy.music.playing == int(game.Zone.Meadow) && sy.now.music > 0.99, "the Meadow's, up in 0.3 s (%v)", sy.now.music)
+}

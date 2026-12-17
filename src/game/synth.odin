@@ -63,6 +63,7 @@ Sound_Bed :: struct {
 	music:    f32, // 0..1: the music's level (it fades slowly: music.odin)...
 	tune:     f32, // ...and which tune (an id: tune_song; changes only once faded out)
 	tempo:    f32, // the music's speed, times (0: 1; the hurry-up)
+	music_fade: f32, // s the music takes to fade all the way, in a straight line (0: the usual slow ease)
 }
 
 Synth :: struct {
@@ -189,7 +190,12 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		n.crystal += (b.crystal - n.crystal) * ease
 		// The music fades over ~1.5 s, and to silence first when the tune changes.
 		want_music := int(b.tune) == sy.music.playing ? b.music : 0
-		n.music += (want_music - n.music) * lp_k(0.35)
+		if b.music_fade > 0 {
+			// Tight (the title to the run): a straight line, to silence
+			// exactly, so the next tune starts on time.
+			d := dt / b.music_fade
+			n.music = want_music > n.music ? min(n.music + d, want_music) : max(n.music - d, want_music)
+		} else do n.music += (want_music - n.music) * lp_k(0.35)
 
 		mix: f32
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)
