@@ -197,6 +197,7 @@ State :: struct {
 	tick:        u64,
 	accumulator: f64,
 	frame_stats: Frame_Stats,
+	hitch:       Hitch_Log, // slow frames and lurches, with what was going on (hitch.odin; debug overlay)
 	display_hz:  f64, // the screen's refresh rate (the app sets it; 0 = unknown): frame times snap to it
 	frame_time:  f64,
 	world_time:  f64, // the world's clock: slows with the hang tap (world_scale)

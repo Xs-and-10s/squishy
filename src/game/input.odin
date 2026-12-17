@@ -267,6 +267,7 @@ Debug_Button :: enum {
 	Teach,   // cycle the teach aids (teach.odin): murals and ghost, murals, ghost, neither
 	Lights,  // flip the light map (look.lights, color.odin)
 	Boss,    // in the main run: to the storm arena's post, Saggy waiting past the gate
+	Lag,     // the hitch recorder's report to the clipboard (hitch.odin)
 }
 
 DEBUG_BUTTON_PT :: 44
@@ -287,6 +288,7 @@ debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	if b == .Lights do return {s.safe[0] + 72 + 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under TCH
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
+	if b == .Lag do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O (CRU's old place)
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
 	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
 	if b == .Tint do return {w - s.safe[2] - 5 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of RNG
@@ -318,6 +320,10 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 		buzz(s, .Spring) // a sound to hear it on
 		return
 	}
+	if b == .Lag {
+		hitch_copy(s)
+		return
+	}
 	if b == .Teach {
 		teach_cycle(s)
 		return
@@ -347,7 +353,7 @@ debug_press :: proc(s: ^State, b: Debug_Button) {
 	// Every finger starts over: a held move thumb is let go.
 	gestures.init(&s.recognizer, s.tuning.gestures)
 	switch b {
-	case .Tune, .Pixel, .Crush, .Ring, .Tint, .Juice, .Teach, .Lights:
+	case .Tune, .Pixel, .Crush, .Ring, .Tint, .Juice, .Teach, .Lights, .Lag:
 	case .Level:
 		begin_run(s, level_new_seed(s))
 	case .Zone:

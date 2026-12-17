@@ -1,0 +1,92 @@
+package kick_test
+
+import "core:strings"
+import "core:testing"
+
+import game "../../src/game"
+
+// One 60 Hz frame through the game, with the probe the app would send.
+hitch_step :: proc(s: ^game.State, dt: f64, p: game.Hitch_Probe = {}) {
+	game.update(s, dt)
+	q := p
+	q.dt = dt
+	q.ticks = s.frame_stats.last_ticks
+	game.hitch_frame(s, q)
+}
+
+// The hitch recorder (Mark, 2026-12-17): steady play records nothing; a
+// slow frame, a camera lurch and a jittered tick count are each recorded
+// with where and what; LAG's report has them; overlay off records nothing.
+@(test)
+hitch_recorder :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.start_level(s, game.MAIN_RUN)
+	s.display_hz = 60
+	s.key_move = 1
+	for _ in 0 ..< 240 do hitch_step(s, 1.0 / 60)
+	testing.expectf(t, s.hitch.total == 0, "steady rolling records nothing (%v: %v)", s.hitch.total, s.hitch.counts)
+
+	// A dropped frame, the update the slow part.
+	hitch_step(s, 3.0 / 60, {update = 40})
+	testing.expect_value(t, s.hitch.total, 1)
+	r := &s.hitch.hitches[0]
+	testing.expect(t, .Slow in r.kinds, "slow")
+	testing.expect_value(t, game.hitch_cause(r, 60), "update")
+	testing.expect(t, strings.contains(string(r.action[:r.action_n]), "ball"), "what he was doing")
+
+	// The camera lurches (as PR 54's fall look-down did).
+	for _ in 0 ..< 10 do hitch_step(s, 1.0 / 60)
+	n := s.hitch.total
+	s.camera.y += 0.6
+	hitch_step(s, 1.0 / 60)
+	testing.expectf(t, s.hitch.total == n + 1 && .Cam in s.hitch.hitches[n].kinds, "camera lurch (%v)", s.hitch.counts)
+
+	// A teleport (respawn, warp) is not a hitch.
+	for _ in 0 ..< 10 do hitch_step(s, 1.0 / 60)
+	n = s.hitch.total
+	s.ball.pos.x += 30
+	for _ in 0 ..< 5 do hitch_step(s, 1.0 / 60)
+	testing.expectf(t, s.hitch.counts[.Ball] == 0, "a warp isn't a ball jerk (%v)", s.hitch.counts)
+
+	// Uneven: a frame that ran 3 ticks at 60 Hz.
+	n = s.hitch.total
+	game.hitch_frame(s, {dt = 1.0 / 60, ticks = 3})
+	testing.expect(t, .Uneven in s.hitch.hitches[n].kinds, "uneven")
+
+	// The audio thread came late.
+	n = s.hitch.total
+	game.hitch_frame(s, {dt = 1.0 / 60, ticks = 2, feed_gap = 30, feed_buf = 5.3})
+	testing.expect(t, .Audio in s.hitch.hitches[n].kinds, "audio gap")
+
+	rep := game.hitch_report(s)
+	defer delete(rep)
+	testing.expect(t, strings.contains(rep, "SLOW(update)"), "report names the slow part")
+	testing.expect(t, strings.contains(rep, "by zone:"), "report groups by zone")
+	testing.expect(t, strings.contains(rep, "CAM"), "report has the lurch")
+
+	// LAG puts it on the clipboard.
+	game.debug_press(s, .Lag)
+	c := game.take_clipboard(s)
+	defer delete(c)
+	testing.expect(t, strings.has_prefix(c, "SQUISHY HITCH REPORT"), "LAG copies the report")
+
+	// Overlay off: nothing.
+	s.tuning.debug_overlay = false
+	n = s.hitch.total
+	hitch_step(s, 5.0 / 60)
+	testing.expect_value(t, s.hitch.total, n)
+}
+
+// The ring keeps the newest HITCH_N.
+@(test)
+hitch_ring :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.display_hz = 60
+	for _ in 0 ..< game.HITCH_N + 20 do game.hitch_frame(s, {dt = 0.05, ticks = 6})
+	testing.expect_value(t, s.hitch.total, game.HITCH_N + 20)
+	rep := game.hitch_report(s)
+	defer delete(rep)
+	testing.expect(t, strings.count(rep, "SLOW") >= game.HITCH_N, "every kept one is listed")
+}

@@ -91,7 +91,9 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_frame(r, s) // the HUD, or a menu (frame.odin)
 	if s.tuning.debug_overlay && s.run.mode == .Play do draw_overlay(r, s)
 	if s.tuning.debug_overlay && s.run.mode == .Play do draw_tune(r, s)
+	t0 := sdl.GetTicksNS()
 	sdl.RenderPresent(r)
+	s.hitch.present_ns = sdl.GetTicksNS() - t0 // (the hitch recorder's: the GPU and the vsync wait)
 }
 
 set_color :: proc(r: ^sdl.Renderer, col: [4]f32) {
@@ -555,7 +557,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON", .Teach = "TCH", .Lights = "LIT", .Boss = "BOS"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON", .Teach = "TCH", .Lights = "LIT", .Boss = "BOS", .Lag = "LAG"}
 	for b in Debug_Button {
 		if !debug_button_shown(b) do continue
 		q := debug_button_rect(s, b)
@@ -611,6 +613,7 @@ set_screen :: proc(s: ^State, size: Vec2) {
 audio_note :: proc(s: ^State) -> string {
 	f := &s.frame_stats
 	pace := fmt.tprintf("  %.0fHz j%.1f d%d u%d w%.0f", s.display_hz, f.shown[0] * 1000, int(f.shown[1]), int(f.shown[2]), f.shown_worst * 1000)
+	pace = fmt.tprintf("%s%s", pace, hitch_note(s))
 	if s.audio_latency <= 0 do return pace
 	return fmt.tprintf("%s  audio %dms%s", pace, int(s.audio_latency * 1000 + 0.5), s.audio_bluetooth ? " BT" : "")
 }
