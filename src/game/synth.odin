@@ -61,8 +61,10 @@ Sound_Bed :: struct {
 	shock:    f32, // 0..1: the shock charging (a rising electric buzz)
 	crystal:  f32, // 0..1: shock crystals nearby humming with it (a glassy ring)
 	music:    f32, // 0..1: the music's level (it fades slowly: music.odin)...
-	tune:     f32, // ...and which tune (a Zone; changes only once faded out)
+	tune:     f32, // ...and which tune (an id: tune_song; changes only once faded out)
 	tempo:    f32, // the music's speed, times (0: 1; the hurry-up)
+	music_end:  bool, // the title's tapped: its tune ends (end_chord)
+	music_fade: f32, // s the music takes to fade all the way, in a straight line (0: the usual slow ease)
 }
 
 Synth :: struct {
@@ -188,8 +190,13 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		n.shock += (b.shock - n.shock) * min(ease * 4, 1) // (snappy: it stops when you let go)
 		n.crystal += (b.crystal - n.crystal) * ease
 		// The music fades over ~1.5 s, and to silence first when the tune changes.
-		want_music := Zone(clamp(int(b.tune), 0, len(Zone) - 1)) == sy.music.playing ? b.music : 0
-		n.music += (want_music - n.music) * lp_k(0.35)
+		want_music := int(b.tune) == sy.music.playing ? b.music : 0
+		if b.music_fade > 0 {
+			// Tight (the title to the run): a straight line, to silence
+			// exactly, so the next tune starts on time.
+			d := dt / b.music_fade
+			n.music = want_music > n.music ? min(n.music + d, want_music) : max(n.music - d, want_music)
+		} else do n.music += (want_music - n.music) * lp_k(0.35)
 
 		mix: f32
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)

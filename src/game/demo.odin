@@ -38,7 +38,8 @@ Demo_Step :: struct {
 	len: f32,
 }
 
-DEMO_REST :: 1.3 // s at rest between moves
+DEMO_REST :: 0.65 // s at rest between moves (Mark, 2026-12-16: halved from 1.3, so the moves come quicker)
+DEMO_SETTLE :: 0.2 // s after a move's last step before he heads home (halved from 0.4)
 DEMO_FINGER :: u64(0xD3A0) // the charge's pretend finger
 DEMO_HOME :: Vec2{0, -0.6}
 
@@ -132,7 +133,7 @@ demo_tick :: proc(s: ^State, dt: f32) {
 		return
 	}
 	// The move's done once he's settled; then home, then rest.
-	if s.life.wounds > 0 || b.in_water || !b.grounded || b.form != .Ball || d.t < moves[len(moves) - 1].at + 0.4 do return
+	if s.life.wounds > 0 || b.in_water || !b.grounded || b.form != .Ball || d.t < moves[len(moves) - 1].at + DEMO_SETTLE do return
 	dx := DEMO_HOME.x - b.pos.x
 	if abs(dx) > 0.35 {
 		d.homing = true

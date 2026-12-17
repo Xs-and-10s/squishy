@@ -28,7 +28,7 @@ phone_title_to_run :: proc(t: ^testing.T) {
 	tap_at(s, 3, menu_button(s, .New_Seed))
 	testing.expectf(t, s.run.mode == .Title && s.level.seed != 4242, "NEW SEED: another seed, still the title (%v)", s.level.seed)
 	seed := s.level.seed
-	tap_at(s, 3, {200, 150}) // the sky, off the buttons
+	tap_at(s, 3, {200, 280}) // the sky, off the buttons (and under the name: a tap there changes the theme)
 	testing.expect(t, s.run.mode == .Title && s.run.demo.exiting, "a tap: off he goes")
 	for _ in 0 ..< 30 do thumb_frame(s)
 	testing.expect(t, s.ball.hang_t > 0 || s.ball.used_hang, "with a Hang Tap")
@@ -185,6 +185,21 @@ level_zone_name :: proc(t: ^testing.T) {
 	testing.expect(t, string(game.zone_name(.Meadow)) == "1 MEADOW", "its name")
 }
 
+// [frame] A tap on the title's name changes the theme (not in tester builds: Mark
+// tries them on his phone); it doesn't start the run. THEME does the same.
+@(test)
+phone_title_name_changes_theme :: proc(t: ^testing.T) {
+	s := phone({50, 29.5})
+	defer free(s)
+	game.open_title(s, 4242)
+	for _ in 0 ..< 10 do thumb_frame(s)
+	q := game.title_name_rect(s)
+	tap_at(s, 3, {q.x + q.w * 0.5, q.y + q.h * 0.6})
+	testing.expect(t, s.run.mode == .Title && !s.run.demo.exiting && s.run.title_song == 1, "the name: the next theme, still the title")
+	tap_at(s, 3, menu_button(s, .Theme))
+	testing.expect(t, s.run.title_song == 2, "THEME: the next again")
+}
+
 // [frame] A run started from the title (his way out, then the run): the
 // pause menu and the end screen's buttons still take taps.
 @(test)
@@ -195,7 +210,7 @@ phone_menus_after_title_start :: proc(t: ^testing.T) {
 	for _ in 0 ..< 30 do thumb_frame(s)
 	tap_at(s, 3, menu_button(s, .New_Seed))
 	testing.expect(t, s.level.seed != 4242, "NEW SEED: a new number")
-	tap_at(s, 3, {200, 150})
+	tap_at(s, 3, {200, 280})
 	for _ in 0 ..< 120 do thumb_frame(s)
 	testing.expect(t, s.run.mode == .Play, "playing")
 	tap_at(s, 2, mid(game.pause_rect(s)))

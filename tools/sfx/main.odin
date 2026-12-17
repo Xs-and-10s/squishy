@@ -9,6 +9,10 @@ level does (fading through silence).
 
 	odin run tools/sfx -- <out.wav> [crush] form <zone> <parts> <secs>
 
+	odin run tools/sfx -- <out.wav> [crush] title <n> <secs>
+
+With "title": title theme n (1 ..; the last is Dew) for secs, its own form.
+
 With "form": one zone's tune for secs, through the form given as parts and
 loops, e.g. "A4,B4,C2" (P: B'; or "-" for the song's own form). BP_SHIFT=n
 sets B''s key change.
@@ -30,6 +34,57 @@ main :: proc() {
 	game.synth_init(sy, t)
 	gap := game.SYNTH_RATE * 9 / 10
 	samples: [dynamic]i16
+	if len(os.args) > 3 && os.args[3] == "handoff" {
+		// The title theme 8 s, a tap (his 1.5 s way out), then the run's
+		// first 8 s: the music's handoff as the game plays it.
+		tenth := make([]f32, game.SYNTH_RATE / 10)
+		title := f32(game.title_tune(0))
+		run :: proc(sy: ^game.Synth, buf: []f32, samples: ^[dynamic]i16, n: int) {
+			for _ in 0 ..< n {
+				game.synth_render(sy, buf)
+				for x in buf do append(samples, i16(clamp(x, -1, 1) * 32767))
+			}
+		}
+		sy.bed = {tune = title, music = 0.7}
+		run(sy, tenth, &samples, 80)
+		sy.bed = {tune = title, music = 0.7, music_end = true}
+		run(sy, tenth, &samples, int(game.DEMO_EXIT_T * 10))
+		sy.bed = {tune = f32(game.Zone.Meadow), music = 1, music_fade = game.RUN_FADE}
+		run(sy, tenth, &samples, 12)
+		sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
+		run(sy, tenth, &samples, 68)
+		write_wav(out, samples[:])
+		return
+	}
+	if len(os.args) > 5 && os.args[3] == "title" {
+		n, _ := strconv.parse_int(os.args[4])
+		secs, _ := strconv.parse_int(os.args[5])
+		sec := make([]f32, game.SYNTH_RATE)
+		// FORM="A2,B4,C2" sets its form (P: B'); BP_SHIFT its B' key.
+		song := game.tune_song(game.title_tune(n - 1))
+		if f := os.get_env("FORM", context.temp_allocator); f != "" {
+			song.form = {}
+			for part, i in strings.split(f, ",") {
+				p: game.Part
+				switch part[0] {
+				case 'B': p = .B
+				case 'P': p = .Bp
+				case 'C': p = .C
+				}
+				k, _ := strconv.parse_int(part[1:])
+				song.form[i] = {p, u8(k)}
+			}
+		}
+		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do song.bp_shift = i8(v)
+		if os.get_env("BP_MIXO", context.temp_allocator) != "" do song.bp_melody = game.ANTHEM_MIXO_BRIDGE
+		sy.bed = {tune = f32(game.title_tune(n - 1)), music = 1}
+		for _ in 0 ..< secs {
+			game.synth_render(sy, sec)
+			for x in sec do append(&samples, i16(clamp(x, -1, 1) * 32767))
+		}
+		write_wav(out, samples[:])
+		return
+	}
 	if len(os.args) > 6 && os.args[3] == "form" {
 		z := game.Zone.Meadow
 		switch os.args[4] {

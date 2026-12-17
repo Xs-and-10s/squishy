@@ -47,6 +47,7 @@ Menu_Item :: enum {
 	Again,
 	New_Level,
 	Title,
+	Theme, // (title) the next title theme (music.odin)
 }
 
 MENU_BEST_N :: 16
@@ -62,7 +63,10 @@ Run :: struct {
 	opened_at: f64,       // frame_time the menu opened
 	pressed:   Menu_Item, // the button a menu touch went down on
 	press_id:  u64,
-	press_bg:  bool,      // (title) a touch down off the buttons: a tap there plays
+	press_bg:  bool,      // (title) a touch down off the buttons: a tap there plays...
+	press_name: bool,     // ...unless it's on the name: that changes the theme
+	title_song: int,      // the title's theme (title_tune; Mark tries them, 2026-12-16)
+	song_at:   f64,       // frame_time the theme last changed (its name shows)
 	splats:    int,       // this run's
 	// The run report (the end screen): where the time went and where the
 	// splats were, for tuning the clock and spotting a lesson that's too hard.
@@ -241,8 +245,8 @@ menu_items :: proc(s: ^State) -> []Menu_Item {
 		case .End:    return t_end[:]
 		}
 	}
-	@(static) title := [?]Menu_Item{.New_Seed, .Sandbox}
-	@(static) title_remix := [?]Menu_Item{.Main_Run, .New_Seed, .Sandbox}
+	@(static) title := [?]Menu_Item{.New_Seed, .Sandbox, .Theme}
+	@(static) title_remix := [?]Menu_Item{.Main_Run, .New_Seed, .Sandbox, .Theme}
 	@(static) paused := [?]Menu_Item{.Resume, .Restart, .Quit}
 	@(static) end := [?]Menu_Item{.Again, .New_Level, .Title}
 	switch m {
@@ -254,8 +258,9 @@ menu_items :: proc(s: ^State) -> []Menu_Item {
 	return nil
 }
 
-menu_label :: proc(i: Menu_Item) -> cstring {
+menu_label :: proc(s: ^State, i: Menu_Item) -> cstring {
 	switch i {
+	case .Theme:     return fmt.ctprintf("THEME %d/%d", s.run.title_song + 1, TITLE_PICKS)
 	case .New_Seed:  return "REMIX"
 	case .Main_Run:  return "MAIN RUN"
 	case .Sandbox:   return "SANDBOX"
@@ -287,7 +292,7 @@ menu_rect :: proc(s: ^State, k: int) -> Rect {
 	}
 	top: f32
 	switch s.run.mode {
-	case .Title:  top = 0.71
+	case .Title:  top = min(0.71, 1 - (n * (MENU_BUTTON.y + MENU_GAP) + 20) / h) // (with THEME, four fit above the bottom)
 	case .Paused: top = 0.40
 	case .End:    top = 0.67 // (below the run report)
 	case .Play:
@@ -309,14 +314,18 @@ menu_touch :: proc(s: ^State, e: Touch_Event) {
 		r.press_id = e.id
 		r.pressed = menu_hit(s, e.pos)
 		r.press_bg = r.pressed == .None && r.mode == .Title
+		r.press_name = r.press_bg && in_rect(title_name_rect(s), e.pos)
 	case .Move:
 	case .Up:
 		if e.id != r.press_id do return
 		it := menu_hit(s, e.pos)
 		bg := r.press_bg && it == .None
+		name := r.press_name && in_rect(title_name_rect(s), e.pos)
 		pressed := r.pressed
-		r.press_id, r.pressed, r.press_bg = 0, .None, false
-		if bg {
+		r.press_id, r.pressed, r.press_bg, r.press_name = 0, .None, false, false
+		if name {
+			next_title_song(s) // (not in tester builds: title_name_rect)
+		} else if bg {
 			demo_exit(s) // off he goes; then the run
 			note_input(s, "title: play seed %v", s.level.seed)
 		} else if it != .None && it == pressed {
@@ -358,8 +367,30 @@ menu_press :: proc(s: ^State, it: Menu_Item) {
 		begin_run(s, s.level.seed)
 	case .New_Level:
 		begin_run(s, level_new_seed(s))
+	case .Theme:
+		next_title_song(s)
 	case .None:
 	}
+}
+
+// The next title theme: the old one fades out, then the new one starts.
+next_title_song :: proc(s: ^State) {
+	s.run.title_song = (s.run.title_song + 1) % TITLE_PICKS
+	s.run.song_at = s.frame_time
+	note_input(s, "title: theme %v", title_tune_name(s.run.title_song))
+}
+
+// The title's name (pt), where a tap changes the theme (none in a tester
+// build: playtesters all hear the title theme).
+title_name_rect :: proc(s: ^State) -> Rect {
+	when TESTER_BUILD do return {}
+	pt := s.px_per_pt
+	ts := text_scale(s) * 8
+	h := s.screen.y
+	top := landscape(s) ? h * 0.06 : h * 0.11
+	w := s.screen.x / pt
+	if landscape(s) do return {w * 0.44, 0, w * 0.56, (top + ts * 7) / pt}
+	return {0, 0, w, (top + ts * 7) / pt}
 }
 
 // In play: the pause button and the timer's hidden toggle. true when the
@@ -548,7 +579,7 @@ draw_menu_buttons :: proc(r: ^sdl.Renderer, s: ^State) {
 		fill_rect(r, p + {0, size.y - b}, {size.x, b}, col)
 		fill_rect(r, p, {b, size.y}, col)
 		fill_rect(r, p + {size.x - b, 0}, {b, size.y}, col)
-		text_mid(r, s, p.x + size.x * 0.5, p.y + size.y * 0.5 - ts * 0.5, menu_label(it), 1, {1, 1, 1, 0.95})
+		text_mid(r, s, p.x + size.x * 0.5, p.y + size.y * 0.5 - ts * 0.5, menu_label(s, it), 1, {1, 1, 1, 0.95})
 	}
 }
 
@@ -569,6 +600,12 @@ draw_title :: proc(r: ^sdl.Renderer, s: ^State) {
 	text_mid(r, s, cx, top, "A BLOB CALLED", 1.4, {0.75, 0.9, 1, 0.85})
 	name_y := top + ts * 1.9
 	text_mid(r, s, cx, name_y, "SQUISHY", 4, {0.75, 0.9, 1, 1})
+	if s.run.song_at > 0 {
+		// A new theme: its name, under the title, for a moment.
+		if a := clamp(2.5 - f32(s.frame_time - s.run.song_at), 0, 1); a > 0 {
+			text_mid(r, s, cx, name_y + ts * 4.6, fmt.ctprintf("%d %s", s.run.title_song + 1, title_tune_name(s.run.title_song)), 1, {1, 0.95, 0.6, a})
+		}
+	}
 	if s.run.demo.exiting do return
 	// Upright, under the stage's floor (and its pool): the seed, and how
 	// to start. Sideways, under the name.
