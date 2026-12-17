@@ -23,10 +23,9 @@ boss_song :: proc(s: ^game.State) -> (tune: int, tempo: f32) {
 	return int(s.bed.tune), tempo
 }
 
-// [boss music] The Storm song till the arena's door; silence there, and
-// while he falls; Blue Signal at full when he lands, a step faster for each
-// size down; beaten, it ends (the chord); a splat in the fight silences it,
-// so it starts over at his next landing.
+// [boss music] The Storm song till the arena's door; silence there; Blue
+// Signal at full as he drops into view (before he lands), a step faster for
+// each size down, on through a splat; beaten, it ends (the chord).
 @(test)
 boss_song_steps :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
@@ -39,13 +38,19 @@ boss_song_steps :: proc(t: ^testing.T) {
 	s.ball.pos = {s.boss.door + 1, s.boss.floor - 0.6}
 	tune, _ = boss_song(s)
 	testing.expectf(t, tune == 0 && s.bed.music == 0, "at the door: silence (%v)", tune)
-	boss_arena(s)
-	tune, _ = boss_song(s)
-	testing.expectf(t, tune == 0, "he's falling: still silent (%v)", tune)
+	s.ball.pos, s.ball.vel = {s.boss.trigger + 1, s.boss.floor - 0.6}, {}
+	game.tick(s, DT)
 	_, i := boss_alive(s, .Big)
-	boss_wait_rest(s, i)
+	tune, _ = boss_song(s)
+	testing.expectf(t, tune == 0 && s.boss.started && !s.boss.seen, "he's dropping, still out of sight: silent (%v)", tune)
+	for _ in 0 ..< 240 {
+		if s.boss.seen do break
+		game.tick(s, DT)
+	}
 	tune, tempo = boss_song(s)
-	testing.expectf(t, tune == game.BOSS_TUNE && tempo == 1 && s.bed.music_cut, "he lands: Blue Signal, all at once, as written (%v, %v)", tune, tempo)
+	testing.expect(t, s.boss.seen && s.boss.pieces[i].phase == .Air, "he drops into view before he lands")
+	testing.expectf(t, tune == game.BOSS_TUNE && tempo == 1 && s.bed.music_cut, "Blue Signal, all at once, as written (%v, %v)", tune, tempo)
+	s.ball.pos = {s.boss.x1 + 8, s.boss.floor - 0.6}
 	boss_break(s, i)
 	_, tempo = boss_song(s)
 	testing.expectf(t, abs(tempo - 1.06) < 1e-4, "Medium: 1.06 (%v)", tempo)
@@ -64,15 +69,19 @@ boss_song_steps :: proc(t: ^testing.T) {
 	tune, _ = boss_song(s)
 	testing.expect(t, s.boss.cleared && tune == game.BOSS_TUNE && s.bed.music_end, "beaten: the song ends on its chord")
 
-	// A splat mid-fight: silence (and the song starts over when he lands).
-	boss_arena(s)
-	run(s, 1.5)
-	tune, _ = boss_song(s)
-	testing.expect(t, tune == game.BOSS_TUNE, "in again: playing")
-	game.splat(s)
-	run(s, 0.1)
-	tune, _ = boss_song(s)
-	testing.expectf(t, tune == 0, "splatted: silent (%v)", tune)
+	// A splat mid-fight: the song plays on (a surprise only once).
+	s2 := setup({20, 29.5})
+	defer free(s2)
+	s2.tuning.sounds = true
+	boss_arena(s2)
+	run(s2, 1.5)
+	game.splat(s2)
+	run(s2, 0.1)
+	tune, _ = boss_song(s2)
+	testing.expectf(t, tune == game.BOSS_TUNE, "splatted: it plays on (%v)", tune)
+	run(s2, 4)
+	tune, tempo = boss_song(s2)
+	testing.expectf(t, tune == game.BOSS_TUNE && tempo == 1 && !s2.boss.started, "back at the door, him waiting: still on, at Big's tempo (%v, %v)", tune, tempo)
 }
 
 // [boss 7] The whole fight with the moves (thumps on the middles, kicks on
@@ -169,8 +178,9 @@ boss_slick_holds :: proc(t: ^testing.T) {
 	s.key_move = 0
 }
 
-// [title music] The title opens in silence for TITLE_HUSH s, then its
-// theme comes in from the top at full level (Mark: hear its start whole).
+// [title music] The title opens in silence (LAUNCH_HUSH s at launch,
+// TITLE_HUSH back from a run; steady frames only), then its theme comes in
+// from the top at full level (Mark: hear its start whole).
 @(test)
 title_music_hush_then_full :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
@@ -179,7 +189,13 @@ title_music_hush_then_full :: proc(t: ^testing.T) {
 	game.open_title(s)
 	game.sound_tick(s)
 	testing.expectf(t, s.bed.tune == 0 && s.bed.music == 0, "the hush (%v)", s.bed.tune)
-	s.frame_time += game.TITLE_HUSH + 0.01
+	for _ in 0 ..< 40 do game.update(s, 1.0 / 60) // (0.67 s)
+	game.sound_tick(s)
+	testing.expect(t, s.bed.tune == 0, "at launch, the longer hush")
+	game.update(s, 2) // (a 2 s hitch counts only HUSH_DT)
+	game.sound_tick(s)
+	testing.expect(t, s.bed.tune == 0, "a hitch doesn't use it up")
+	for _ in 0 ..< 20 do game.update(s, 1.0 / 60)
 	game.sound_tick(s)
 	testing.expect(t, int(s.bed.tune) == game.title_tune(s.run.title_song) && s.bed.music_cut, "then the theme, cut in")
 	// The synth: silent, then full at once (no fade in).
@@ -192,4 +208,11 @@ title_music_hush_then_full :: proc(t: ^testing.T) {
 	game.synth_render(sy, buf)
 	game.synth_render(sy, buf)
 	testing.expectf(t, sy.now.music >= 0.69, "at full level from its start (%v)", sy.now.music)
+	// Left playing, its clock stays within one loop (an f32 counting up for
+	// minutes lost the sample's dt: the tune drifted, then stopped).
+	long := make([]f32, 4800)
+	defer delete(long)
+	for _ in 0 ..< 60 do game.synth_render(sy, long) // (6 s)
+	song := game.tune_song(sy.music.playing)
+	testing.expectf(t, sy.music.clock >= 0 && sy.music.clock < 32 * 60 / song.bpm / 4, "the clock wraps round the loop (%v s)", sy.music.clock)
 }

@@ -297,6 +297,7 @@ frame_stats_tick :: proc(s: ^State, dt_in, dt: f64, ticks: int) {
 update :: proc(s: ^State, dt_in: f64) {
 	dt := snap_frame(dt_in, s.display_hz)
 	s.frame_time += dt
+	if s.run.mode == .Title do s.run.hush += min(f32(dt), f32(HUSH_DT))
 	step := 1.0 / f64(s.tuning.sim_hz)
 	if s.run.mode != .Play && s.run.mode != .Title {
 		// A menu is up: the world waits (and goes quiet). (Its leftover

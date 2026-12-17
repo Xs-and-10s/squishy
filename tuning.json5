@@ -560,7 +560,7 @@
     windup: [0.4, 0.3, 0.3],    // ...then the tell: squashing down, eyes sliding to the next hop's side
     long_rest: 2,         // s: Big rests this long after every 2nd hop
     middle: 0.4,          // a thump this close to his middle (x, share of his radius) hurts him; else you bounce off
-    drop_high: 14,        // u over the floor he drops in from (through the gate)
+    drop_high: 24,        // u over the floor he drops in from (through the gate): out of sight, even held upright
     split_out: 6,         // u/s a split's two pieces fly apart...
     split_up: 9,          // ...and up
     split_mercy: 1.2,     // s of mercy for Squishy after a split

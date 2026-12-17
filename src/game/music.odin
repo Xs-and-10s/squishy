@@ -279,6 +279,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		if m.tempo == want_t do m.ramping = false
 	}
 	m.clock += dt * m.tempo
+	// Round the 2-bar loop, so the clock stays small: an f32 clock left
+	// counting up (the title, left playing) lost the sample's dt to rounding,
+	// so the tune drifted slow or fast and, after ~40 min, stopped (Mark).
+	if loop_len := 32 * step_len; m.clock >= loop_len do m.clock -= loop_len
 	if s := int(m.clock / step_len) % 32; s != m.step {
 		if sy.bed.music_end && !m.ending && tune.end_chord != {} {
 			// Tapped to play: the ending, on this sixteenth. A chord that
@@ -446,7 +450,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 // quickly, and the Meadow's tune starts on its downbeat and comes up over
 // RUN_FADE (a straight line). Elsewhere: the usual slow ease (0).
 RUN_FADE :: 0.6 // s for a full fade, at the run's start
-TITLE_HUSH :: 0.5 // s of silence as the title opens, then its theme from the top at full level (Mark)
+TITLE_HUSH :: 0.5 // s of silence as the title opens, then its theme from the top at full level (Mark)...
+LAUNCH_HUSH :: 1 // ...when the app has just launched (its first frames are slow: the theme waits them out)
+HUSH_DT :: 1.0 / 30 // a frame longer than this counts only this much toward a hush (a hitch doesn't use it up)
 music_fade :: proc(s: ^State) -> f32 {
 	if s.run.mode == .Play && s.level.on && s.level.time < 1.2 do return RUN_FADE
 	return 0
@@ -457,16 +463,16 @@ music_fade :: proc(s: ^State) -> f32 {
 music_bed :: proc(s: ^State) -> (tune: int, level: f32) {
 	switch {
 	case s.run.mode == .Title:
-		if s.frame_time - s.run.opened_at < TITLE_HUSH do return 0, 0
+		if s.run.hush < (s.run.launched ? f32(TITLE_HUSH) : f32(LAUNCH_HUSH)) do return 0, 0
 		return title_tune(s.run.title_song), 0.7 // (tapped: its ending rings, sound_tick)
 	case !s.level.on:
 		return 0, 0
 	}
 	if on, _, _, playing := boss_music(s); on {
 		// The arena: silence at the door (the Storm song fades out over the
-		// post, like a zone's buffer) till he lands; then Blue Signal, all at
-		// once (music_cut). Silent again while you splat, so it starts over.
-		if s.life.dying || !playing do return 0, 0
+		// post, like a zone's buffer) till he drops into view; then Blue
+		// Signal, all at once (music_cut), on through splats till he's beaten.
+		if !playing do return 0, 0
 		level = 1
 		if s.run.mode == .Paused || s.run.mode == .End do level = 0.4
 		return BOSS_TUNE, level
