@@ -61,6 +61,9 @@ music_follows_the_zones :: proc(t: ^testing.T) {
 	testing.expect(t, tune == int(game.Zone.Lake) && level == 1, "past it: the Lake's")
 	game.open_title(s)
 	tune, level = game.music_bed(s)
+	testing.expect(t, tune == 0 && level == 0, "the title opens hushed")
+	s.frame_time += game.TITLE_HUSH + 0.01
+	tune, level = game.music_bed(s)
 	testing.expect(t, tune == game.title_tune(0) && tune >= len(game.Zone) && level > 0, "the title: its own theme")
 	for _ in 0 ..< game.TITLE_PICKS - 1 do game.next_title_song(s)
 	tune, level = game.music_bed(s)

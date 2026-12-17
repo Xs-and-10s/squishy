@@ -91,6 +91,8 @@ Boss :: struct {
 	x0, x1:     f32,  // world x: the arena's floor, wall to the takeoff mark
 	floor:      f32,  // world y of the floor's top
 	trigger:    f32,  // world x: past it (through the gate) he drops in
+	door:       f32,  // world x: the arena chunk's start (its post); from just before it, the music hushes
+	landed:     bool, // he's come down (the music starts)
 	started:    bool,
 	cleared:    bool,
 	cleared_at: f64, // frame_time (when he was beaten)
@@ -161,7 +163,7 @@ boss_radius :: proc(s: ^State, p: Boss_Piece) -> f32 {return s.tuning.boss.radiu
 boss_start :: proc(s: ^State) {
 	bs := &s.boss
 	bt := &s.tuning.boss
-	bs.started, bs.time = true, 0
+	bs.started, bs.time, bs.landed = true, 0, false
 	s.run.boss_tries += 1
 	bs.pieces = {}
 	size := bt.keep_stage ? bs.stage : .Big
@@ -181,7 +183,7 @@ boss_start :: proc(s: ^State) {
 boss_reset :: proc(s: ^State) {
 	bs := &s.boss
 	if bs.cleared do return
-	bs.started, bs.pieces, bs.time, bs.ripples = false, {}, 0, {}
+	bs.started, bs.pieces, bs.time, bs.ripples, bs.landed = false, {}, 0, {}, false
 	if !s.tuning.boss.keep_stage do bs.stage = .Big
 }
 
@@ -577,6 +579,7 @@ boss_landing :: proc(s: ^State, p: Boss_Piece) {
 	bt := &s.tuning.boss
 	jt := &s.tuning.juice
 	shake := bt.land_shake[p.size]
+	s.boss.landed = true
 	if p.size == .Big && p.hops == 0 {
 		shake *= 2
 		sfx(s, .Rain_Start, 1) // (thunder)
@@ -656,13 +659,15 @@ slick_top :: proc(s: ^State) -> f32 {
 
 // Blue Signal (TITLE_SONGS[1]): the boss song.
 BOSS_TUNE :: len(Zone) + 1
+BOSS_HUSH :: 2 // u before the arena's door where the Storm song starts fading to silence (Mark: ominous)
 
-// The fight's music (music.odin): from his first drop on, Blue Signal, a
-// step faster for each size down (the biggest piece left); silent while you
-// splat (it starts over at the reform); beaten, its chord rings (end).
-boss_music :: proc(s: ^State) -> (on: bool, tempo: f32, end: bool) {
+// The fight's music (music.odin). on: you're at the arena (the Storm song
+// hushes); playing: he's landed (or been beaten): Blue Signal, a step faster
+// for each size down (the biggest piece left); silent while you splat (it
+// starts over when he lands again); beaten, its chord rings (end).
+boss_music :: proc(s: ^State) -> (on: bool, tempo: f32, end: bool, playing: bool) {
 	bs := &s.boss
-	if !bs.on || s.run.boss_tries == 0 do return
+	if !bs.on || (s.run.boss_tries == 0 && s.ball.pos.x < bs.door - BOSS_HUSH) do return
 	biggest := Boss_Size.Small
 	some := false
 	for p in bs.pieces do if p.alive {
@@ -670,7 +675,7 @@ boss_music :: proc(s: ^State) -> (on: bool, tempo: f32, end: bool) {
 		if p.size < biggest do biggest = p.size
 	}
 	if !some do biggest = bs.cleared ? .Small : .Big
-	return true, s.tuning.boss.tempo[biggest], bs.cleared
+	return true, s.tuning.boss.tempo[biggest], bs.cleared, (bs.started && bs.landed) || bs.cleared
 }
 
 // The Lollipops are folded down until the boss is beaten (no boss: always up).

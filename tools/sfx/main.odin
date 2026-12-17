@@ -13,8 +13,9 @@ level does (fading through silence).
 
 	odin run tools/sfx -- <out.wav> [crush] boss
 
-With "boss": Saggy's fight as the music plays it: the Storm song, cut as
-he drops (thunder, his landing), Blue Signal at 1.00, a split, 1.06, two
+With "boss": Saggy's fight as the music plays it: the Storm song fading
+to silence at the arena's door, a hush, then Blue Signal at full on his
+landing (thunder) at 1.00, a split, 1.06, two
 merging back, another split, 1.12, the last pop and the win chord, and
 the ring stems springing up.
 
@@ -74,9 +75,10 @@ main :: proc() {
 		bt := game.DEFAULT_BOSS
 		sy.bed = {tune = f32(game.Zone.Storm), music = 1}
 		play(sy, tenth, &samples, 50)
-		sy.bed = {tune = f32(game.BOSS_TUNE), music = 1, music_fade = game.BOSS_FADE}
+		sy.bed = {} // (the door: hush)
+		play(sy, tenth, &samples, 40)
+		sy.bed = {tune = f32(game.BOSS_TUNE), music = 1, music_cut = true}
 		game.synth_event(sy, .Rain_Start, 1)
-		play(sy, tenth, &samples, 8)
 		game.synth_event(sy, .Boss_Land, 1)
 		play(sy, tenth, &samples, 110)
 		game.synth_event(sy, .Boss_Split, 1)

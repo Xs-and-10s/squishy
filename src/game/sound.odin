@@ -46,11 +46,14 @@ sound_tick :: proc(s: ^State) {
 	bed.tune, bed.music = f32(tune), level
 	bed.music_fade = music_fade(s)
 	bed.music_end = s.run.mode == .Title && s.run.demo.exiting
+	bed.music_cut = s.run.mode == .Title // (after its hush: from the top, full)
 	if hurrying(s) do bed.tempo = s.tuning.logic.hurry_tempo
-	if on, tempo, end := boss_music(s); on {
-		// The fight's steps (they multiply with the hurry-up), and its end.
+	if on, tempo, end, _ := boss_music(s); on {
+		// The fight's steps (they multiply with the hurry-up), and its end;
+		// it starts at full, on his landing.
 		bed.tempo = (bed.tempo > 0 ? bed.tempo : 1) * tempo
 		bed.music_end = end
+		bed.music_cut = true
 	}
 	if s.life.dying {
 		// The splat's own sounds only (the fly back is a whoosh).

@@ -836,6 +836,7 @@ CHUNKS := [?]Chunk {
 		bs.x1 = cb_point(c, {ARENA_W + GOAL_TAKEOFF - 0.5, 0}).x // (on into the goal's runway, up to the takeoff mark)
 		bs.floor = cb_point(c, {0, 0}).y
 		bs.trigger = cb_point(c, {ARENA_GATE + 2.5, 0}).x
+		bs.door = cb_point(c, {0, 0}).x
 	}},
 	// A switch tower: stand on the blue step and jump into the switch box
 	// over it: red comes, blue goes (your step too), so double jump on to

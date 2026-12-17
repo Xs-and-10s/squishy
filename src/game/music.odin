@@ -446,10 +446,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 // quickly, and the Meadow's tune starts on its downbeat and comes up over
 // RUN_FADE (a straight line). Elsewhere: the usual slow ease (0).
 RUN_FADE :: 0.6 // s for a full fade, at the run's start
-BOSS_FADE :: 0.3 // s, in and out of the boss song
+TITLE_HUSH :: 0.5 // s of silence as the title opens, then its theme from the top at full level (Mark)
 music_fade :: proc(s: ^State) -> f32 {
 	if s.run.mode == .Play && s.level.on && s.level.time < 1.2 do return RUN_FADE
-	if on, _, _ := boss_music(s); on do return BOSS_FADE // (the Storm song cut short as he drops; quick to silence on a splat)
 	return 0
 }
 
@@ -458,13 +457,16 @@ music_fade :: proc(s: ^State) -> f32 {
 music_bed :: proc(s: ^State) -> (tune: int, level: f32) {
 	switch {
 	case s.run.mode == .Title:
+		if s.frame_time - s.run.opened_at < TITLE_HUSH do return 0, 0
 		return title_tune(s.run.title_song), 0.7 // (tapped: its ending rings, sound_tick)
 	case !s.level.on:
 		return 0, 0
 	}
-	if on, _, _ := boss_music(s); on {
-		// The fight: Blue Signal (silent while you splat, so it starts over).
-		if s.life.dying do return 0, 0
+	if on, _, _, playing := boss_music(s); on {
+		// The arena: silence at the door (the Storm song fades out over the
+		// post, like a zone's buffer) till he lands; then Blue Signal, all at
+		// once (music_cut). Silent again while you splat, so it starts over.
+		if s.life.dying || !playing do return 0, 0
 		level = 1
 		if s.run.mode == .Paused || s.run.mode == .End do level = 0.4
 		return BOSS_TUNE, level
