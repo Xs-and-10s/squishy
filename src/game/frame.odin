@@ -72,6 +72,8 @@ Run :: struct {
 	// splats were, for tuning the clock and spotting a lesson that's too hard.
 	zone_time: [Zone]f32,                // s in each zone (a buffer counts for the zone before it)
 	spot_splats: [MAX_LEVEL_CHUNKS]u8,   // splats per placed chunk
+	boss_tries: int, // Saggy drop-ins this run (boss.odin)...
+	boss_time:  f32, // ...and s the winning one took (0: not beaten)
 	defeated0: int,       // stats.defeated when the run began
 	best:      [MENU_BEST_N]Best, // the best per seed (saved: save.odin)
 	best_next: int,
@@ -116,6 +118,7 @@ begin_run :: proc(s: ^State, seed: u32) {
 	s.run.splats = 0
 	s.run.zone_time = {}
 	s.run.spot_splats = {}
+	s.run.boss_tries, s.run.boss_time = 0, 0
 	s.run.defeated0 = s.stats.defeated
 	s.run.prev_best = best_time(s, seed)
 	s.run.mode = .Play
@@ -456,6 +459,12 @@ report_lines :: proc(s: ^State) -> (zones, spots: [dynamic]cstring) {
 		}
 	}
 	if k > 0 do append(&zones, strings.clone_to_cstring(strings.to_string(b), context.temp_allocator))
+	// Saggy: how long the winning fight took, and in how many tries.
+	if s.run.boss_tries > 0 {
+		tries := s.run.boss_tries == 1 ? "1ST TRY" : fmt.tprintf("%d TRIES", s.run.boss_tries)
+		if s.run.boss_time > 0 do append(&zones, fmt.ctprintf("SAGGY %s  %s", run_clock(s.run.boss_time), tries))
+		else do append(&zones, fmt.ctprintf("SAGGY UNBEATEN  %s", tries))
+	}
 	top := report_top_spots(s)
 	if top[0].n == 0 do return
 	spots = make([dynamic]cstring, context.temp_allocator)
