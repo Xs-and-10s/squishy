@@ -35,6 +35,16 @@ import "core:math/linalg"
 import sdl "vendor:sdl3"
 
 MAX_BOSS :: 8 // pieces at once (1 Big, 2 Medium, 4 Small: never more than 4)
+MAX_RIPPLES :: 8
+
+// A landing's shockwave: a bump running along the floor, one each way.
+Ripple :: struct {
+	alive:  bool,
+	x, y:   f32, // world: its foot (y: the floor's top)
+	dir:    f32, // -1 / +1
+	gone:   f32, // u travelled
+	reach:  f32, // u it runs before it's spent
+}
 
 Boss_Size :: enum u8 {Big, Medium, Small}
 
@@ -74,6 +84,7 @@ Boss :: struct {
 	diving:     bool, // a SW/SE air dash down is under way: it counts as a thump till you land (or hit)
 	stage:      Boss_Size, // the smallest size reached (boss.keep_stage: a splat brings him back at it)
 	pieces:     [MAX_BOSS]Boss_Piece,
+	ripples:    [MAX_RIPPLES]Ripple,
 }
 
 Boss_Tuning :: struct {
@@ -91,6 +102,10 @@ Boss_Tuning :: struct {
 	split_mercy: f32, // s of mercy for Squishy after a split (no piece can land on you)
 	kick_push:  f32, // u/s a kick (or a shoulder bounce) on Big or Medium pushes you back
 	contact_cd: f32, // s between counted touches of one piece
+	ripple:     [Boss_Size]f32, // u a landing's shockwave runs along the floor, each way (0: none)
+	ripple_high: f32, // u: its height (on the floor, lower than this: it hurts)
+	ripple_speed: f32, // u/s
+	merge_time: f32, // s: two pieces of one size left alone this long hop together and merge (0 = never)
 	small_flee: bool, // Smalls hop away from you (scared), not at you
 	split_heal: int,  // wounds a split heals (a reward for the right move)
 	thump_magnet: f32, // u: a thump starting over a piece (its radius + this, either side) is drawn onto its middle (0 = off)
@@ -106,6 +121,7 @@ DEFAULT_BOSS :: Boss_Tuning {
 	windup = {.Big = 0.4, .Medium = 0.3, .Small = 0.3},
 	long_rest = 2, middle = 0.4, drop_high = 14,
 	split_out = 6, split_up = 9, split_mercy = 1.2, kick_push = 6, contact_cd = 0.25,
+	ripple = {.Big = 6, .Medium = 3, .Small = 0}, ripple_high = 0.4, ripple_speed = 10, merge_time = 8,
 	small_flee = true, split_heal = 1, keep_stage = false, thump_magnet = 1.5,
 }
 
@@ -116,6 +132,7 @@ boss_start :: proc(s: ^State) {
 	bs := &s.boss
 	bt := &s.tuning.boss
 	bs.started, bs.time = true, 0
+	s.run.boss_tries += 1
 	bs.pieces = {}
 	size := bt.keep_stage ? bs.stage : .Big
 	n := 1 << uint(size) // (1 Big, 2 Medium, 4 Small)
@@ -134,7 +151,7 @@ boss_start :: proc(s: ^State) {
 boss_reset :: proc(s: ^State) {
 	bs := &s.boss
 	if bs.cleared do return
-	bs.started, bs.pieces, bs.time = false, {}, 0
+	bs.started, bs.pieces, bs.time, bs.ripples = false, {}, 0, {}
 	if !s.tuning.boss.keep_stage do bs.stage = .Big
 }
 
@@ -156,6 +173,8 @@ boss_tick :: proc(s: ^State, dt: f32) {
 	if down_dash(s) do bs.diving = true
 	if s.ball.grounded || s.ball.form != .Ball || s.ball.dash_t > 0 && s.ball.dash_dir.y <= 0.5 do bs.diving = false
 	thump_magnet(s, dt)
+	ripples_tick(s, dt)
+	merge_tick(s)
 	alive := 0
 	for &p in bs.pieces {
 		if !p.alive do continue
@@ -164,6 +183,7 @@ boss_tick :: proc(s: ^State, dt: f32) {
 	}
 	if alive == 0 {
 		bs.cleared, bs.cleared_at = true, s.frame_time
+		s.run.boss_time = bs.time
 		buzz(s, .Fanfare, 1)
 		note_input(s, "boss: beaten in %.1f s", bs.time)
 	}
@@ -232,6 +252,12 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 			p.squash = max(p.squash, 0.5)
 			p.wobble = 0.5
 			if p.size == .Big do buzz(s, .Thump_Land)
+			if reach := bt.ripple[p.size]; reach > 0 {
+				for dir in ([2]f32{-1, 1}) do for &w in bs.ripples do if !w.alive {
+					w = {alive = true, x = p.pos.x + dir * r * 0.8, y = p.pos.y + r, dir = dir, reach = reach}
+					break
+				}
+			}
 		}
 	case .Rest:
 		p.vel.x *= 1 - min(10 * dt, 1)
@@ -240,6 +266,7 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 			// Toward Squishy, unless the wall's right there.
 			p.face = s.ball.pos.x < p.pos.x ? -1 : 1
 			if p.size == .Small && bt.small_flee do p.face = -p.face // (scared: away from you)
+			if q := merge_twin(s, p); q != nil do p.face = q.pos.x < p.pos.x ? -1 : 1 // (left alone: back together)
 			room := p.face < 0 ? p.pos.x - r - bs.x0 : bs.x1 - r - p.pos.x
 			if room < 0.5 do p.face = -p.face
 			p.phase, p.t = .Windup, bt.windup[p.size]
@@ -376,6 +403,66 @@ boss_hurt :: proc(s: ^State, p: ^Boss_Piece, dir: Vec2) {
 	note_input(s, "boss: split into 2 %v", next)
 }
 
+// The shockwaves: they run out along the floor and fade; one reaching you
+// on the floor (lower than ripple_high) hurts, so jump them, or wait on a
+// plank. (It pushes you into the air: where the thump starts.)
+@(private = "file")
+ripples_tick :: proc(s: ^State, dt: f32) {
+	bt := &s.tuning.boss
+	b := &s.ball
+	for &w in s.boss.ripples {
+		if !w.alive do continue
+		step := bt.ripple_speed * dt
+		w.x += w.dir * step
+		w.gone += step
+		if w.gone >= w.reach {
+			w.alive = false
+			continue
+		}
+		low := b.pos.y + ball_radius(s) > w.y - bt.ripple_high
+		if low && abs(b.pos.x - w.x) < ball_radius(s) * 0.8 && can_hurt(s) {
+			bump_off(s, linalg.normalize0(Vec2{w.dir, -1.5}))
+			w.alive = false
+			note_input(s, "boss: a shockwave got you")
+		}
+	}
+}
+
+// Another piece of p's size that's been about as long as merge_time (and p
+// too): its twin to hop back to (nil: none, or merging's off).
+merge_twin :: proc(s: ^State, p: ^Boss_Piece) -> ^Boss_Piece {
+	mt := s.tuning.boss.merge_time
+	if mt <= 0 || p.size == .Big || p.age < mt do return nil
+	best: ^Boss_Piece
+	for &q in s.boss.pieces {
+		if !q.alive || &q == p || q.size != p.size || q.age < mt do continue
+		if best == nil || abs(q.pos.x - p.pos.x) < abs(best.pos.x - p.pos.x) do best = &q
+	}
+	return best
+}
+
+// Two twins touching: they merge into one of the next size up, whole.
+@(private = "file")
+merge_tick :: proc(s: ^State) {
+	bt := &s.tuning.boss
+	for &p in s.boss.pieces {
+		if !p.alive do continue
+		q := merge_twin(s, &p)
+		if q == nil do continue
+		r := bt.radius[p.size]
+		if linalg.length(q.pos - p.pos) > r * 2 do continue
+		up := Boss_Size(int(p.size) - 1)
+		nr := bt.radius[up]
+		mid := (p.pos + q.pos) * 0.5
+		floor := max(p.pos.y, q.pos.y) + r
+		q.alive = false
+		p = {alive = true, size = up, hp = bt.hp[up], phase = .Air, face = p.face, eye = p.face, squash = 0.5, wobble = 0.6, contact_cd = 0.3}
+		p.pos = {mid.x, floor - nr - 0.2}
+		p.vel = {0, -4}
+		note_input(s, "boss: two merged back into a %v", up)
+	}
+}
+
 // A thump landed on the floor (thump_land): Smalls this close pop, like
 // any enemy near a thump (Big and Medium only take one on the middle).
 boss_thump_land :: proc(s: ^State) {
@@ -451,6 +538,16 @@ draw_boss :: proc(r: ^sdl.Renderer, s: ^State) {
 	if !bs.on || !bs.started do return
 	k := px_per_u(s)
 	t := f32(s.world_time)
+	// The shockwaves: a bump of dust and goo running along the floor, fading.
+	bt := &s.tuning.boss
+	for w in bs.ripples {
+		if !w.alive do continue
+		fade := 1 - w.gone / max(w.reach, 0.01)
+		h := bt.ripple_high * (0.6 + 0.4 * fade) * k
+		foot := world_to_px(s, {w.x, w.y})
+		soft_ellipse(r, foot, {0.45 * k, 0}, {0, h}, {0.75, 0.85, 1, 0.85 * fade}, {0.4, 0.55, 0.9, 0.2 * fade})
+		soft_ellipse(r, foot - {w.dir * 0.5 * k, 0}, {0.3 * k, 0}, {0, h * 0.6}, {0.6, 0.7, 0.95, 0.4 * fade}, {0.4, 0.55, 0.9, 0})
+	}
 	for p in bs.pieces {
 		if !p.alive do continue
 		rad := s.tuning.boss.radius[p.size] * k

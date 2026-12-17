@@ -3,6 +3,7 @@
 // kick pops a Small; the Lollipops stay folded down till he's beaten.
 package kick_test
 
+import "core:strings"
 import "core:testing"
 
 import game "../../src/game"
@@ -265,4 +266,77 @@ boss_down_dash_thumps :: proc(t: ^testing.T) {
 	run(s, 0.6)
 	testing.expectf(t, s.boss.pieces[i].hp == 2, "a SE dash down onto him: hurt (hp %v)", s.boss.pieces[i].hp)
 	testing.expect(t, s.life.wounds == 0, "and you pop off unhurt")
+}
+
+// [boss 3] A landing sends a shockwave each way along the floor: on the
+// floor in its path you're hurt; up on a plank you're not.
+@(test)
+boss_landing_ripples :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	boss_arena(s)
+	_, i := boss_alive(s, .Big)
+	testing.expect(t, boss_wait_rest(s, i), "he lands")
+	n := 0
+	for w in s.boss.ripples do if w.alive do n += 1
+	testing.expectf(t, n == 2, "two shockwaves (%v)", n)
+	// One running at you on the floor.
+	s.boss.ripples = {}
+	f := s.boss.floor
+	s.boss.ripples[0] = {alive = true, x = s.boss.x0 + 3, y = f, dir = 1, reach = 6}
+	s.ball = {pos = {s.boss.x0 + 5, f - 0.5}, shock_fx = -1}
+	run(s, 0.4)
+	testing.expectf(t, s.life.wounds == 1, "on the floor: hurt (%v)", s.life.wounds)
+	// Up on a plank: it runs under you.
+	s.life = {}
+	plank := s.room.semis[0]
+	s.boss.ripples[0] = {alive = true, x = plank.x - 1, y = f, dir = 1, reach = 6}
+	s.ball = {pos = {plank.x + 1, plank.y - 0.5}, shock_fx = -1}
+	run(s, 0.4)
+	testing.expect(t, s.life.wounds == 0, "on a plank: safe")
+}
+
+// [boss 4] Two pieces of one size left alone 8 s hop together and merge
+// into the next size up, whole.
+@(test)
+boss_pieces_merge_back :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	_, y0 := teach_with(s, "storm arena")
+	s.boss.stage = .Medium
+	s.tuning.boss.keep_stage = true // (straight to the 2 Medium)
+	s.ball.pos, s.ball.vel = {s.boss.trigger + 1, y0 - 0.6}, {}
+	run(s, 0.05)
+	s.ball.pos = {s.boss.x1 + 8, y0 - 0.6}
+	n, _ := boss_alive(s, .Medium)
+	testing.expect(t, n == 2, "2 Medium")
+	run(s, 7)
+	big, _ := boss_alive(s, .Big)
+	testing.expect(t, big == 0, "not before 8 s")
+	for k := 0; k < 120 * 12 && big == 0; k += 1 {
+		game.tick(s, DT)
+		big, _ = boss_alive(s, .Big)
+	}
+	_, j := boss_alive(s, .Big)
+	testing.expect(t, big == 1 && s.boss.pieces[j].hp == s.tuning.boss.hp[.Big], "merged back into a whole Big")
+	n, _ = boss_alive(s, .Medium)
+	testing.expect(t, n == 0, "no Medium left")
+}
+
+// [boss report] The end screen's report: Saggy's tries, and the winning
+// fight's time.
+@(test)
+boss_in_the_report :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	boss_arena(s)
+	testing.expect(t, s.run.boss_tries == 1, "one try")
+	run(s, 1)
+	for &p in s.boss.pieces do p.alive = false
+	run(s, 0.1)
+	testing.expect(t, s.boss.cleared && s.run.boss_time > 0.9, "beaten: its time")
+	zones, _ := game.report_lines(s)
+	found := false
+	for z in zones do if strings.has_prefix(string(z), "SAGGY") do found = true
+	testing.expect(t, found, "a SAGGY line")
 }
