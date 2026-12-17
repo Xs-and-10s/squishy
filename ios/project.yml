@@ -18,6 +18,10 @@ targets:
   Squishy:
     type: application
     platform: iOS
+    # Generate a shared scheme (xcshareddata/xcschemes/Squishy.xcscheme)
+    # so it survives `xcodegen generate`. Without this, Xcode autocreates a
+    # per-user scheme that regenerating can wipe. Run = Debug, Archive = Release.
+    scheme: {}
     sources:
       - path: main.c
       - path: platform.m                  # haptics, system gestures (src/platform.odin)
