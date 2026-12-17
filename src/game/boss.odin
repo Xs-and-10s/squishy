@@ -41,6 +41,7 @@ stems spring up one by one, each with a rising boing.
 */
 package game
 
+import "core:c"
 import "core:math"
 import "core:math/linalg"
 import sdl "vendor:sdl3"
@@ -84,7 +85,45 @@ Boss_Piece :: struct {
 	spin:       f32, // s of dizzy eyes left (a good thump)
 	strand:     f32, // s left of the goo strand to its twin (a split)...
 	twin:       i8,  // ...that twin's index + 1 (0: none)
+	// The look (drawing only):
+	sag:        f32, // 0 round (in the air) .. 1 pooled on the floor
+	jiggle:     f32, // 0..1: the slow jiggle after a landing, dying away...
+	jig_t:      f32, // ...and its clock
+	hurt:       f32, // s of the hit face left (a thump)
+	scars:      [3]Scar, // a dent (and crack) per thump taken
+	nscar:      int,
+	drip_t:     f32, // s to the next mud drip (in the air)
 }
+
+// A thump's mark on his top: a dent that sags back slowly (never all the
+// way) with a crack down from it. The hits so far, without a health bar.
+Scar :: struct {
+	x:    f32, // across his top, as a share of his half-width
+	dent: f32, // 0..1: how deep (1 fresh; it eases back to SCAR_REST)
+	seed: f32,
+}
+
+// His trademark: the mud he leaves on the floor (a puddle where he sits, a
+// spot where a drip lands). Drawing only.
+Mud :: struct {
+	alive: bool,
+	x, y:  f32, // world: the middle of it, on the floor's top
+	w:     f32, // u half-width
+	age:   f32,
+	life:  f32,
+}
+
+Drip :: struct {
+	alive:    bool,
+	pos, vel: Vec2,
+	size:     f32, // u
+}
+
+MAX_MUD :: 48
+MAX_DRIPS :: 32
+MUD_LIFE :: 7.0   // s a puddle lasts (it fades over its last 2)
+SCAR_REST :: 0.35 // how deep a dent stays once it's sagged back
+SCAR_EASE :: 0.5  // 1/s: how quickly it sags back
 
 Boss :: struct {
 	on:         bool, // this level has an arena
@@ -108,6 +147,9 @@ Boss :: struct {
 	slick_l, slick_r: f32,
 	slick_t:    f32, // s of slick speed left (boss.slick_hold after you roll off it)
 	stems:      int, // ring stems sprung so far (a boing each)
+	mud:        [MAX_MUD]Mud,
+	drips:      [MAX_DRIPS]Drip,
+	mud_next:   int,
 }
 
 Boss_Tuning :: struct {
@@ -184,12 +226,14 @@ boss_reset :: proc(s: ^State) {
 	bs := &s.boss
 	if bs.cleared do return
 	bs.started, bs.pieces, bs.time, bs.ripples = false, {}, 0, {}
+	bs.mud, bs.drips = {}, {}
 	if !s.tuning.boss.keep_stage do bs.stage = .Big
 }
 
 boss_tick :: proc(s: ^State, dt: f32) {
 	bs := &s.boss
 	if !bs.on do return
+	mud_tick(s, dt)
 	if bs.cleared {
 		cleared_tick(s, dt)
 		return
@@ -265,6 +309,7 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 	p.wobble = max(p.wobble - dt, 0)
 	p.spin = max(p.spin - dt, 0)
 	p.strand = max(p.strand - dt, 0)
+	look_tick(s, p, dt)
 	if p.phase != .Windup do p.squash = max(p.squash - dt * 2.5, 0)
 
 	was_ground := p.ground
@@ -291,7 +336,8 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 			if p.size == .Big && p.hops > 0 && p.hops % 2 == 0 do p.t = bt.long_rest
 			p.vel.x = 0
 			p.squash = max(p.squash, 0.5)
-			p.wobble = 0.5
+			p.jiggle, p.jig_t = 1, 0 // (a slow jiggle, not the kick's quick wobble)
+			mud_spot(s, p.pos.x, r * 0.9, MUD_LIFE)
 			boss_landing(s, p^)
 			if reach := bt.ripple[p.size]; reach > 0 {
 				for dir in ([2]f32{-1, 1}) do for &w in bs.ripples do if !w.alive {
@@ -413,7 +459,15 @@ boss_hurt :: proc(s: ^State, p: ^Boss_Piece, dir: Vec2) {
 	p.flash = 0.15
 	p.squash = 1 // a pancake, slowly filling back out
 	p.wobble = 0.6
+	p.hurt = 0.5
 	if p.size != .Small do p.spin = 0.9
+	if p.hp > 0 && p.nscar < len(p.scars) {
+		// A dent where it went in (spread out: the magnet pulls thumps to his middle).
+		spots := [3]f32{-0.32, 0.3, -0.02}
+		x := spots[p.nscar] + clamp((s.ball.pos.x - p.pos.x) / bt.radius[p.size], -1, 1) * 0.08
+		p.scars[p.nscar] = {x = x, dent = 1, seed = spark_rand(int(s.tick) + p.nscar * 31)}
+		p.nscar += 1
+	}
 	if p.hp > 0 {
 		impact(s, .Hit, p.pos, dir)
 		note_input(s, "boss: %v hit (%v left)", p.size, p.hp)
@@ -722,48 +776,333 @@ draw_boss :: proc(r: ^sdl.Renderer, s: ^State) {
 		soft_ellipse(r, foot, {0.45 * k, 0}, {0, h}, {0.75, 0.85, 1, 0.85 * fade}, {0.4, 0.55, 0.9, 0.2 * fade})
 		soft_ellipse(r, foot - {w.dir * 0.5 * k, 0}, {0.3 * k, 0}, {0, h * 0.6}, {0.6, 0.7, 0.95, 0.4 * fade}, {0.4, 0.55, 0.9, 0})
 	}
+	draw_mud(r, s)
 	for p in bs.pieces {
 		if !p.alive do continue
-		rad := s.tuning.boss.radius[p.size] * k
-		jig := math.sin(t * 22) * min(p.wobble, 0.5) * 0.12
-		wide := 1 + p.squash * 0.45 + jig
-		tall := 1 - p.squash * 0.55 - jig
-		if p.phase == .Air do wide, tall = wide * 0.92, tall * 1.08 // (stretched in the air)
-		foot := world_to_px(s, p.pos + {0, s.tuning.boss.radius[p.size]})
-		c := foot - {0, rad * tall}
-		body := [4]f32{0.16, 0.3, 0.62, 0.9}
-		core := [4]f32{0.3, 0.5, 0.88, 0.92}
-		if p.flash > 0 do body, core = {1, 1, 1, 1}, {1, 1, 1, 1}
-		if p.strand > 0 && p.twin > 0 {
-			// A split's goo strand to its twin: thinning in the middle, then gone.
-			q := bs.pieces[p.twin - 1]
-			if q.alive {
-				fade := p.strand / SPLIT_STRAND
-				qr := s.tuning.boss.radius[q.size] * k
-				a, b := world_to_px(s, p.pos), world_to_px(s, q.pos)
-				for i in 0 ..= 8 {
-					u := f32(i) / 8
-					pinch := 0.25 + 0.75 * abs(2 * u - 1)
-					disc_fill(r, a + (b - a) * u, max(qr * 0.45 * pinch * fade, 1), body)
-				}
+		draw_saggy(r, s, bs, p, t)
+	}
+}
+
+// The look: sagging, jiggling, scarring, dripping (drawing only; nothing
+// here touches the fight).
+@(private = "file")
+look_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
+	bs := &s.boss
+	r := s.tuning.boss.radius[p.size]
+	p.hurt = max(p.hurt - dt, 0)
+	p.jig_t += dt
+	p.jiggle *= math.exp(-1.3 * dt)
+	// Pooled on the floor; nearly round in the air (rounding up fast as he
+	// leaves the floor, pooling out a bit slower as he lands).
+	if p.phase == .Air {
+		p.sag += (0.05 - p.sag) * min(9 * dt, 1)
+	} else {
+		p.sag += (1 - p.sag) * min(5 * dt, 1)
+	}
+	for &c in p.scars[:p.nscar] do c.dent += (SCAR_REST - c.dent) * min(SCAR_EASE * dt, 1)
+	// Mud drips off him in the air.
+	if p.phase == .Air {
+		p.drip_t -= dt
+		if p.drip_t <= 0 {
+			gap := [Boss_Size]f32{.Big = 0.06, .Medium = 0.11, .Small = 0.22}
+			p.drip_t = gap[p.size] * (0.7 + 0.6 * spark_rand(int(s.tick) * 3 + 1))
+			for &d in bs.drips do if !d.alive {
+				off := (spark_rand(int(s.tick) * 7 + int(p.size)) - 0.5) * 1.2 * r
+				d = {alive = true, pos = p.pos + {off, r * 0.8}, vel = {p.vel.x * 0.25, max(p.vel.y, 0) * 0.5 + 1}, size = (0.08 + 0.07 * spark_rand(int(s.tick) + 5)) * (r / 2 + 0.5)}
+				break
 			}
 		}
-		// The sag: a wide low belly under a narrower dome.
-		soft_ellipse(r, c + {0, rad * tall * 0.35}, {rad * wide * 1.12, 0}, {0, rad * tall * 0.65}, body, body)
-		soft_ellipse(r, c, {rad * wide * 0.92, 0}, {0, rad * tall}, body, body)
-		soft_ellipse(r, c + {-rad * 0.2, -rad * 0.25 * tall}, {rad * wide * 0.55, 0}, {0, rad * tall * 0.55}, core, {core.r, core.g, core.b, 0})
-		// The eyes: little, high, slid toward the next hop.
-		eye_r := max(rad * (p.size == .Small ? 0.16 : 0.09), 1.5)
-		for side in ([2]f32{-1, 1}) {
-			e := c + {p.eye * rad * wide * 0.42 + side * rad * 0.2, -rad * tall * 0.45}
-			disc_fill(r, e, eye_r * 1.5, {0.9, 0.95, 1, 1})
-			look := Vec2{p.eye * eye_r * 0.5, 0}
-			if p.spin > 0 {
-				// Dizzy (a good thump): the pupils go round, each its own way.
-				a := t * 16 * side
-				look = {math.cos(a), math.sin(a)} * eye_r * 0.55
-			}
-			disc_fill(r, e + look, eye_r, {0.03, 0.03, 0.08, 1})
+	}
+}
+
+// A puddle (or a drip's spot) on the arena floor at x.
+mud_spot :: proc(s: ^State, x, w, life: f32) {
+	bs := &s.boss
+	bs.mud[bs.mud_next] = {alive = true, x = x, y = bs.floor, w = w, life = life}
+	bs.mud_next = (bs.mud_next + 1) % MAX_MUD
+}
+
+@(private = "file")
+mud_tick :: proc(s: ^State, dt: f32) {
+	bs := &s.boss
+	for &m in bs.mud {
+		if !m.alive do continue
+		m.age += dt
+		if m.age >= m.life do m.alive = false
+	}
+	g := s.tuning.ball.gravity
+	for &d in bs.drips {
+		if !d.alive do continue
+		d.vel.y += g * dt
+		d.pos += d.vel * dt
+		if d.pos.y >= bs.floor {
+			d.alive = false
+			if d.pos.x > bs.x0 && d.pos.x < bs.x1 do mud_spot(s, d.pos.x, d.size * 2.2, MUD_LIFE * 0.6)
+		} else if d.pos.y > bs.floor + 30 {
+			d.alive = false
 		}
+	}
+}
+
+// His colors: murky blue-violet, muddier toward the bottom.
+SAGGY_TOP :: [4]f32{0.4, 0.33, 0.66, 0.95}
+SAGGY_MID :: [4]f32{0.42, 0.36, 0.62, 0.95}
+SAGGY_LOW :: [4]f32{0.44, 0.34, 0.3, 0.96}
+SAGGY_LID :: [4]f32{0.3, 0.24, 0.5, 1}
+SAGGY_INK :: [4]f32{0.07, 0.05, 0.11, 1}
+MUD_COL :: [4]f32{0.45, 0.33, 0.24, 1}
+
+@(private = "file")
+draw_mud :: proc(r: ^sdl.Renderer, s: ^State) {
+	bs := &s.boss
+	k := px_per_u(s)
+	for m in bs.mud {
+		if !m.alive do continue
+		fade := clamp((m.life - m.age) / 2, 0, 1)
+		grow := min(m.age / 0.15, 1) // (it splats out)
+		at := world_to_px(s, {m.x, m.y})
+		w := m.w * (0.6 + 0.4 * grow) * k
+		h := max(min(m.w * 0.22, 0.34) * k, 3) // (a low mound of sludge)
+		col := MUD_COL
+		col.a *= fade
+		edge := [4]f32{0.12, 0.08, 0.07, 0.9 * fade}
+		soft_ellipse(r, at, {w + 2, 0}, {0, h + 2}, edge, edge)
+		soft_ellipse(r, at, {w, 0}, {0, h}, col, col)
+		if m.w > 0.5 {
+			// Lumps in it, and a wet shine.
+			for j in 0 ..< 3 {
+				lx := (f32(j) - 1) * w * 0.5 + (spark_rand(j + int(m.x * 10)) - 0.5) * w * 0.2
+				soft_ellipse(r, at + {lx, -h * 0.75}, {w * 0.2, 0}, {0, h * 0.6}, col, col)
+			}
+		}
+		soft_ellipse(r, at - {w * 0.25, h * 0.75}, {w * 0.35, 0}, {0, max(h * 0.2, 1)}, {0.7, 0.6, 0.55, 0.5 * fade}, {0.7, 0.6, 0.55, 0})
+	}
+	for d in bs.drips {
+		if !d.alive do continue
+		at := world_to_px(s, d.pos)
+		rad := max(d.size * k, 1.5)
+		disc_fill(r, at, rad, MUD_COL)
+		disc_fill(r, at - {0, rad * 1.2}, rad * 0.6, MUD_COL) // (a tail: a drop)
+	}
+}
+
+// A filled polygon (a fan from its first point, which should see them all).
+@(private = "file")
+fan_fill :: proc(r: ^sdl.Renderer, pts: []Vec2, cols: [][4]f32) {
+	n := len(pts)
+	if n < 3 do return
+	verts := make([]sdl.Vertex, n, context.temp_allocator)
+	idx := make([]c.int, (n - 2) * 3, context.temp_allocator)
+	for p, i in pts {
+		col := cols[min(i, len(cols) - 1)]
+		verts[i] = {position = {p.x, p.y}, color = {col.r, col.g, col.b, col.a}}
+	}
+	for i in 1 ..< n - 1 {
+		idx[(i - 1) * 3 + 0] = 0
+		idx[(i - 1) * 3 + 1] = c.int(i)
+		idx[(i - 1) * 3 + 2] = c.int(i + 1)
+	}
+	sdl.SetRenderDrawBlendMode(r, {.BLEND})
+	sdl.RenderGeometry(r, nil, &verts[0], c.int(n), &idx[0], c.int(len(idx)))
+}
+
+@(private = "file")
+polyline :: proc(r: ^sdl.Renderer, pts: []Vec2, width: f32, col: [4]f32) {
+	for i in 0 ..< len(pts) - 1 do thick_line(r, pts[i], pts[i + 1], width, col)
+	for p in pts[1:len(pts) - 1] do disc_fill(r, p, width * 0.5, col) // (round joints)
+}
+
+// His half-width at height h (0 the floor, 1 his top), as a share of his
+// radius: a ball (sag 0) or a heavy pooled pear with jowls (sag 1).
+@(private = "file")
+saggy_width :: proc(h, sag, jowl: f32) -> f32 {
+	ball := math.sqrt(max(1 - (2 * h - 1) * (2 * h - 1), 0))
+	pear := math.pow(max(1 - math.pow(h, 2.6), 0), 0.5) * (1.28 - 0.4 * h)
+	pool := 0.28 * math.pow(max(1 - h / 0.14, 0), 3) // (the lip where he pools onto the floor)
+	cheek := 0.16 * jowl * math.exp(-((h - 0.36) / 0.09) * ((h - 0.36) / 0.09))
+	return ball + (pear + pool + cheek - ball) * sag
+}
+
+@(private = "file")
+draw_saggy :: proc(r: ^sdl.Renderer, s: ^State, bs: ^Boss, piece: Boss_Piece, t: f32) {
+	p := piece
+	bt := &s.tuning.boss
+	k := px_per_u(s)
+	rad := bt.radius[p.size] * k
+	small := p.size == .Small
+	// The gulp before a hop (0..1 through the windup).
+	gulp: f32 = 0
+	if p.phase == .Windup do gulp = 1 - clamp(p.t / max(bt.windup[p.size], 0.01), 0, 1)
+	// Squash, the slow landing jiggle, a kick's quick wobble.
+	jig := p.jiggle * math.sin(p.jig_t * 7.5) * 0.13 + math.sin(t * 22) * min(p.wobble, 0.5) * 0.06
+	wide := 1 + p.squash * 0.4 + jig
+	tall := 1 - p.squash * 0.45 - jig
+	if p.phase == .Air do wide, tall = wide * 0.96, tall * 1.04
+	W := rad * wide
+	H := 2 * rad * tall * (1 - 0.22 * p.sag)
+	foot := world_to_px(s, p.pos + {0, bt.radius[p.size]})
+	jowl := 1 + gulp * 0.9 // (cheeks puff as he gulps)
+	flash := p.flash > 0
+
+	// A shadow under him, on the floor.
+	if p.ground do soft_ellipse(r, foot, {W * 1.2, 0}, {0, max(0.1 * k, 2)}, {0, 0, 0, 0.35}, {0, 0, 0, 0})
+
+	// The goo strand to a split twin: thinning in the middle, then gone.
+	if p.strand > 0 && p.twin > 0 {
+		q := bs.pieces[p.twin - 1]
+		if q.alive {
+			fade := p.strand / SPLIT_STRAND
+			qr := bt.radius[q.size] * k
+			a, b := world_to_px(s, p.pos), world_to_px(s, q.pos)
+			for i in 0 ..= 8 {
+				u := f32(i) / 8
+				pinch := 0.25 + 0.75 * abs(2 * u - 1)
+				disc_fill(r, a + (b - a) * u, max(qr * 0.45 * pinch * fade, 1), flash ? [4]f32{1, 1, 1, 1} : SAGGY_MID)
+			}
+		}
+	}
+
+	// The outline: up his right side, down his left; the dents pushed into his top.
+	N :: 28
+	pts: [2 * N + 4]Vec2
+	cols: [2 * N + 4][4]f32
+	ctr := foot - {0, H * 0.42}
+	pts[0], cols[0] = ctr, SAGGY_MID
+	top_y :: proc(x, W, H, sag, jowl: f32) -> f32 {
+		// Height of his top over x (a share of H), by search from the top down.
+		h: f32 = 1
+		for h > 0 && W * saggy_width(h, sag, jowl) < abs(x) do h -= 0.01
+		return h
+	}
+	wave := p.jiggle * 0.05
+	n := 1
+	for side in ([2]f32{1, -1}) {
+		for i in 0 ..= N {
+			u := f32(i) / N
+			if side < 0 do u = 1 - u
+			h := math.sin(u * math.PI * 0.5) // (dense near the top, where the dents go)
+			w := saggy_width(h, p.sag, jowl) + wave * math.sin(h * 9 - p.jig_t * 6)
+			x := side * W * w
+			y := -H * h
+			for sc in p.scars[:p.nscar] {
+				dx := sc.x * W * 0.8
+				near := (x - dx) / (W * 0.2)
+				up := clamp((h - 0.5) / 0.35, 0, 1)
+				y += sc.dent * 0.14 * H * math.exp(-near * near) * up
+			}
+			col := SAGGY_LOW + (SAGGY_TOP - SAGGY_LOW) * clamp(h * 1.4, 0, 1)
+			if flash do col = {1, 1, 1, 1}
+			pts[n], cols[n] = foot + {x, y}, col
+			n += 1
+		}
+	}
+	pts[n], cols[n] = pts[1], cols[1]
+	n += 1
+	if flash do cols[0] = {1, 1, 1, 1}
+	if !flash {
+		// A dark rim, so he stands off the storm.
+		rim: [2 * N + 4]Vec2
+		rc: [2 * N + 4][4]f32
+		bw := max(rad * 0.05, 3)
+		for i in 0 ..< n {
+			d := pts[i] - ctr
+			l := max(linalg.length(d), 1e-3)
+			rim[i], rc[i] = i == 0 ? ctr : pts[i] + d / l * bw, {0.1, 0.07, 0.16, 0.95}
+		}
+		fan_fill(r, rim[:n], rc[:n])
+	}
+	fan_fill(r, pts[:n], cols[:n])
+	if flash do return
+
+	// A dull sheen, and mud caked on his lower half.
+	soft_ellipse(r, foot + {-W * 0.32, -H * 0.72}, {W * 0.3, 0}, {0, H * 0.13}, {0.55, 0.5, 0.78, 0.35}, {0.55, 0.5, 0.78, 0})
+	CAKE :: [3][3]f32{{-0.55, 0.16, 0.13}, {0.35, 0.1, 0.1}, {0.62, 0.3, 0.07}}
+	for m in CAKE do soft_ellipse(r, foot + {m.x * W, -m.y * H}, {m.z * W, 0}, {0, m.z * W * 0.6}, {0.36, 0.25, 0.15, 0.7}, {0.36, 0.25, 0.15, 0})
+
+	// The scars: each a dark dent with a crack running down from it.
+	cw := max(rad * 0.045, 2)
+	for sc in p.scars[:p.nscar] {
+		dx := sc.x * W * 0.8
+		h := top_y(dx, W, H, p.sag, jowl)
+		a := foot + {dx, -H * h + sc.dent * 0.14 * H + cw}
+		soft_ellipse(r, a + {0, H * 0.03}, {W * 0.14, 0}, {0, H * 0.05}, {0.1, 0.08, 0.18, 0.25 + 0.3 * sc.dent}, {0.1, 0.08, 0.18, 0})
+		crack: [4]Vec2
+		crack[0] = a
+		for j in 1 ..< 4 {
+			zig := (j % 2 == 0 ? 1 : -1) * (0.3 + sc.seed * 0.4) * W * 0.07
+			crack[j] = a + {zig + (sc.seed - 0.5) * W * 0.05 * f32(j), H * 0.07 * f32(j)}
+		}
+		polyline(r, crack[:], cw, {0.09, 0.07, 0.15, 0.9})
+	}
+
+	// The face: beady eyes under heavy lids, slid toward the next hop; a wide frown.
+	fx := p.eye * W * 0.33
+	eye_y := -H * (small ? 0.62 : 0.64)
+	eye_r := max(rad * (small ? 0.12 : 0.075), 1.5)
+	gap := W * (small ? 0.3 : 0.22)
+	lw := max(eye_r * 0.45, 1.5)
+	for side in ([2]f32{-1, 1}) {
+		e := foot + {fx + side * gap, eye_y}
+		if p.hurt > 0 {
+			// Squeezed shut: > <
+			d := -side
+			pts := [3]Vec2{e + {-d * eye_r * 1.3, -eye_r * 1.1}, e + {d * eye_r * 1.1, 0}, e + {-d * eye_r * 1.3, eye_r * 1.1}}
+			polyline(r, pts[:], lw * 1.3, SAGGY_INK)
+			continue
+		}
+		sr := eye_r * 1.6
+		disc_fill(r, e, sr, {0.82, 0.8, 0.68, 1})
+		look := Vec2{p.eye * eye_r * 0.5, eye_r * 0.35}
+		if p.spin > 0 {
+			// Dizzy (a good thump): the pupils go round, each its own way.
+			a := t * 16 * side
+			look = {math.cos(a), math.sin(a)} * eye_r * 0.6
+		}
+		disc_fill(r, e + look, eye_r * 0.75, SAGGY_INK)
+		disc_fill(r, e + look + {-eye_r * 0.25, -eye_r * 0.25}, max(eye_r * 0.22, 1), {1, 1, 1, 0.9})
+		// The lid: down past halfway, drooping to the outside (wider open in the gulp).
+		drop := 0.15 - gulp * 0.45 // (the lid line, a share of sr below the eye's middle)
+		tilt := side * 0.35
+		lid: [26]Vec2
+		lc: [26][4]f32
+		lid[0], lc[0] = e + {0, -sr * 0.6}, SAGGY_LID
+		for i in 0 ..< 25 {
+			a := f32(i) / 24 * math.TAU
+			q := Vec2{math.cos(a), math.sin(a)} * sr * 1.08
+			q.y = min(q.y, (drop + tilt * q.x / sr) * sr)
+			lid[i + 1], lc[i + 1] = e + q, SAGGY_LID
+		}
+		fan_fill(r, lid[:], lc[:])
+		edge := [2]Vec2{e + {-sr, (drop - tilt) * sr}, e + {sr, (drop + tilt) * sr}}
+		thick_line(r, edge[0], edge[1], lw, SAGGY_INK)
+	}
+
+	// The mouth.
+	my := -H * (small ? 0.4 : 0.44)
+	mw := W * (small ? 0.36 : 0.34)
+	mc := foot + {fx, my}
+	open := gulp < 0.8 ? gulp / 0.8 : (1 - gulp) / 0.2 * 0.6 + 0.4 // (it swallows as he goes)
+	if p.hurt > 0 {
+		// Thumped: a wide, jagged grimace.
+		g: [9]Vec2
+		for i in 0 ..< 9 {
+			u := f32(i) / 8 * 2 - 1
+			g[i] = mc + {u * mw * 1.1, (i % 2 == 0 ? -1 : 1) * H * 0.025 + H * 0.02}
+		}
+		polyline(r, g[:], lw * 1.2, SAGGY_INK)
+	} else if gulp > 0.05 {
+		// The gulp: the frown opens into a round, dark mouth.
+		oh := H * 0.11 * open
+		ow := mw * (0.75 - 0.25 * open)
+		soft_ellipse(r, mc + {0, oh * 0.4}, {ow, 0}, {0, max(oh, lw)}, {0.08, 0.03, 0.08, 1}, {0.08, 0.03, 0.08, 1})
+		soft_ellipse(r, mc + {0, oh * 1.0}, {ow * 0.5, 0}, {0, oh * 0.35}, {0.42, 0.2, 0.3, 1}, {0.42, 0.2, 0.3, 1})
+	} else {
+		// The frown: corners down, wobbling.
+		f: [11]Vec2
+		for i in 0 ..< 11 {
+			u := f32(i) / 10 * 2 - 1
+			f[i] = mc + {u * mw, -H * 0.06 * (1 - u * u) + math.sin(u * 4 + t * 5) * H * 0.012}
+		}
+		polyline(r, f[:], lw, SAGGY_INK)
 	}
 }
