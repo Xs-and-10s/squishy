@@ -25,8 +25,8 @@ close by, as it would an enemy. Each split heals a wound (split_heal).
 When the last piece is gone the Lollipops spring up (level.odin:
 goal_open): the run's end opens.
 
-A splat during the fight sends him back past the gate; with keep_stage he
-comes back at the stage you'd reached (2 Medium, or 4 Small), else Big.
+A splat during the fight sends him back past the gate as Big (Mark: the
+full reset; keep_stage brings him back at the stage you'd reached).
 */
 package game
 
@@ -106,7 +106,7 @@ DEFAULT_BOSS :: Boss_Tuning {
 	windup = {.Big = 0.4, .Medium = 0.3, .Small = 0.3},
 	long_rest = 2, middle = 0.4, drop_high = 14,
 	split_out = 6, split_up = 9, split_mercy = 1.2, kick_push = 6, contact_cd = 0.25,
-	small_flee = true, split_heal = 1, keep_stage = true, thump_magnet = 1.5,
+	small_flee = true, split_heal = 1, keep_stage = false, thump_magnet = 1.5,
 }
 
 boss_radius :: proc(s: ^State, p: Boss_Piece) -> f32 {return s.tuning.boss.radius[p.size]}

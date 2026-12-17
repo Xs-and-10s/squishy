@@ -569,6 +569,6 @@
     small_flee: true,     // Smalls hop away from you (scared), not at you
     split_heal: 1,        // wounds a split heals (a reward for the right move)
     thump_magnet: 1.5,    // u: a thump starting over a piece (its radius + this, either side) is drawn onto its middle (0 = off)
-    keep_stage: true,     // a splat brings him back at the stage you reached (Big, 2 Medium, 4 Small), not Big
+    keep_stage: false,    // a splat brings him back at the stage you reached (Big, 2 Medium, 4 Small); off (Mark): back to Big
   },
 }

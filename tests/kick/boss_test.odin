@@ -194,13 +194,15 @@ boss_resets_on_splat :: proc(t: ^testing.T) {
 	testing.expect(t, n == 1 && s.boss.pieces[j].hp == 3, "in again: Big, fresh")
 }
 
-// [boss assists] A split heals a wound; a splat brings him back at the
-// stage you'd reached (boss.keep_stage): 2 Medium, not Big.
+// [boss assists] A split heals a wound; with boss.keep_stage (off by
+// default: Mark wants the full reset) a splat brings him back at the stage
+// you'd reached: 2 Medium, not Big.
 @(test)
 boss_keeps_stage_and_heals :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
 	defer free(s)
 	boss_arena(s)
+	s.tuning.boss.keep_stage = true
 	_, i := boss_alive(s, .Big)
 	for k in 0 ..< 3 {
 		testing.expectf(t, boss_wait_rest(s, i), "Big rests (%v)", k)
@@ -227,6 +229,7 @@ boss_smalls_flee_and_thump_pops :: proc(t: ^testing.T) {
 	defer free(s)
 	_, y0 := teach_with(s, "storm arena")
 	s.boss.stage = .Small
+	s.tuning.boss.keep_stage = true // (straight to the 4 Small)
 	s.ball.pos, s.ball.vel = {s.boss.trigger + 1, y0 - 0.6}, {}
 	run(s, 0.05)
 	s.ball.pos = {s.boss.x1 + 8, y0 - 0.6}
