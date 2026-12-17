@@ -34,3 +34,77 @@ boss_no_sinking_in :: proc(t: ^testing.T) {
 		free(s)
 	}
 }
+
+// [boss 10] Perched on a plank too long, he quakes you off it (Big here).
+@(test)
+boss_quake_shakes_you_off :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	boss_arena(s)
+	_, i := boss_alive(s, .Big)
+	testing.expect(t, boss_wait_rest(s, i), "he lands")
+	plank: game.Rect
+	found := false
+	for q in s.room.semis[:s.room.semi_n] do if q.x > s.boss.x0 && q.x + q.w < s.boss.x1 && q.y < s.boss.floor {
+		plank, found = q, true
+		break
+	}
+	testing.expect(t, found, "a plank in the arena")
+	s.ball = {pos = {plank.x + plank.w * 0.5, plank.y - game.ball_radius(s) - 0.02}, shock_fx = -1}
+	s.life.mercy_t = 20
+	quaked := false
+	for k := f32(0); k < 8; k += DT {
+		game.tick(s, DT)
+		s.life.mercy_t = 20
+		if s.ball.pos.y > plank.y + 0.5 {
+			quaked = true
+			break
+		}
+	}
+	testing.expect(t, quaked, "the quake drops you through the plank")
+}
+
+// [boss 11] On the floor close in front of Big: he lunges, swallows you,
+// holds you, then spits you out with a wound.
+@(test)
+boss_lunge_swallows :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	boss_arena(s)
+	_, i := boss_alive(s, .Big)
+	testing.expect(t, boss_wait_rest(s, i), "he lands")
+	p := &s.boss.pieces[i]
+	r := game.boss_radius(s, p^)
+	side: f32 = p.pos.x - s.boss.x0 > 8 ? -1 : 1
+	s.ball = {pos = {p.pos.x + side * (r * 1.3 + 2), s.boss.floor - game.ball_radius(s)}, grounded = true, shock_fx = -1}
+	p.hops, p.t = 1, 0.01
+	s.boss.ripples = {} // (his landing's: not this test's)
+	s.life.mercy_t = 0
+	held := false
+	for k := f32(0); k < 3; k += DT {
+		game.tick(s, DT)
+		if s.boss.swallowed > 0 do held = true
+		if held && s.boss.swallowed == 0 do break
+	}
+	testing.expect(t, held, "swallowed")
+	testing.expect(t, s.boss.swallowed == 0, "and spat out")
+	testing.expectf(t, s.life.wounds == 1, "with a wound (%v)", s.life.wounds)
+}
+
+// [boss 12] Two pieces don't overlap: set on top of each other, they're
+// pushed apart.
+@(test)
+boss_pieces_apart :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	boss_arena(s)
+	bt := &s.tuning.boss
+	r := bt.radius[.Medium]
+	x := (s.boss.x0 + s.boss.x1) * 0.5 - 6
+	s.boss.pieces = {}
+	for k in 0 ..< 2 do s.boss.pieces[k] = {alive = true, size = .Medium, hp = 2, phase = .Rest, t = 5, pos = {x + f32(k) * 0.5, s.boss.floor - r}, ground = true, face = 1}
+	s.life.mercy_t = 20
+	run(s, 0.3)
+	a, b := s.boss.pieces[0], s.boss.pieces[1]
+	testing.expectf(t, abs(a.pos.x - b.pos.x) >= r * 2.2, "apart (%v)", abs(a.pos.x - b.pos.x))
+}

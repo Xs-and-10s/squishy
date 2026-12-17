@@ -72,6 +72,14 @@ Boss_Phase :: enum u8 {
 	Rest,   // sitting, between hops
 	Windup, // squashing down, eyes sliding to the next hop's side: the tell
 	Air,    // hopping (or dropping in, or flung out by a split)
+	Lunge,  // Big's lunge along the floor, mouth wide (the swallow)
+}
+
+// What the windup is for (Mark, 2026-12-17: more than the hop).
+Boss_Move :: enum u8 {
+	Hop,   // a hop toward you (Smalls: away); landing sends the shockwaves
+	Quake, // you've sat on a plank too long: a low, heavy belly flop that shakes you off it
+	Lunge, // Big, you on the floor close in front: a lunge, mouth wide, to swallow you
 }
 
 Boss_Piece :: struct {
@@ -101,6 +109,9 @@ Boss_Piece :: struct {
 	scars:      [3]Scar, // a dent (and crack) per thump taken
 	nscar:      int,
 	drip_t:     f32, // s to the next mud drip (in the air)
+	move:       Boss_Move, // what the windup (and the air or lunge after it) is for
+	lunge_left: f32, // u of the lunge left
+	full:       bool, // Squishy's inside him (cheeks full)
 }
 
 // A thump's mark on his top: a dent that sags back slowly (never all the
@@ -158,6 +169,10 @@ Boss :: struct {
 	mud:        [MAX_MUD]Mud,
 	drips:      [MAX_DRIPS]Drip,
 	mud_next:   int,
+	look:       Zone, // whose colors he wears (saggy_look): the zone his arena's in
+	perch_t:    f32,  // s you've been up on the planks (boss.quake_perch: he quakes)
+	swallowed:  int,  // the piece holding Squishy inside it + 1 (0: none)...
+	swallow_t:  f32,  // ...and s till it spits him out
 }
 
 Boss_Tuning :: struct {
@@ -193,6 +208,17 @@ Boss_Tuning :: struct {
 	thump_stop: f32,  // s of hit-stop for a thump that hurts Big or Medium...
 	split_stop: f32,  // ...and for the thump that splits one
 	thump_shake: f32, // u of screen shake for both
+	apart:      bool, // pieces don't overlap: they bump off each other (twins ready to merge still merge)
+	quake_perch: f32, // s up on a plank before Big or Medium quakes instead of hopping (0 = never)
+	quake_high: f32,  // u: the quake's little hop
+	quake_shake: f32, // u of screen shake when it lands
+	lunge_range: f32, // u past his side: you on the floor this close in front, Big lunges (0 = never)
+	lunge_windup: f32, // s of its tell (the gulp, wide)
+	lunge_speed: f32, // u/s
+	lunge_dist: f32,  // u it runs
+	swallow_hold: f32, // s you're held inside him...
+	spit_out:   f32,  // ...then spat out this fast...
+	spit_up:    f32,  // ...and up, with a wound
 }
 
 DEFAULT_BOSS :: Boss_Tuning {
@@ -209,6 +235,8 @@ DEFAULT_BOSS :: Boss_Tuning {
 	tempo = {.Big = 1, .Medium = 1.06, .Small = 1.12}, land_shake = {.Big = 0.3, .Medium = 0.15, .Small = 0.05},
 	split_slow = 0.3, slick_speed = 13.5, slick_accel = 12, slick_hold = 2, slick_spread = 24,
 	thump_stop = 0.12, split_stop = 0.18, thump_shake = 0.45,
+	apart = true, quake_perch = 1.5, quake_high = 0.6, quake_shake = 0.35,
+	lunge_range = 3, lunge_windup = 0.55, lunge_speed = 11, lunge_dist = 5, swallow_hold = 0.8, spit_out = 9, spit_up = 9,
 }
 
 boss_radius :: proc(s: ^State, p: Boss_Piece) -> f32 {return s.tuning.boss.radius[p.size]}
@@ -218,6 +246,8 @@ boss_start :: proc(s: ^State) {
 	bs := &s.boss
 	bt := &s.tuning.boss
 	bs.started, bs.time = true, 0
+	bs.look = current_zone(s)
+	bs.perch_t, bs.swallowed = 0, 0
 	s.run.boss_tries += 1
 	bs.pieces = {}
 	size := bt.keep_stage ? bs.stage : .Big
@@ -239,6 +269,7 @@ boss_reset :: proc(s: ^State) {
 	if bs.cleared do return
 	bs.started, bs.pieces, bs.time, bs.ripples = false, {}, 0, {}
 	bs.mud, bs.drips = {}, {}
+	bs.perch_t, bs.swallowed = 0, 0
 	if !s.tuning.boss.keep_stage do bs.stage = .Big
 }
 
@@ -264,6 +295,7 @@ boss_tick :: proc(s: ^State, dt: f32) {
 	bs.time += dt
 	if down_dash(s) do bs.diving = true
 	if s.ball.grounded || s.ball.form != .Ball || s.ball.dash_t > 0 && s.ball.dash_dir.y <= 0.5 do bs.diving = false
+	perch_tick(s, dt)
 	thump_magnet(s, dt)
 	ripples_tick(s, dt)
 	merge_tick(s)
@@ -275,6 +307,8 @@ boss_tick :: proc(s: ^State, dt: f32) {
 		if p.alive do alive += 1
 		if p.alive && p.pos.y + boss_radius(s, p) > top do bs.seen = true // (dropping into view: the music)
 	}
+	if s.tuning.boss.apart do pieces_apart(s)
+	swallow_tick(s, dt)
 	if alive == 0 {
 		bs.cleared, bs.cleared_at = true, s.frame_time
 		s.run.boss_time = bs.time
@@ -351,7 +385,11 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 			p.jiggle, p.jig_t = 1, 0 // (a slow jiggle, not the kick's quick wobble)
 			mud_spot(s, p.pos.x, r * 0.9, MUD_LIFE)
 			boss_landing(s, p^)
-			if reach := bt.ripple[p.size]; reach > 0 {
+			quake := p.move == .Quake
+			p.move = .Hop
+			if quake {
+				boss_quake(s, p)
+			} else if reach := bt.ripple[p.size]; reach > 0 {
 				for dir in ([2]f32{-1, 1}) do for &w in bs.ripples do if !w.alive {
 					w = {alive = true, x = p.pos.x + dir * r * 1.2, y = p.pos.y + r, dir = dir, reach = reach} // (from his pooled edge)
 					break
@@ -368,15 +406,35 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 			if q := merge_twin(s, p); q != nil do p.face = q.pos.x < p.pos.x ? -1 : 1 // (left alone: back together)
 			room := p.face < 0 ? p.pos.x - r - bs.x0 : bs.x1 - r - p.pos.x
 			if room < 0.5 do p.face = -p.face
-			p.phase, p.t = .Windup, bt.windup[p.size]
+			p.move = pick_move(s, p)
+			if p.move == .Lunge do p.face = s.ball.pos.x < p.pos.x ? -1 : 1
+			p.phase, p.t = .Windup, move_windup(s, p^)
+		}
+	case .Lunge:
+		// Along the floor, mouth wide; done when it's run its distance (or hit a wall).
+		p.vel.x = p.face * bt.lunge_speed
+		p.lunge_left -= bt.lunge_speed * dt
+		room := p.face < 0 ? p.pos.x - r - bs.x0 : bs.x1 - r - p.pos.x
+		if p.lunge_left <= 0 || room < 0.05 {
+			p.phase, p.t, p.vel.x = .Rest, bt.rest[p.size], 0
+			p.jiggle, p.jig_t = 0.6, 0
+			p.move = .Hop
+		} else if int(p.lunge_left * 3) != int((p.lunge_left + bt.lunge_speed * dt) * 3) {
+			mud_spot(s, p.pos.x - p.face * r, r * 0.5, MUD_LIFE * 0.7) // (a smear behind)
 		}
 	case .Windup:
-		w := max(bt.windup[p.size], 0.01)
+		w := max(move_windup(s, p^), 0.01)
 		p.t -= dt
 		k := 1 - max(p.t, 0) / w
-		p.squash = 0.6 * k
+		p.squash = (p.move == .Quake ? 0.8 : 0.6) * k
 		p.eye += (p.face - p.eye) * min(14 * dt, 1)
-		if p.t <= 0 {
+		if p.t <= 0 && p.move == .Quake {
+			p.vel = {0, -math.sqrt(2 * g * max(bt.quake_high, 0.05))}
+			p.phase, p.ground = .Air, false
+		} else if p.t <= 0 && p.move == .Lunge {
+			p.phase, p.lunge_left = .Lunge, bt.lunge_dist
+			p.eye = p.face
+		} else if p.t <= 0 {
 			vy := math.sqrt(2 * g * max(bt.hop_high[p.size], 0.1))
 			air := 2 * vy / g
 			p.vel = {p.face * bt.hop_dist[p.size] / air, -vy}
@@ -389,6 +447,140 @@ piece_tick :: proc(s: ^State, p: ^Boss_Piece, dt: f32) {
 	piece_touch(s, p)
 }
 
+// The next move, at the end of a rest: a hop, unless you've perched on a
+// plank too long (Big or Medium quake you off it) or you're on the floor
+// close in front of Big (he lunges to swallow you; not twice running).
+@(private = "file")
+pick_move :: proc(s: ^State, p: ^Boss_Piece) -> Boss_Move {
+	bs := &s.boss
+	bt := &s.tuning.boss
+	if p.size == .Small do return .Hop
+	if bt.quake_perch > 0 && bs.perch_t >= bt.quake_perch {
+		bs.perch_t = 0
+		return .Quake
+	}
+	b := &s.ball
+	r := bt.radius[p.size]
+	on_floor := b.grounded && b.pos.y + ball_radius(s) > bs.floor - 0.3
+	if p.size == .Big && bt.lunge_range > 0 && on_floor && p.hops > 0 && p.move != .Lunge && abs(b.pos.x - p.pos.x) < r * 1.3 + bt.lunge_range {
+		return .Lunge
+	}
+	return .Hop
+}
+
+move_windup :: proc(s: ^State, p: Boss_Piece) -> f32 {
+	bt := &s.tuning.boss
+	switch p.move {
+	case .Quake: return bt.windup[p.size] * 1.5
+	case .Lunge: return bt.lunge_windup
+	case .Hop:
+	}
+	return bt.windup[p.size]
+}
+
+// Up on the planks: the clock to his quake (it runs while you're up there,
+// in the air too; back on the floor, it starts over).
+@(private = "file")
+perch_tick :: proc(s: ^State, dt: f32) {
+	bs := &s.boss
+	b := &s.ball
+	high := b.pos.y + ball_radius(s) < bs.floor - 0.6
+	if !high || b.pos.x < bs.x0 || b.pos.x > bs.x1 {
+		bs.perch_t = 0
+		return
+	}
+	bs.perch_t += dt
+}
+
+// The quake lands: the planks shake and you drop through the one you're on.
+@(private = "file")
+boss_quake :: proc(s: ^State, p: ^Boss_Piece) {
+	bt := &s.tuning.boss
+	kt := &s.tuning.kick
+	b := &s.ball
+	if s.tuning.juice.on && bt.quake_shake > s.impact.shake do s.impact.shake, s.impact.shake_full = bt.quake_shake, bt.quake_shake
+	p.squash, p.jiggle, p.jig_t = 1, 1, 0
+	buzz(s, .Boss_Land, 1)
+	if _, ok := on_semi(s); ok {
+		b.drop_t = max(kt.semi_drop, 0.25)
+		b.vel.y = max(b.vel.y, 4)
+		b.grounded, b.coyote_t = false, 0
+		b.pos.y += 0.05
+		buzz(s, .Boss_Wave)
+		note_input(s, "boss: the quake shook you off the plank")
+	}
+}
+
+// Caught in the lunge: in you go.
+@(private = "file")
+swallow :: proc(s: ^State, p: ^Boss_Piece) {
+	bs := &s.boss
+	b := &s.ball
+	for &q, i in bs.pieces do if &q == p do bs.swallowed = i + 1
+	bs.swallow_t = s.tuning.boss.swallow_hold
+	bs.diving = false
+	p.phase, p.t, p.vel.x, p.move = .Rest, s.tuning.boss.swallow_hold + 0.4, 0, .Hop
+	p.full, p.jiggle, p.jig_t, p.squash = true, 1, 0, 0.3
+	b.vel, b.thump, b.dash_t, b.burst_t = {}, false, 0, 0
+	sfx(s, .Boss_Merge)
+	buzz(s, .Boss_Thump, 0.5)
+	note_input(s, "boss: swallowed!")
+}
+
+// Inside him: held, wobbling with him, then spat out with a wound.
+@(private = "file")
+swallow_tick :: proc(s: ^State, dt: f32) {
+	bs := &s.boss
+	if bs.swallowed == 0 do return
+	p := &bs.pieces[bs.swallowed - 1]
+	b := &s.ball
+	r := s.tuning.boss.radius[p.size]
+	if !p.alive {
+		bs.swallowed = 0
+		return
+	}
+	bs.swallow_t -= dt
+	t := f32(s.world_time)
+	b.pos = p.pos + {math.sin(t * 9) * r * 0.15, r * 0.25}
+	b.vel, b.grounded, b.thump, b.dash_t = {}, false, false, 0
+	if bs.swallow_t > 0 do return
+	bs.swallowed = 0
+	p.full = false
+	p.squash, p.jiggle, p.jig_t = 0.6, 1, 0
+	b.pos = p.pos + {p.face * (r * 1.3 + ball_radius(s)), -r * 0.2}
+	b.vel = {p.face * s.tuning.boss.spit_out, -s.tuning.boss.spit_up}
+	p.contact_cd = 0.5
+	hurt(s)
+	sfx(s, .Boss_Split)
+	note_input(s, "boss: spat out")
+}
+
+// Pieces don't overlap (boss.apart): two touching are pushed apart side to
+// side, and one in the air moving into the other bounces back off it (only
+// away from it: a bounce never aims at you). Twins ready to merge still meet.
+@(private = "file")
+pieces_apart :: proc(s: ^State) {
+	bs := &s.boss
+	bt := &s.tuning.boss
+	for i in 0 ..< MAX_BOSS do for j in i + 1 ..< MAX_BOSS {
+		p, q := &bs.pieces[i], &bs.pieces[j]
+		if !p.alive || !q.alive do continue
+		if merge_twin(s, p) == q || merge_twin(s, q) == p do continue
+		rp, rq := bt.radius[p.size] * 1.15, bt.radius[q.size] * 1.15
+		dx := q.pos.x - p.pos.x
+		if abs(dx) >= rp + rq || abs(q.pos.y - p.pos.y) >= (rp + rq) * 0.9 do continue
+		side: f32 = dx >= 0 ? 1 : -1
+		push := (rp + rq - abs(dx)) * 0.5
+		p.pos.x -= side * push
+		q.pos.x += side * push
+		if p.phase == .Air && p.vel.x * side > 0 do p.vel.x = -side * max(abs(p.vel.x) * 0.7, 1.5)
+		if q.phase == .Air && q.vel.x * side < 0 do q.vel.x = side * max(abs(q.vel.x) * 0.7, 1.5)
+		if p.phase == .Lunge do p.lunge_left = 0
+		if q.phase == .Lunge do q.lunge_left = 0
+		p.wobble, q.wobble = max(p.wobble, 0.3), max(q.wobble, 0.3)
+	}
+}
+
 // The ball touching a piece's body.
 @(private = "file")
 piece_touch :: proc(s: ^State, p: ^Boss_Piece) {
@@ -396,10 +588,14 @@ piece_touch :: proc(s: ^State, p: ^Boss_Piece) {
 	bt := &s.tuning.boss
 	kt := &s.tuning.kick
 	r := bt.radius[p.size]
-	if p.contact_cd > 0 do return
+	if p.contact_cd > 0 || s.boss.swallowed > 0 do return
 	gap, n, above := saggy_touch(s, p^, b.pos, ball_radius(s))
 	if gap >= 0 do return
 	p.contact_cd = bt.contact_cd
+	if p.phase == .Lunge && can_hurt(s) && (b.pos.x - p.pos.x) * p.face > 0 && b.pos.y > p.pos.y - r * 0.5 {
+		swallow(s, p)
+		return
+	}
 	if b.thump || (s.boss.diving && p.size != .Small) {
 		b.thump, b.dash_t, s.boss.diving = false, 0, false
 		middle := abs(b.pos.x - p.pos.x) <= r * bt.middle
@@ -797,6 +993,7 @@ draw_boss :: proc(r: ^sdl.Renderer, s: ^State) {
 	// runs, spray flying off it, a wake behind and a bright crack running
 	// along the floor ahead of it. It reaches ripple_high (what hurts) and
 	// its spray goes higher, so you see it coming.
+	MUD_COL := saggy_look(bs.look).mud
 	for w in bs.ripples {
 		if !w.alive do continue
 		left := 1 - w.gone / max(w.reach, 0.01)
@@ -835,6 +1032,15 @@ draw_boss :: proc(r: ^sdl.Renderer, s: ^State) {
 		if !p.alive do continue
 		draw_saggy(r, s, bs, p, t)
 	}
+}
+
+// Squishy inside him (swallowed): his body again over Squishy, see-through,
+// and his face on top (draw.odin calls this after Squishy).
+draw_boss_front :: proc(r: ^sdl.Renderer, s: ^State) {
+	bs := &s.boss
+	if !bs.on || !bs.started || bs.swallowed == 0 do return
+	p := bs.pieces[bs.swallowed - 1]
+	if p.alive do draw_saggy(r, s, bs, p, f32(s.world_time), front = true)
 }
 
 // The look: sagging, jiggling, scarring, dripping (drawing only; nothing
@@ -898,17 +1104,34 @@ mud_tick :: proc(s: ^State, dt: f32) {
 	}
 }
 
-// His colors: murky blue-violet, muddier toward the bottom.
-SAGGY_TOP :: [4]f32{0.4, 0.33, 0.66, 0.95}
-SAGGY_MID :: [4]f32{0.42, 0.36, 0.62, 0.95}
-SAGGY_LOW :: [4]f32{0.44, 0.34, 0.3, 0.96}
-SAGGY_LID :: [4]f32{0.3, 0.24, 0.5, 1}
+// His colors: murky, muddier toward the bottom. The slice's Saggy is the
+// Storm one (blue-violet); the others are for reusing him as zone
+// mini-bosses in the real game (Mark's idea), each in his zone's muck.
+Saggy_Look :: struct {
+	top, mid, low, lid: [4]f32, // body (top, middle, bottom), eyelids
+	mud:                [4]f32, // what he drips and leaves
+	sheen:              [4]f32,
+}
+
+saggy_look :: proc(z: Zone) -> Saggy_Look {
+	switch z {
+	case .Any, .Meadow: // mossy olive, peat mud
+		return {top = {0.44, 0.52, 0.28, 0.95}, mid = {0.42, 0.48, 0.27, 0.95}, low = {0.42, 0.34, 0.22, 0.96}, lid = {0.3, 0.37, 0.18, 1}, mud = {0.36, 0.27, 0.16, 1}, sheen = {0.7, 0.78, 0.5, 0.35}}
+	case .Cliffs: // rust and ochre, clay
+		return {top = {0.68, 0.42, 0.25, 0.95}, mid = {0.63, 0.39, 0.24, 0.95}, low = {0.48, 0.3, 0.2, 0.96}, lid = {0.5, 0.28, 0.17, 1}, mud = {0.62, 0.44, 0.27, 1}, sheen = {0.92, 0.7, 0.5, 0.35}}
+	case .Lake: // algae teal, green silt
+		return {top = {0.22, 0.52, 0.5, 0.95}, mid = {0.23, 0.47, 0.45, 0.95}, low = {0.3, 0.37, 0.28, 0.96}, lid = {0.14, 0.36, 0.34, 1}, mud = {0.3, 0.37, 0.26, 1}, sheen = {0.55, 0.85, 0.8, 0.35}}
+	case .Storm: // blue-violet, brown mud
+	}
+	return {top = {0.4, 0.33, 0.66, 0.95}, mid = {0.42, 0.36, 0.62, 0.95}, low = {0.44, 0.34, 0.3, 0.96}, lid = {0.3, 0.24, 0.5, 1}, mud = {0.45, 0.33, 0.24, 1}, sheen = {0.55, 0.5, 0.78, 0.35}}
+}
+
 SAGGY_INK :: [4]f32{0.07, 0.05, 0.11, 1}
-MUD_COL :: [4]f32{0.45, 0.33, 0.24, 1}
 
 @(private = "file")
 draw_mud :: proc(r: ^sdl.Renderer, s: ^State) {
 	bs := &s.boss
+	MUD_COL := saggy_look(bs.look).mud
 	k := px_per_u(s)
 	for m in bs.mud {
 		if !m.alive do continue
@@ -972,7 +1195,8 @@ polyline :: proc(r: ^sdl.Renderer, pts: []Vec2, width: f32, col: [4]f32) {
 saggy_dims :: proc(s: ^State, p: Boss_Piece, t: f32) -> (W, H, jowl, gulp: f32) {
 	bt := &s.tuning.boss
 	r := bt.radius[p.size]
-	if p.phase == .Windup do gulp = 1 - clamp(p.t / max(bt.windup[p.size], 0.01), 0, 1)
+	if p.phase == .Windup do gulp = 1 - clamp(p.t / max(move_windup(s, p), 0.01), 0, 1)
+	if p.phase == .Lunge do gulp = 0.8
 	// Squash, the slow landing jiggle, a kick's quick wobble.
 	jig := p.jiggle * math.sin(p.jig_t * 7.5) * 0.13 + math.sin(t * 22) * min(p.wobble, 0.5) * 0.06
 	wide := 1 + p.squash * 0.4 + jig
@@ -981,6 +1205,7 @@ saggy_dims :: proc(s: ^State, p: Boss_Piece, t: f32) -> (W, H, jowl, gulp: f32) 
 	W = r * wide
 	H = 2 * r * tall * (1 - 0.22 * p.sag)
 	jowl = 1 + gulp * 0.9 // (cheeks puff as he gulps)
+	if p.full do jowl = 2.2
 	return
 }
 
@@ -1031,8 +1256,10 @@ saggy_width :: proc(h, sag, jowl: f32) -> f32 {
 }
 
 @(private = "file")
-draw_saggy :: proc(r: ^sdl.Renderer, s: ^State, bs: ^Boss, piece: Boss_Piece, t: f32) {
+draw_saggy :: proc(r: ^sdl.Renderer, s: ^State, bs: ^Boss, piece: Boss_Piece, t: f32, front := false) {
 	p := piece
+	lk := saggy_look(bs.look)
+	SAGGY_TOP, SAGGY_MID, SAGGY_LOW, SAGGY_LID := lk.top, lk.mid, lk.low, lk.lid
 	bt := &s.tuning.boss
 	k := px_per_u(s)
 	rad := bt.radius[p.size] * k
@@ -1041,13 +1268,14 @@ draw_saggy :: proc(r: ^sdl.Renderer, s: ^State, bs: ^Boss, piece: Boss_Piece, t:
 	wu, hu, jowl, gulp := saggy_dims(s, p, t)
 	W, H := wu * k, hu * k
 	foot := world_to_px(s, p.pos + {0, bt.radius[p.size]})
+	if p.phase == .Windup && p.move == .Quake do foot.x += math.sin(t * 70) * 0.06 * k // (the quake's tell: a shiver)
 	flash := p.flash > 0
 
 	// A shadow under him, on the floor.
-	if p.ground do soft_ellipse(r, foot, {W * 1.2, 0}, {0, max(0.1 * k, 2)}, {0, 0, 0, 0.35}, {0, 0, 0, 0})
+	if p.ground && !front do soft_ellipse(r, foot, {W * 1.2, 0}, {0, max(0.1 * k, 2)}, {0, 0, 0, 0.35}, {0, 0, 0, 0})
 
 	// The goo strand to a split twin: thinning in the middle, then gone.
-	if p.strand > 0 && p.twin > 0 {
+	if p.strand > 0 && p.twin > 0 && !front {
 		q := bs.pieces[p.twin - 1]
 		if q.alive {
 			fade := p.strand / SPLIT_STRAND
@@ -1098,7 +1326,7 @@ draw_saggy :: proc(r: ^sdl.Renderer, s: ^State, bs: ^Boss, piece: Boss_Piece, t:
 	pts[n], cols[n] = pts[1], cols[1]
 	n += 1
 	if flash do cols[0] = {1, 1, 1, 1}
-	if !flash {
+	if !flash && !front {
 		// A dark rim, so he stands off the storm.
 		rim: [2 * N + 4]Vec2
 		rc: [2 * N + 4][4]f32
@@ -1110,17 +1338,20 @@ draw_saggy :: proc(r: ^sdl.Renderer, s: ^State, bs: ^Boss, piece: Boss_Piece, t:
 		}
 		fan_fill(r, rim[:n], rc[:n])
 	}
+	if front do for &c in cols[:n] do c.a *= 0.6 // (over Squishy, inside him: see-through)
 	fan_fill(r, pts[:n], cols[:n])
 	if flash do return
 
 	// A dull sheen, and mud caked on his lower half.
-	soft_ellipse(r, foot + {-W * 0.32, -H * 0.72}, {W * 0.3, 0}, {0, H * 0.13}, {0.55, 0.5, 0.78, 0.35}, {0.55, 0.5, 0.78, 0})
+	if !front do soft_ellipse(r, foot + {-W * 0.32, -H * 0.72}, {W * 0.3, 0}, {0, H * 0.13}, lk.sheen, {lk.sheen.r, lk.sheen.g, lk.sheen.b, 0})
 	CAKE :: [3][3]f32{{-0.55, 0.16, 0.13}, {0.35, 0.1, 0.1}, {0.62, 0.3, 0.07}}
-	for m in CAKE do soft_ellipse(r, foot + {m.x * W, -m.y * H}, {m.z * W, 0}, {0, m.z * W * 0.6}, {0.36, 0.25, 0.15, 0.7}, {0.36, 0.25, 0.15, 0})
+	cake := lk.mud * {0.8, 0.8, 0.8, 0.7}
+	if !front do for m in CAKE do soft_ellipse(r, foot + {m.x * W, -m.y * H}, {m.z * W, 0}, {0, m.z * W * 0.6}, cake, {cake.r, cake.g, cake.b, 0})
 
 	// The scars: each a dark dent with a crack running down from it.
 	cw := max(rad * 0.045, 2)
 	for sc in p.scars[:p.nscar] {
+		if front do break
 		dx := sc.x * W * 0.8
 		h := top_y(dx, W, H, p.sag, jowl)
 		a := foot + {dx, -H * h + sc.dent * 0.14 * H + cw}

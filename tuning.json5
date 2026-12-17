@@ -584,5 +584,16 @@
     thump_stop: 0.12,     // s of hit-stop for a thump that hurts Big or Medium...
     split_stop: 0.18,     // ...and for the thump that splits one
     thump_shake: 0.45,    // u of screen shake for both
+    apart: true,          // pieces don't overlap: they bump off each other (twins ready to merge still merge)
+    quake_perch: 1.5,     // s up on the planks before Big or Medium quakes instead of hopping: shakes you off (0 = never)
+    quake_high: 0.6,      // u: the quake's little hop
+    quake_shake: 0.35,    // u of screen shake when it lands
+    lunge_range: 3,       // u past his side: you on the floor this close in front, Big lunges to swallow you (0 = never)
+    lunge_windup: 0.55,   // s of its tell (the gulp, wide)
+    lunge_speed: 11,      // u/s
+    lunge_dist: 5,        // u it runs
+    swallow_hold: 0.8,    // s you're held inside him...
+    spit_out: 9,          // ...then spat out this fast...
+    spit_up: 9,           // ...and up, with a wound
   },
 }

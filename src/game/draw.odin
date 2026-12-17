@@ -64,6 +64,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		draw_goal_burst(r, s)
 	}
 	draw_shrine_front(r, s) // (the ring's near stones, over Squishy)
+	draw_boss_front(r, s) // (Squishy swallowed: inside Saggy)
 	draw_splat(r, s)
 	if !s.run.stage && s.room.water_n > 0 {
 		draw_water(r, s)

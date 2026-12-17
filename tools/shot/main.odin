@@ -24,7 +24,8 @@ many seconds:
 	B          the boss: the main run's storm arena, at its post
 	Q<n>       Saggy posed (after B, once he's in): 0 sat, 1 the gulp, 2 mid-hop,
 	           3 landing jiggle, 4 thumped, 5 one dent, 6 two dents, 7 the 2 Medium, 8 the 4 Small,
-	           9 the landing's shockwaves
+	           9 the landing's shockwaves, 10 the lunge, 11 swallowed, 12 the quake's tell,
+	           21-24 the zone tints (Meadow, Cliffs, Lake, Storm)
 	M<n>       the run frame: 0 title, 1 pause, 2 a run
 
 e.g. "0:R,0.6:K90,1.1:D15" rolls right, jumps, then goes disc at 15° down-right.
@@ -268,6 +269,24 @@ pose_saggy :: proc(s: ^game.State, n: int) {
 		p := place(s, 0, .Big, x, 0)
 		p.jiggle, p.jig_t = 1, 0.25
 		for dir, j in ([2]f32{-1, 1}) do bs.ripples[j] = {alive = true, x = x + dir * 3.4, y = bs.floor, dir = dir, gone = 1, reach = 6}
+	case 10:
+		// The lunge: mouth wide, along the floor at you.
+		p := place(s, 0, .Big, x, 0)
+		p.phase, p.lunge_left, p.face, p.eye = .Lunge, 99, -1, -1
+		s.ball.pos.x = x - 5.5
+	case 11:
+		// Swallowed: Squishy inside him.
+		p := place(s, 0, .Big, x, 0)
+		p.full = true
+		bs.swallowed, bs.swallow_t = 1, 5
+	case 12:
+		// The quake's tell: a deep squash before the belly flop.
+		p := place(s, 0, .Big, x, 0)
+		p.move, p.phase, p.t = .Quake, .Windup, bt.windup[.Big] * 0.4
+	case 21, 22, 23, 24:
+		// The zone tints (for mini-bosses in the real game).
+		place(s, 0, .Big, x, 0)
+		bs.look = game.Zone(n - 20)
 	case 8:
 		for i in 0 ..< 4 {
 			p := place(s, i, .Small, x - 2.5 + f32(i) * 1.9, i == 2 ? 1 : 0)
