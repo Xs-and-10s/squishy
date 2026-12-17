@@ -82,10 +82,10 @@ zone4_switch_drop :: proc(t: ^testing.T) {
 // The smoothie ladder's route: off the ledge at cap; each Smoothie in
 // turn, a Hang Tap dash SE into it; then (from a pop, or a jump off the
 // post it stood on) Hang Tap up (dir) and over.
-ladder_bot :: proc(s: ^game.State, x0, y0: f32, cap: f32, up: game.Vec2, post := game.LADDER_B, trace := false) -> bool {
+ladder_bot :: proc(s: ^game.State, x0, y0: f32, cap: f32, up: game.Vec2, post := game.LADDER_B, trace := false, secs := f32(12)) -> bool {
 	defer s.key_move = 0
 	on_post := false
-	for t := f32(0); t < 12; t += DT {
+	for t := f32(0); t < secs; t += DT {
 		b := &s.ball
 		if past_chunk(s, x0, y0) do return true
 		if s.life.dying do return false
@@ -109,7 +109,7 @@ ladder_bot :: proc(s: ^game.State, x0, y0: f32, cap: f32, up: game.Vec2, post :=
 			// Down onto the last one's post.
 			dx := x0 + post.x + 0.5 - b.pos.x
 			s.key_move = abs(dx) > 0.15 ? math.sign(dx) : 0
-			on_post = b.grounded
+			on_post = b.grounded && abs(dx) < 0.3 // (in the middle: a jump off its edge is short)
 		} else if b.grounded {
 			s.key_move = 0
 			game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
@@ -138,7 +138,8 @@ zone4_smoothie_ladder :: proc(t: ^testing.T) {
 	testing.expect(t, !basic_bot(s, x0, y0, 12), "the basic bot can't get across")
 	for cap in ([]f32{4, 6, 9}) {
 		x0, y0 = teach_with(s, "smoothie ladder")
-		testing.expectf(t, ladder_bot(s, x0, y0, cap, {0, -1}), "dash SE into the first, onto the second, Hang Tap N: across (off at %v u/s; at %v)", cap, s.ball.pos - {x0, y0})
+		testing.expectf(t, ladder_bot(s, x0, y0, cap, {0, -1}, secs = 15), // (at 4 u/s the walk in is slow)
+			 "dash SE into the first, onto the second, Hang Tap N: across (off at %v u/s; at %v)", cap, s.ball.pos - {x0, y0})
 	}
 	// Only the first Smoothie: from its post, a jump and a Hang Tap don't reach.
 	for cap in ([]f32{6, 9}) do for up in ([]game.Vec2{{0, -1}, {0.7071, -0.7071}, {1, 0}}) {
@@ -284,4 +285,23 @@ zone4_thump_spring :: proc(t: ^testing.T) {
 	run(s, 1.5)
 	s.key_move = 0
 	testing.expectf(t, past_chunk(s, x0, y0), "and over the cliff (at %v)", s.ball.pos - {x0, y0})
+}
+
+// [smoothie ladder, Mark's line] A fall that would just miss a ladder
+// Smoothie's head (kick.stomp_aim) is drawn onto it: a stomp.
+@(test)
+zone4_ladder_stomp_aim :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	for aim in ([]f32{0, 0.8}) {
+		teach_with(s, "smoothie ladder")
+		s.tuning.kick.stomp_aim = aim
+		a := -1
+		for e, i in s.enemies do if e.alive && (a < 0 || e.pos.x < s.enemies[a].pos.x) do a = i
+		e := s.enemies[a]
+		testing.expect(t, e.aim, "a ladder Smoothie is an aim spot")
+		s.ball = {pos = e.pos + {-(0.5 + 0.55 + 0.5), -2.5}, shock_fx = -1}
+		run(s, 0.5)
+		testing.expectf(t, s.enemies[a].alive == (aim == 0), "stomp aim %v: %s", aim, aim == 0 ? "a near miss" : "drawn on: stomped")
+	}
 }

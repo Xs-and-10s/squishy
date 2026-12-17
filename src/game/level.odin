@@ -168,10 +168,10 @@ cb_spikes :: proc(c: ^Chunk_Builder, x0: f32, n: int, floor: f32) {
 }
 
 // A walker (Smoothie, or Spiky) standing on the floor at y, pacing x0..x1.
-cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false) {
+cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false, aim := false) {
 	p := cb_point(c, {x, floor - 0.55})
 	a, b := cb_point(c, {x0, floor}).x, cb_point(c, {x1, floor}).x
-	spawn_enemy(c.s, {pos = p, x0 = min(a, b), x1 = max(a, b), spiked = spiked})
+	spawn_enemy(c.s, {pos = p, x0 = min(a, b), x1 = max(a, b), spiked = spiked, aim = aim})
 }
 
 // Water (its top is the surface).
@@ -953,9 +953,9 @@ CHUNKS := [?]Chunk {
 		cb_spikes(c, 8, int(LADDER_WALL) - 8, LADDER_PIT)
 		cb_ground(c, 8, LADDER_WALL, LADDER_PIT)
 		cb_solid(c, {LADDER_A.x, LADDER_A.y, 1, 1})
-		cb_enemy(c, LADDER_A.x + 0.5, LADDER_A.y, LADDER_A.x + 0.5, LADDER_A.x + 0.5)
+		cb_enemy(c, LADDER_A.x + 0.5, LADDER_A.y, LADDER_A.x + 0.5, LADDER_A.x + 0.5, aim = true)
 		cb_solid(c, {LADDER_B.x, LADDER_B.y, 1, 1})
-		cb_enemy(c, LADDER_B.x + 0.5, LADDER_B.y, LADDER_B.x + 0.5, LADDER_B.x + 0.5)
+		cb_enemy(c, LADDER_B.x + 0.5, LADDER_B.y, LADDER_B.x + 0.5, LADDER_B.x + 0.5, aim = true)
 		cb_slick(c, {LADDER_WALL, -LADDER_UP, 1, LADDER_UP + LADDER_PIT})
 		cb_ground(c, LADDER_WALL + 1, 40, -LADDER_UP)
 	}},

@@ -144,6 +144,7 @@
     enemy_reach: 1.3,     // u from the ball's surface to an enemy's
     dash_aim: 30,         // deg: a Hang Tap dash (E/W/SE/SW) with a boss piece this close to its line bends onto it (0 = off)...
     dash_aim_reach: 6,    // ...within this many u (0 = off)
+    stomp_aim: 0.8,       // u: in the smoothie ladder, a near-miss fall onto a Smoothie (this far past its edge) is drawn onto it (0 = off)
     cone: 50,             // deg: an enemy this far off the swipe still gets kicked
     cooldown: 0.12,
     swipe_up_jumps: true, // swipe up on the ground: jump (toward the swipe)
