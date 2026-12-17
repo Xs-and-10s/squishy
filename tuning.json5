@@ -556,8 +556,8 @@
     hp: [3, 2, 1],              // thumps on his middle to split Big / Medium; hits to pop a Small
     hop_dist: [5, 4, 2.5],        // u along the floor a hop covers
     hop_high: [2, 2.5, 2],      // u high a hop goes
-    rest: [1.2, 0.8, 0.8],      // s sat between hops...
-    windup: [0.4, 0.3, 0.3],    // ...then the tell: squashing down, eyes sliding to the next hop's side
+    rest: [1.2, 0.8, 0.5],      // s sat between hops (smaller = quicker)...
+    windup: [0.4, 0.3, 0.25],    // ...then the tell: squashing down, eyes sliding to the next hop's side
     long_rest: 2,         // s: Big rests this long after every 2nd hop
     middle: 0.4,          // a thump this close to his middle (x, share of his radius) hurts him; else you bounce off
     drop_high: 24,        // u over the floor he drops in from (through the gate): out of sight, even held upright
