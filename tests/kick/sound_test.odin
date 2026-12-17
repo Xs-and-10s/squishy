@@ -143,16 +143,18 @@ phone_beds_follow_the_game :: proc(t: ^testing.T) {
 	testing.expect(t, wet.ball.in_water && wet.bed.water == 1, "underwater")
 }
 
-// Slow motion and water muffle the mix; the crusher makes it coarse.
+// Slow motion and water muffle the mix; the crusher makes the sound
+// effects coarse, but not the beds (quiet noise crushed crackled).
 @(test)
 synth_muffle_and_crush :: proc(t: ^testing.T) {
-	mix :: proc(bed: game.Sound_Bed, crush: f32 = 0) -> []f32 {
+	mix :: proc(bed: game.Sound_Bed, crush: f32 = 0, event := false) -> []f32 {
 		sy := new(game.Synth)
 		defer free(sy)
 		tn := game.DEFAULT_TUNING.sound
 		tn.crush = crush
 		game.synth_init(sy, tn)
 		sy.bed = bed
+		if event do game.synth_event(sy, .Thump_Land, 1)
 		out := make([]f32, game.SYNTH_RATE / 2)
 		game.synth_render(sy, out)
 		return out
@@ -165,12 +167,18 @@ synth_muffle_and_crush :: proc(t: ^testing.T) {
 	defer delete(wet)
 	testing.expectf(t, roughness(slow) < roughness(open) * 0.8, "slow motion muffles (%v vs %v)", roughness(slow), roughness(open))
 	testing.expectf(t, roughness(wet[4800:]) < roughness(open[4800:]), "water muffles")
-	crushed := mix({air = 1}, 1)
+	crushed := mix({}, 1, true)
 	defer delete(crushed)
 	levels := map[f32]bool{}
 	defer delete(levels)
 	for x in crushed do levels[x] = true
-	testing.expectf(t, len(levels) < 40, "crushed to few levels (%v)", len(levels))
+	testing.expectf(t, len(levels) < 40, "a sound effect crushed to few levels (%v)", len(levels))
+	bed := mix({roll = 0.15}, 1)
+	defer delete(bed)
+	bed_levels := map[f32]bool{}
+	defer delete(bed_levels)
+	for x in bed do bed_levels[x] = true
+	testing.expectf(t, len(bed_levels) > 1000, "a quiet bed isn't crushed (%v levels)", len(bed_levels))
 	// Beds ease in: no click on the first sample.
 	testing.expect(t, abs(open[0]) < 0.01, "eases in")
 }

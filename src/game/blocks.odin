@@ -299,7 +299,8 @@ attack_dir :: proc(s: ^State) -> (dir: Vec2, ok: bool) {
 // plow on through), wakes crumbling ones you stand on, bounces you off
 // springs, and notes ice underfoot. Returns how many contacts remain
 // (broken blocks' contacts are dropped).
-block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2, attack: bool) -> int {
+// moved: where the ball got to before the collision pushed it back.
+block_contacts :: proc(s: ^State, contacts: []Contact, before, moved: Vec2, adir: Vec2, attack: bool) -> int {
 	b := &s.ball
 	bt := &s.tuning.blocks
 	b.on_ice = false
@@ -423,8 +424,11 @@ block_contacts :: proc(s: ^State, contacts: []Contact, before: Vec2, adir: Vec2,
 		refresh_air_moves(s)
 		look_impact(&s.look, -adir, 14, s.tuning.look)
 	} else if broke && !bounced {
-		// Through it, at the speed you had.
+		// Through it, at the speed you had, and the way you'd have gone
+		// (the collision's push back out along the attack is undone: it
+		// cost a few frames a short step, a hitch thumping down a pit).
 		b.vel = before
+		b.pos += adir * max(linalg.dot(moved - b.pos, adir), 0)
 	}
 	return n
 }

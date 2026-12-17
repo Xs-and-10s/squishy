@@ -260,6 +260,8 @@ Water_Tuning :: struct {
 	vortex_blow:  f32, // s a vortex blows out instead of pulling in after a Shock inside it
 	vortex_hold:  f32, // a vortex's eye's extra drag (/s): strokes die in it
 	vortex_flush: f32, // s in a vortex's eye and it flushes you back to the checkpoint, like a pit (0 = never)
+	vortex_shot:  f32, // u/s a Shock in the eye blasts you out, on the way you came in
+	vortex_orbit: f32, // u: caught, you circle the eye this far out (no stroke or swim gets you out)
 	whirl_depth_cue:   f32, // on the back of the swing Squishy looks this much smaller (and darker)
 }
 
@@ -585,7 +587,7 @@ DEFAULT_TUNING :: Tuning {
 		hop_depth = 1, hop_speed = 13, entry_keep_x = 0.6, entry_keep_y = 0.35,
 		disc_drag = 0.29, disc_gravity = 0.3, bell = 0.12, pulse = 0.8,
 		fountain_grip = 8, fountain_center = 6,
-		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, vortex_blow = 1.2, vortex_flush = 1.5, vortex_hold = 8, whirl_depth_cue = 0.15,
+		whirl_grip_top = 1.5, whirl_grip_bottom = 12, whirl_track = 3, whirl_margin = 0.6, vortex_blow = 1.2, vortex_flush = 2.5, vortex_hold = 8, vortex_shot = 16, vortex_orbit = 0.35, whirl_depth_cue = 0.15,
 	},
 	blocks = {crumble_shake = 0.5, cloud_wait = 0.8, cloud_regrow = 3, spring_burst = 40, spring_burst_time = 0.12, spring_speed = 18, spring_boost = 25, spring_thump = 34, spring_window = 0.15, ice_grip = 0.06, ice_accel = 0.4, bumper_burst = 35, bumper_burst_time = 0.07, bumper_speed = 15, rain_time = 4, rain_speed = 8, strong_pop = 9, kicker_up = 32},
 	movers = {

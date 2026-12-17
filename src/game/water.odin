@@ -122,6 +122,12 @@ stroke :: proc(s: ^State, dir: Vec2) -> bool {
 	}
 	w, _ := water_at(s, b.pos)
 	b.stroke_cd = wt.stroke_cd
+	if b.vortex > 0 {
+		// Caught: the stroke's goo pulse, and nothing (only a Shock gets
+		// you out).
+		finish_kick(s, .Stroke, b.pos, -dir, dir)
+		return true
+	}
 	if dir.y < -0.5 && b.pos.y - w.y < wt.hop_depth {
 		// At the surface: hop out.
 		b.vel.y = -wt.hop_speed
@@ -174,6 +180,7 @@ shock :: proc(s: ^State) -> bool {
 		c := Vec2{f.area.x + f.area.w * 0.5, f.area.y + f.area.h * 0.5}
 		if linalg.length(b.pos - c) < f.area.w * 0.5 do f.blow = wt.vortex_blow
 	}
+	vortex_shot(s)
 	s.stats.kicks[.Shock] += 1
 	log_event(s, Kick_Kind.Shock, b.pos, {})
 	look_impact(&s.look, {0, -1}, 8, s.tuning.look)
@@ -501,16 +508,70 @@ water_flow :: proc(s: ^State, p: Vec2) -> Vec2 {
 	return v
 }
 
-// In a vortex's eye (inside its core), while it pulls (not blowing out).
+// Caught in a vortex's eye.
 vortex_eye :: proc(s: ^State) -> bool {
+	return s.ball.vortex > 0
+}
+
+vortex_center :: proc(f: Flow) -> Vec2 {
+	return {f.area.x + f.area.w * 0.5, f.area.y + f.area.h * 0.5}
+}
+
+// A vortex's grip (Mark, 2026-12-17: he swam straight through it). Into its
+// eye (the core), and it has you: you circle there, strokes and swimming
+// do nothing, and it flushes you back to the checkpoint (health.odin)
+// unless a Shock blasts you out (shock). Called after the forces, before
+// the move.
+vortex_grip :: proc(s: ^State, dt: f32) {
 	b := &s.ball
-	if !b.in_water do return false
-	for f in s.room.flows[:s.room.flow_n] {
-		if f.kind != .Vortex || f.blow > 0 do continue
-		c := Vec2{f.area.x + f.area.w * 0.5, f.area.y + f.area.h * 0.5}
-		if linalg.length(b.pos - c) < max(f.core, 0.5) do return true
+	wt := &s.tuning.water
+	if b.vortex > 0 {
+		f := s.room.flows[b.vortex - 1]
+		if !b.in_water || s.life.dying || f.kind != .Vortex || f.blow > 0 {
+			b.vortex = 0
+			return
+		}
+	} else {
+		if !b.in_water || s.life.dying || b.burst_t > 0 do return
+		for f, i in s.room.flows[:s.room.flow_n] {
+			if f.kind != .Vortex || f.blow > 0 do continue
+			if linalg.length(b.pos - vortex_center(f)) >= max(f.core, 0.5) do continue
+			b.vortex = i + 1
+			d := linalg.normalize0(b.vel)
+			b.vortex_dir = d != {} ? d : {1, 0}
+			b.stroke_queue = 0
+			if b.form == .Disc do set_form(s, .Ball)
+			note_input(s, "vortex: caught")
+			buzz(s, .Vortex_Caught)
+			look_impact(&s.look, linalg.normalize0(b.vel), 10, s.tuning.look)
+			break
+		}
+		if b.vortex == 0 do return
 	}
-	return false
+	// Round the eye, clockwise like the water, quicker the longer it has
+	// you; and spun (drawn rolling).
+	f := s.room.flows[b.vortex - 1]
+	c := vortex_center(f)
+	held := s.life.swirl
+	rate := 4 + 3 * held
+	ang := math.atan2(b.pos.y - c.y, b.pos.x - c.x) + rate * dt
+	want := c + Vec2{math.cos(ang), math.sin(ang)} * wt.vortex_orbit * (1 - 0.5 * min(held / max(wt.vortex_flush, 0.1), 1))
+	b.vel = (want - b.pos) / max(dt, 1e-4) * 0.25
+	b.roll += rate * 1.5 * dt
+	b.grounded = false
+}
+
+// A Shock while caught: out of the eye, fast, the way you came in (or the
+// way you hold).
+vortex_shot :: proc(s: ^State) {
+	b := &s.ball
+	if b.vortex == 0 do return
+	dir := b.vortex_dir
+	if b.move != 0 do dir = {b.move, 0}
+	else if abs(dir.x) >= 0.3 do dir = {math.sign(dir.x), 0} // (level: through a doorway, not into its wall)
+	b.vel = linalg.normalize0(dir) * s.tuning.water.vortex_shot
+	b.vortex = 0
+	note_input(s, "vortex: shot out")
 }
 
 vortex_vel :: proc(f: Flow, p: Vec2) -> Vec2 {
@@ -581,41 +642,7 @@ draw_flows :: proc(r: ^sdl.Renderer, s: ^State) {
 			if f.kind == .Fountain do draw_fountain_jet(r, s, f)
 		case .Whirlpool:
 			draw_whirlpool(r, s, f)
-		case .Vortex:
-			// Spiral arms turning round the middle.
-			c := Vec2{a.x + a.w * 0.5, a.y + a.h * 0.5}
-			rim := a.w * 0.5
-			ARMS :: 4
-			N :: 20
-			turn := t * f.spin / max(f.core * 2, 1)
-			for arm in 0 ..< ARMS {
-				prev: Vec2
-				for j in 0 ..= N {
-					fj := f32(j) / N
-					rad := rim * (0.12 + 0.85 * fj)
-					ang := f32(arm) / ARMS * math.TAU + turn - fj * 2.4
-					q := world_to_px(s, c + Vec2{math.cos(ang), math.sin(ang)} * rad)
-					if j > 0 do thick_line(r, prev, q, line, {0.7, 0.9, 1, 0.5 * (1 - fj * 0.7)})
-					prev = q
-				}
-			}
-			// Bits of foam caught in it, spiralling in (faster near the
-			// core) and starting over at the rim.
-			if s.tuning.juice.on {
-				for i in 0 ..< 18 {
-					life := 2.2 + spark_rand(i * 5) * 1.2
-					ph := math.mod(t / life + spark_rand(i * 3 + 1), 1)
-					rad := rim * (0.95 - 0.85 * ph)
-					if f.blow > 0 do rad = rim * (0.1 + 0.85 * ph) // (blowing out)
-					ang := spark_rand(i * 11) * math.TAU + t * f.spin / max(rad, 0.4) * 0.6
-					q := world_to_px(s, c + Vec2{math.cos(ang), math.sin(ang)} * rad)
-					a := 0.8 * math.sin(ph * math.PI)
-					disc_fill(r, q, max(0.06 * k, s.pixel.block * 0.5), {0.85, 0.95, 1, a})
-				}
-				// The core: a dark eye, pulsing.
-				eye := f.blow > 0 ? [4]f32{0.85, 0.97, 1, 0.6 * min(f.blow * 2, 1)} : [4]f32{0.02, 0.06, 0.15, 0.45 + 0.1 * math.sin(t * 6)}
-				soft_ellipse(r, world_to_px(s, c), {f.core * k * (f.blow > 0 ? 1.6 : 1), 0}, {0, f.core * k * (f.blow > 0 ? 1.6 : 1)}, eye, {eye.r, eye.g, eye.b, 0})
-			}
+		case .Vortex: // (draw_vortices: under Squishy and the rock)
 		}
 	}
 }
@@ -723,6 +750,90 @@ draw_whirlpool :: proc(r: ^sdl.Renderer, s: ^State, f: Flow) {
 				thick_line(r, prev, q, line * 1.3, {0.85, 0.97, 1, front ? 0.55 : 0.2})
 				prev = q
 			}
+		}
+	}
+}
+
+// The vortices: the hollow and the eye under Squishy (caught, he's seen
+// in the eye; front = false), the arms, foam and rim over the water's
+// tint (front = true). Both under the rock (drawn again over the water), so
+// a big one stays in its water.
+draw_vortices :: proc(r: ^sdl.Renderer, s: ^State, front: bool) {
+	for f in s.room.flows[:s.room.flow_n] do if f.kind == .Vortex do draw_vortex(r, s, f, front)
+}
+
+// A vortex (Mark, 2026-12-17: stronger, and looking it): a dark hollow
+// in the water, thick spiral arms turning (always visibly, however gently
+// the water itself turns), a ring of streaks marking its reach, foam and
+// bubbles drawn in faster near the eye, and the eye pulsing (racing when it
+// has Squishy). After a Shock it all runs outward, bright.
+draw_vortex :: proc(r: ^sdl.Renderer, s: ^State, f: Flow, front: bool) {
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	line := max(k * 0.05, thin_line(s))
+	c := vortex_center(f)
+	cp := world_to_px(s, c)
+	rim := f.area.w * 0.5
+	blow := f.blow > 0
+	caught := s.ball.vortex > 0 && s.room.flows[s.ball.vortex - 1].area == f.area
+	spin := max(f.spin, 4) // (what you see turn: even a vortex that barely moves you visibly churns)
+	turn := t * spin / max(f.core * 2, 1) * (caught ? 1.8 : 1)
+	if blow do turn = -turn * 0.5
+	if !front {
+		// The hollow, darker toward the eye; the eye pulsing in it.
+		hollow := blow ? [4]f32{0.8, 0.95, 1, 0.3 * min(f.blow * 2, 1)} : [4]f32{0, 0.02, 0.08, caught ? 0.8 : 0.65}
+		soft_ellipse(r, cp, {rim * k, 0}, {0, rim * k}, hollow, {hollow.r, hollow.g, hollow.b, 0})
+		pulse := math.sin(t * (caught ? 18 : 6))
+		eye := blow ? [4]f32{0.85, 0.97, 1, 0.7 * min(f.blow * 2, 1)} : [4]f32{0, 0, 0.03, 0.85 + 0.1 * pulse}
+		er := f.core * k * (blow ? 1.6 : 1.1 + 0.1 * pulse)
+		soft_ellipse(r, cp, {er, 0}, {0, er}, eye, {eye.r, eye.g, eye.b, 0})
+		return
+	}
+	// Its reach: short streaks round the rim, turning with it.
+	RIM_N :: 24
+	for i in 0 ..< RIM_N {
+		a0 := f32(i) / RIM_N * math.TAU + turn * 0.5
+		a1 := a0 + 0.12
+		q0 := world_to_px(s, c + Vec2{math.cos(a0), math.sin(a0)} * rim * 0.97)
+		q1 := world_to_px(s, c + Vec2{math.cos(a1), math.sin(a1)} * rim * 0.97)
+		thick_line(r, q0, q1, line, {0.75, 0.92, 1, 0.3})
+	}
+	// Spiral arms, thick at the rim and thinning into the eye.
+	ARMS :: 6
+	N :: 24
+	for arm in 0 ..< ARMS {
+		prev: Vec2
+		for j in 0 ..= N {
+			fj := f32(j) / N
+			rad := rim * (0.95 - 0.85 * fj)
+			ang := f32(arm) / ARMS * math.TAU + turn + fj * 3.2
+			q := world_to_px(s, c + Vec2{math.cos(ang), math.sin(ang)} * rad)
+			if j > 0 {
+				col := blow ? [4]f32{0.9, 0.98, 1, 0.75 * (1 - fj * 0.5)} : [4]f32{0.6, 0.86, 1, 0.8 * (0.35 + 0.65 * math.sin(fj * math.PI))}
+				thick_line(r, prev, q, line * (2.4 - 1.5 * fj), col)
+			}
+			prev = q
+		}
+	}
+	if !s.tuning.juice.on do return
+	// Foam and bubbles drawn in (faster near the eye), starting over at
+	// the rim; out from the eye after a Shock.
+	for i in 0 ..< 36 {
+		life := 1.6 + spark_rand(i * 5) * 1.2
+		ph := math.mod(t / life + spark_rand(i * 3 + 1), 1)
+		ease := ph * ph // (speeding up as it nears the eye)
+		rad := rim * (1.05 - 0.95 * ease)
+		if blow do rad = rim * (0.1 + 0.95 * ph)
+		ang := spark_rand(i * 11) * math.TAU + turn * 1.5 + ease * 4
+		q := world_to_px(s, c + Vec2{math.cos(ang), math.sin(ang)} * rad)
+		a := 0.9 * math.sin(ph * math.PI)
+		size := max((i % 3 == 0 ? 0.13 : 0.07) * k * (1.2 - 0.6 * ease), s.pixel.block * 0.5)
+		if i % 3 == 0 {
+			disc_fill(r, q, size, {0.85, 0.95, 1, a * 0.55}) // a bubble: a ring with a bright spot
+			disc_fill(r, q, size * 0.6, {0.1, 0.25, 0.45, a * 0.45})
+			disc_fill(r, q - Vec2{size, size} * 0.3, size * 0.3, {1, 1, 1, a})
+		} else {
+			disc_fill(r, q, size, {0.85, 0.95, 1, a})
 		}
 	}
 }

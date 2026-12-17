@@ -545,8 +545,10 @@
     whirl_grip_bottom: 12, // ...and this fast at the spout (no way out); swing and pull speeds are per whirlpool
     whirl_track: 3,       // 1/s: pulls you back onto the swing's line
     whirl_margin: 0.6,    // u: how far past the funnel's side before it lets go
-    vortex_hold: 8,       // a vortex's eye's extra drag (/s): strokes die in it
-    vortex_flush: 1.5,    // s in a vortex's eye and it flushes you back to the checkpoint, like a pit (0 = never)
+    vortex_hold: 8,       // a vortex's eye's extra drag (/s) (caught there, strokes die)
+    vortex_flush: 2.5,    // s caught in a vortex's eye and it flushes you back to the checkpoint, like a pit (0 = never)
+    vortex_shot: 16,      // u/s a Shock in the eye blasts you out, on the way you came in
+    vortex_orbit: 0.35,   // u: caught, you circle the eye this far out (no stroke or swim gets you out)
     vortex_blow: 1.2,     // s a vortex blows out instead of pulling in after a Shock inside it (the way out once it has you)
     whirl_depth_cue: 0.15, // on the back of the swing Squishy looks this much smaller (and darker)
   },

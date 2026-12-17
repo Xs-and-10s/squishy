@@ -72,6 +72,7 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	}
 	fountain_forces(s, sdt)
 	whirl_forces(s, sdt)
+	vortex_grip(s, sdt)
 
 	// Move and collide.
 	x0 := b.pos.x
@@ -82,8 +83,9 @@ ball_tick :: proc(s: ^State, dt: f32) {
 	b.drop_t = max(b.drop_t - dt, 0)
 	adir, attack := attack_dir(s)
 	before := b.vel
+	moved := b.pos
 	n := collide_circle(s, &b.pos, &b.vel, ball_radius(s), contacts[:], bt.bounce, bt.bounce_min, s.tuning.assist.corner_absorb, b.drop_t > 0)
-	n = block_contacts(s, contacts[:n], before, adir, attack)
+	n = block_contacts(s, contacts[:n], before, moved, adir, attack)
 	bumpers_tick(s)
 	b.spring_t = max(b.spring_t - dt, 0)
 

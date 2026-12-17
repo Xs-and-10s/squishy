@@ -18,7 +18,8 @@ Under the events run the beds, continuous sounds that follow the game
 (Sound_Bed): rolling, air rushing past, being underwater, the Hang Tap's slow
 motion drone, a moving gate's rumble. The whole mix then goes through a
 master low-pass (muffled underwater and in slow motion), an optional
-bit-crusher (sound.crush, for the pixel look) and a soft limiter.
+bit-crusher (sound.crush, for the pixel look; the sound effects only, not
+the beds or the music) and a soft limiter.
 */
 
 SYNTH_RATE :: 48000
@@ -60,6 +61,7 @@ Sound_Bed :: struct {
 	rain:     f32, // 0..1: rain (1 in it, less the farther away)
 	shock:    f32, // 0..1: the shock charging (a rising electric buzz)
 	crystal:  f32, // 0..1: shock crystals nearby humming with it (a glassy ring)
+	vortex:   f32, // 0..1: a vortex close by (a churning swirl; 1 caught in its eye)
 	music:    f32, // 0..1: the music's level (it fades slowly: music.odin)...
 	tune:     f32, // ...and which tune (an id: tune_song; changes only once faded out)
 	tempo:    f32, // the music's speed, times (0: 1; the hurry-up)
@@ -80,11 +82,13 @@ Synth :: struct {
 	drone_ph, drone_ph2, drone_ph3, drone_y, rumble_ph: f32,
 	shock_ph, shock_am, shock_y, shock_hp, shock_sz: f32,
 	crystal_ph, crystal_ph2, crystal_beat: f32,
+	vortex_ph, vortex_y, vortex_y2: f32,
 	rain_y, rain_y2, drop_env, drop_f, drop_ph: f32,
 	music:    Music,
 	// Master.
 	master_y: f32,
 	music_y:  f32, // the music's own muffle (it skips the crusher)
+	beds_y:   f32, // the beds' (they skip it too)
 	hold:     f32, // the crusher's held sample...
 	hold_n:   int, // ...for this many more samples
 }
@@ -95,7 +99,7 @@ synth_init :: proc(sy: ^Synth, t: Sound_Tuning) {
 	sy.rng = 0x9E3779B9
 }
 
-// A voice, if there's room (the oldest one goes if not).
+// A voice, if there's room (the quietest one goes if not).
 synth_voice :: proc(sy: ^Synth, v: Voice) {
 	nv := v
 	if nv.curve == 0 do nv.curve = 2
@@ -106,12 +110,15 @@ synth_voice :: proc(sy: ^Synth, v: Voice) {
 	k := 1 - (1 - sy.tuning.slow_pitch) * sy.bed.hang
 	nv.f0 *= k
 	nv.f1 *= k
-	free, oldest := -1, 0
+	// Full: the quietest one goes (it was the oldest, which could still be
+	// loud: cut off mid-wave, a click).
+	free, quiet, least := -1, 0, f32(max(f32))
 	for v, i in sy.voices {
 		if !v.on {free = i; break}
-		if v.t > sy.voices[oldest].t do oldest = i
+		left := v.gain * (v.delay > 0 ? 1 : math.pow(max(1 - v.t / v.dur, 0), v.curve))
+		if left < least do quiet, least = i, left
 	}
-	sy.voices[free >= 0 ? free : oldest] = nv
+	sy.voices[free >= 0 ? free : quiet] = nv
 }
 
 noise :: proc(sy: ^Synth) -> f32 {
@@ -190,6 +197,7 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		n.rain += (b.rain - n.rain) * ease
 		n.shock += (b.shock - n.shock) * min(ease * 4, 1) // (snappy: it stops when you let go)
 		n.crystal += (b.crystal - n.crystal) * ease
+		n.vortex += (b.vortex - n.vortex) * ease
 		// The music fades over ~1.5 s, and to silence first when the tune changes.
 		want_music := int(b.tune) == sy.music.playing ? b.music : 0
 		if b.music_fade > 0 {
@@ -202,6 +210,11 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 
 		mix: f32
 		for &v in sy.voices do if v.on do mix += voice_sample(sy, &v, dt)
+		// The beds go in their own mix: they skip the bit-crusher. Quiet,
+		// continuous noise crushed to a few levels was a sparse crackle (a
+		// slow roll, the water's wash; Mark heard crackling "somewhere").
+		sfx := mix
+		mix = 0
 		// The music skips the bit-crusher (it's chiptune already; crushed, its
 		// soft sustained notes kept only ~30 levels and buzzed: Mark).
 		mus: f32
@@ -287,6 +300,17 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			mix += ring * (0.75 + 0.25 * math.sin(math.TAU * sy.crystal_beat)) * 0.06 * n.crystal
 		}
 
+		// A vortex: churning water, a low band of noise swelling round
+		// and round (faster close in), with a low hum under it.
+		if n.vortex > 0.001 {
+			sy.vortex_ph += (1.2 + 3 * n.vortex) * dt
+			sy.vortex_ph -= math.floor(sy.vortex_ph)
+			w := math.sin(math.TAU * sy.vortex_ph)
+			sy.vortex_y += lp_k(220 + 260 * n.vortex + 120 * w) * (noise(sy) - sy.vortex_y)
+			sy.vortex_y2 += lp_k(90) * (sy.vortex_y - sy.vortex_y2)
+			mix += ((sy.vortex_y - sy.vortex_y2) * 1.6 * (0.55 + 0.45 * w) + sy.vortex_y2 * 0.8) * n.vortex * 0.5
+		}
+
 		// A gate on the move: a low grinding rumble.
 		if n.rumble > 0.001 {
 			sy.rumble_ph += 38 * dt
@@ -314,7 +338,10 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			}
 		}
 
-		// The master: muffled, crushed, limited.
+		beds := mix
+		mix = sfx
+
+		// The master: muffled, crushed (the sound effects only), limited.
 		muffle = 20000
 		if n.hang > 0.001 do muffle = min(muffle, t.slow_muffle + (20000 - t.slow_muffle) * (1 - n.hang))
 		if n.water > 0.001 do muffle = min(muffle, t.water_muffle + (20000 - t.water_muffle) * (1 - n.water))
@@ -323,8 +350,10 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			mix = sy.master_y
 			sy.music_y += lp_k(muffle) * (mus - sy.music_y)
 			mus = sy.music_y
+			sy.beds_y += lp_k(muffle) * (beds - sy.beds_y)
+			beds = sy.beds_y
 		} else {
-			sy.master_y, sy.music_y = mix, mus
+			sy.master_y, sy.music_y, sy.beds_y = mix, mus, beds
 		}
 		if t.crush > 0 {
 			// Fewer samples a second and fewer levels: the 8-bit ear.
@@ -336,7 +365,7 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			sy.hold_n -= 1
 			mix = sy.hold
 		}
-		out[out_i] = math.tanh((mix + mus) * t.volume)
+		out[out_i] = math.tanh((mix + beds + mus) * t.volume)
 	}
 }
 

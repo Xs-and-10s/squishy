@@ -22,6 +22,7 @@ Camera :: struct {
 	floor_y:   f32,  // the camera y that the last floor wants
 	has_floor: bool,
 	floor_frac: f32, // how far down the screen the ball sat on that floor (0..1)
+	floor_ball: f32, // the ball's y on that floor (a fall is measured from it)
 }
 
 camera_reset :: proc(s: ^State, at: Vec2) {
@@ -118,11 +119,16 @@ camera_tick :: proc(s: ^State, dt: f32) {
 		ground_y := b.pos.y - (shape.ground_y - 0.5) * view.y
 		c.floor_y, c.has_floor = max(room(s, view, 1, ground_y), lowest), true
 		c.floor_frac = 0.5 + (b.pos.y - c.floor_y) / view.y
+		c.floor_ball = b.pos.y
 	}
 	// (Near the room's bottom the floor may already put him lower than the
 	// window's bottom: a jump from there mustn't drag the view down.)
 	top, bottom := shape.window_top, max(shape.window_bottom, c.floor_frac + 0.01)
-	below_floor := b.pos.y > c.floor_y + (c.floor_frac - 0.5) * view.y + 1
+	// (Measured from the floor he left, not from the held height: that's
+	// dragged down as he falls, and measuring from it switched the lead
+	// off and on every few frames, so the view lurched down in steps:
+	// Mark's stutter thumping through the Meadow's breakables.)
+	below_floor := b.pos.y > c.floor_ball + 1
 	if b.vel.y > t.camera_fall_speed && !on_something && below_floor {
 		// Falling fast, past the floor he left (not just coming down from
 		// a jump): raise the window's bottom, so the view leads down.

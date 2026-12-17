@@ -13,6 +13,11 @@ level does (fading through silence).
 
 	odin run tools/sfx -- <out.wav> [crush] boss
 
+	odin run tools/sfx -- <out.wav> [crush] quit [cliffs|lake|storm]
+
+With "quit": a zone's tune (the Meadow's), paused, then quit to the
+title: its chord, a quick fade, the title theme.
+
 With "boss": Saggy's fight as the music plays it: the Storm song fading
 to silence at the arena's door, a hush, then Blue Signal at full as he
 drops into view (his landing: thunder) at 1.00, a split, 1.06, two
@@ -61,6 +66,35 @@ main :: proc() {
 		run(sy, tenth, &samples, 12)
 		sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
 		run(sy, tenth, &samples, 68)
+		write_wav(out, samples[:])
+		return
+	}
+	if len(os.args) > 3 && os.args[3] == "quit" {
+		// A run quit to the title: the Meadow 6 s, paused 1 s, QUIT: its
+		// chord rings, a quick fade, then the title theme 6 s.
+		tenth := make([]f32, game.SYNTH_RATE / 10)
+		play :: proc(sy: ^game.Synth, buf: []f32, samples: ^[dynamic]i16, tenths: int) {
+			for _ in 0 ..< tenths {
+				game.synth_render(sy, buf)
+				for x in buf do append(samples, i16(clamp(x, -1, 1) * 32767))
+			}
+		}
+		z := f32(game.Zone.Meadow)
+		if len(os.args) > 4 do switch os.args[4] {
+		case "cliffs": z = f32(game.Zone.Cliffs)
+		case "lake":   z = f32(game.Zone.Lake)
+		case "storm":  z = f32(game.Zone.Storm)
+		}
+		sy.bed = {tune = z, music = 1}
+		play(sy, tenth, &samples, 60)
+		sy.bed = {tune = z, music = 0.4}
+		play(sy, tenth, &samples, 10)
+		sy.bed = {tune = z, music = 0.7, music_end = true, music_fade = game.QUIT_FADE}
+		play(sy, tenth, &samples, int(game.QUIT_RING * 10))
+		sy.bed = {music_fade = game.QUIT_FADE}
+		play(sy, tenth, &samples, 3)
+		sy.bed = {tune = f32(game.title_tune(0)), music = 0.7, music_cut = true}
+		play(sy, tenth, &samples, 60)
 		write_wav(out, samples[:])
 		return
 	}
