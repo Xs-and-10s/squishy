@@ -18,7 +18,7 @@ R :: 99 // a rest
 // A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
 // loops each, round and round. A: the tune. B: with its harmony. C: the
 // tune much quieter, alone (a breather before A comes back).
-Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp} // (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
+Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, Ap} // (Ap: A', bass and hat with only the song's ap_lead notes: a lead-in to A); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
 
 Form_Part :: struct {
 	part:  Part,
@@ -51,6 +51,7 @@ Song :: struct {
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
 	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
+	ap_lead:    [32]i8, // part A': the lead's only notes (R: rest)
 }
 
 // Mark's picks (2026-12-11): the Meadow (and the title) plays "Dew", the
@@ -135,11 +136,14 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 	// 2 "Undertow": D, a rising tritone hook (D - G# - A) and a flat
 	// second (Eb) at the turn: the deep end. Bright triangle lead, a
 	// syncopated bass. B: an eerie echo a fifth up; C: the lead faint.
+	// Mark's form (2026-12-16): C1 A'1 A2 B4 C2, A' = bass and hat, then
+	// four quarter notes stepping down (A G F Eb) into the hook's D.
 	{bpm = 116, root = 587.33, lead = .Triangle, lead_decay = 0.35, bass = .Triangle, bass_decay = 0.2, hat = true,
 		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
 		bass_line = {-24, R, R, -24, R, R, -12, R, -24, R, R, -24, R, R, -14, -12, -28, R, R, -28, R, R, -16, R, -26, R, R, -26, R, R, -25, R},
 		harmony = {-5, R, R, R, R, R, R, R, -2, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -5, R, R, R, -11, R, R, R},
-		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_echo = 7, b_echo_lag = 3, c_lead = 0.3},
+		ap_lead = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, 7, R, R, R, 5, R, R, R, 3, R, R, R, 1, R, R, R},
+		form = {{.C, 1}, {.Ap, 1}, {.A, 2}, {.B, 4}, {.C, 2}, {}}, b_echo = 7, b_echo_lag = 3, c_lead = 0.3},
 	// 3 "Goo Rush": G minor-mixolydian, a racing anthem over G - F - Eb - D
 	// with sixteenth octave bass (the adrenaline). B: parallel fourths
 	// (old and strange) and an echo; B': up a whole step; C: half time.
@@ -159,12 +163,13 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, bp_shift = 2, c_lead = 0.25, c_harm = 1},
 	// 5 "Squish Anthem": C major with a sly chromatic turn (G#, D#) over
 	// C - Ab - F - G: bright and cheeky, a mascot's tune. B: an echo an
-	// octave up and chord tones; B': a half step up (the classic lift).
+	// octave up and chord tones; B': up a fourth, to F (the IV: a lift
+	// that still sounds like home; Mark found the half step threw it off).
 	{bpm = 140, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2600, bass = .Triangle, bass_decay = 0.2, hat = true,
 		melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, R, 0, R, 2, R, 3, R, 4, R, 7, R, R},
 		bass_line = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -31, R, -19, -31, -29, R, -17, R, -29, R, -17, -25},
 		harmony = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -3, R, R, R, -1, R, R, R, 2, R, R, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 1, c_lead = 0.3, c_half = true},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true},
 }
 
 // A tune's id (the synth's bed.tune): a Zone's own tune, or past the zones,
@@ -276,7 +281,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
 			}
 		}
-		if n := tune.melody[s]; n != R {
+		if part == .Ap {
+			if n := tune.ap_lead[s]; n != R do m.lead_f, m.lead_env = semi(tune.root, n), 1
+		} else if n := tune.melody[s]; n != R {
 			m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
 		}
 		half := cc && tune.c_half

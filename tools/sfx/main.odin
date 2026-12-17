@@ -38,6 +38,23 @@ main :: proc() {
 		n, _ := strconv.parse_int(os.args[4])
 		secs, _ := strconv.parse_int(os.args[5])
 		sec := make([]f32, game.SYNTH_RATE)
+		// FORM="C1,Q1,A2,B4,C2" sets its form (P: B', Q: A'); BP_SHIFT its B' key.
+		song := game.tune_song(game.title_tune(n - 1))
+		if f := os.get_env("FORM", context.temp_allocator); f != "" {
+			song.form = {}
+			for part, i in strings.split(f, ",") {
+				p: game.Part
+				switch part[0] {
+				case 'B': p = .B
+				case 'P': p = .Bp
+				case 'C': p = .C
+				case 'Q': p = .Ap
+				}
+				k, _ := strconv.parse_int(part[1:])
+				song.form[i] = {p, u8(k)}
+			}
+		}
+		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do song.bp_shift = i8(v)
 		sy.bed = {tune = f32(game.title_tune(n - 1)), music = 1}
 		for _ in 0 ..< secs {
 			game.synth_render(sy, sec)
