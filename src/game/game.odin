@@ -180,6 +180,7 @@ State :: struct {
 	room:        Room,
 	ball:        Ball,
 	enemies:     [MAX_ENEMIES]Enemy,
+	boss:        Boss, // Saggy, in the storm arena (boss.odin)
 	look:        Look, // metaball body (metaball.odin); drawing only
 	camera:      Vec2, // world point at the screen's center, u
 	cam:         Camera, // the camera's own state (camera.odin)
@@ -355,6 +356,7 @@ tick :: proc(s: ^State, dt: f32) {
 	movers_tick(s, dt * w)
 	if !s.life.dying do ball_tick(s, dt * hit)
 	enemies_tick(s, dt * w)
+	boss_tick(s, dt * w)
 	remains_tick(s, dt * w)
 	weights_tick(s, dt * w)
 	health_tick(s, dt)

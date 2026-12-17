@@ -49,6 +49,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 	draw_disc_pickup(r, s)
 	draw_corpses(r, s)
 	draw_enemies(r, s)
+	draw_boss(r, s) // (boss.odin)
 	draw_ghost(r, s) // (teach.odin)
 	draw_bits(r, s)
 	draw_impact_rings(r, s)
@@ -532,7 +533,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		y += line
 	}
 	// The debug buttons (top-right corner).
-	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON", .Teach = "TCH", .Lights = "LIT"}
+	labels := [Debug_Button]cstring{.Restart = "RST", .Warp = "WRP", .Water = "H2O", .Lab = "LAB", .Tune = "TUN", .Pixel = "PIX", .Crush = "CRU", .Ring = "RNG", .Tint = "BG", .Level = "LVL", .Juice = "JUI", .Zone = "ZON", .Teach = "TCH", .Lights = "LIT", .Boss = "BOS"}
 	for b in Debug_Button {
 		q := debug_button_rect(s, b)
 		p := Vec2{q.x, q.y} * s.px_per_pt

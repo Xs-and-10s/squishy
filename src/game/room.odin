@@ -84,6 +84,7 @@ Room :: struct {
 
 build_room :: proc(s: ^State) {
 	s.remains = {} // (corpses don't outlast the room)
+	s.boss = {} // (an arena chunk sets him up)
 	if s.run.stage {
 		build_stage(s) // the title's (demo.odin)
 		return

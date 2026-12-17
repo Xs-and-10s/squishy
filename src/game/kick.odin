@@ -239,6 +239,12 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 		finish_kick(s, .Enemy, s.enemies[enemy].pos, -dir, dir)
 		if wall_kind == .None do return true
 	}
+	if enemy < 0 {
+		if i := find_boss_piece(s, dir); i >= 0 {
+			kick_boss_piece(s, i, dir)
+			return true
+		}
+	}
 	if enemy < 0 && kick_block(s, dir) do return true
 
 	if wall_kind != .None {

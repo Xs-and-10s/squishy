@@ -14,7 +14,7 @@ import game "../../src/game"
 @(test)
 zone4_is_the_exam :: proc(t: ^testing.T) {
 	a, n := game.level_plan(game.MAIN_RUN)
-	want := []string{"storm gate", "switch drop", "smoothie ladder", "storm post", "thump door", "spike well", "strong dig", "storm post", "wind shaft", "ghost stairs", "storm deck", "storm lift", "goal"}
+	want := []string{"storm gate", "switch drop", "smoothie ladder", "storm post", "thump door", "spike well", "strong dig", "storm post", "wind shaft", "ghost stairs", "storm deck", "storm lift", "storm arena", "goal"}
 	first := -1
 	for p, i in a[:n] do if game.CHUNKS[p.chunk].name == "storm gate" {
 		first = i

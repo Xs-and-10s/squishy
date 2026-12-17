@@ -72,6 +72,7 @@ Tuning :: struct {
 	movers:   Mover_Tuning,
 	logic:    Logic_Tuning,
 	juice:    Juice_Tuning,
+	boss:     Boss_Tuning, // Saggy (boss.odin)
 }
 
 // Platforms with a behavior (blocks.odin).
@@ -591,6 +592,7 @@ DEFAULT_TUNING :: Tuning {
 		seesaw_slide = 0.5, seesaw_grip = 0.25, seesaw_thump_stick = 1.2, seesaw_enemy = 0.4, seesaw_slip = 18, seesaw_fling_omega = 2.5, seesaw_fling = 20, seesaw_fling_max = 30, seesaw_mass_power = 0.15, seesaw_slam = 0.16, weight_home_time = 3, seesaw_fling_out = 1.15,
 		raft_thump = 6, raft_land = 0.05, raft_spring = 80, raft_damp = 5, raft_dip_max = 0.6,
 	},
+	boss = DEFAULT_BOSS,
 	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5, time_limit = 900, hurry_at = 60, hurry_tempo = 1.25, disc_show = true, murals = true, ghost = true, ghost_fails = 3, ghost_idle = 10},
 	juice = {
 		on = true, stop = 0.05, stop_kill = 0.08, stop_hurt = 0.1, slow = 0.12, slow_scale = 0.35,

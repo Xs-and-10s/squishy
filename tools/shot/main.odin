@@ -21,6 +21,7 @@ many seconds:
 	P<x>;<y>   put the ball at x, y (u), at rest
 	G<seed>    the generated level (G0: the main run)
 	W<n>       the goal reached through n Lollipops (default 3; the end screen follows)
+	B          the boss: the main run's storm arena, at its post
 	M<n>       the run frame: 0 title, 1 pause, 2 a run
 
 e.g. "0:R,0.6:K90,1.1:D15" rolls right, jumps, then goes disc at 15° down-right.
@@ -178,6 +179,9 @@ apply :: proc(s: ^game.State, act: string) {
 	case 'Y':
 		// The teach aids' ghost, at once (teach.odin).
 		s.tuning.logic.ghost_idle = 0.01
+	case 'B':
+		// The main run's storm arena, at its post (BOS): Saggy past the gate.
+		game.warp_boss(s)
 	case 'G':
 		// The generated level (G<seed>).
 		n, _ := strconv.parse_int(arg)
