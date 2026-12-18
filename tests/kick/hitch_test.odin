@@ -54,9 +54,12 @@ hitch_recorder :: proc(t: ^testing.T) {
 	game.hitch_frame(s, {dt = 1.0 / 60, ticks = 3})
 	testing.expect(t, .Uneven in s.hitch.hitches[n].kinds, "uneven")
 
-	// The audio thread came late.
+	// The audio thread's steady rhythm (iOS: 5.3 ms asks, ~22 ms apart,
+	// Mark's phone) is not a hitch; a gap twice as long is.
 	n = s.hitch.total
-	game.hitch_frame(s, {dt = 1.0 / 60, ticks = 2, feed_gap = 30, feed_buf = 5.3})
+	for _ in 0 ..< 300 do game.hitch_frame(s, {dt = 1.0 / 60, ticks = 2, feed_gap = 22.4, feed_buf = 5.3})
+	testing.expectf(t, s.hitch.total == n, "the device's own period isn't late (%v)", s.hitch.total - n)
+	game.hitch_frame(s, {dt = 1.0 / 60, ticks = 2, feed_gap = 50, feed_buf = 5.3})
 	testing.expect(t, .Audio in s.hitch.hitches[n].kinds, "audio gap")
 
 	rep := game.hitch_report(s)

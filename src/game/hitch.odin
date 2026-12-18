@@ -16,7 +16,8 @@ keeps a record of any frame that is
 	         refresh (a visible lurch, like PR 54's fall look-down)
 	Ball     Squishy's drawn step changed by more than HITCH_BALL_JERK u (a
 	         snap or warp that isn't eased)
-	Audio    the audio thread came late (a gap of 3+ buffers) or rendered slowly
+	Audio    the audio thread came late (a gap over twice its usual period) or
+	         rendered slowly
 
 with where he was and what he was doing: the zone, the chunk, the position
 and speed, the move, slow-mo, and the last thing the touches were read as.
@@ -99,6 +100,7 @@ Hitch_Log :: struct {
 	cam_step, ball_step: Vec2, // u per refresh, last frame
 	have:      int, // frames of history (the checks need 2)
 	last_rec:  int, // the frame (h.frames) of the newest record
+	feed_gap_avg: f64, // ms: the audio thread's usual longest gap per frame (its real period)
 }
 
 // The app calls this after the frame's draw, with what it measured.
@@ -124,7 +126,16 @@ hitch_frame :: proc(s: ^State, p: Hitch_Probe) {
 	// Uneven: a whole tick more or fewer than the frame's length is worth
 	// (1 or 3 at 60 Hz, not 2): the jitter beat the vsync snap.
 	if !slow && abs(f64(p.ticks) - p.dt * f64(s.tuning.sim_hz)) >= 1 do kinds += {.Uneven}
-	if p.feed_buf > 0 && (p.feed_gap > 3 * p.feed_buf || p.feed_max > 0.5 * p.feed_buf) do kinds += {.Audio}
+	// Audio: a gap well past the device's usual rhythm. (Not one callback's
+	// ask: on iOS each asks for 5.3 ms, but they come in bursts every
+	// ~21 ms, the hardware's real period; Mark's first report, 2026-12-17,
+	// flagged every frame.) The usual gap is learned as it plays.
+	if p.feed_gap > 0 {
+		if h.feed_gap_avg <= 0 do h.feed_gap_avg = p.feed_gap
+		late := p.feed_gap > 2 * h.feed_gap_avg && p.feed_gap > 3 * p.feed_buf
+		if late || (p.feed_buf > 0 && p.feed_max > 0.5 * p.feed_buf) do kinds += {.Audio}
+		if !late do h.feed_gap_avg += (p.feed_gap - h.feed_gap_avg) * 0.05
+	}
 	if p.feed_allocs > 0 do kinds += {.Audio}
 
 	// The jerk checks: how much the per-refresh step changed (a steady
@@ -248,6 +259,7 @@ hitch_report :: proc(s: ^State) -> string {
 		hz, landscape(s) ? "landscape" : "portrait", s.tuning.look.pixel, s.tuning.look.lights, s.tuning.juice.on)
 	fmt.sbprintfln(&sb, "watched %.0f s, %d frames, worst frame %.1f ms", h.played, h.frames, h.worst_dt * 1000)
 	fmt.sbprintfln(&sb, "heap allocs: %d in %d frames (main), %d on the audio thread", h.allocs, h.alloc_frames, h.feed_allocs)
+	fmt.sbprintfln(&sb, "audio thread: usual gap %.1f ms", h.feed_gap_avg)
 	fmt.sbprintf(&sb, "hitches: %d", h.total)
 	for k in Hitch_Kind do fmt.sbprintf(&sb, "  %s %d", HITCH_KIND_NAME[k], h.counts[k])
 	fmt.sbprintln(&sb)
