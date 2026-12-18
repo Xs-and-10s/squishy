@@ -435,6 +435,8 @@
     button_time: 12,      // s a button keeps its channel on (a button can have its own: add_plate's hold)...
     button_warn: 1.5,     // ...its blocks flickering for the last this many s
     ghost_warn: 0.4,      // s a ghost block flickers before it goes
+    hatch_lock: 0.45,     // s (real) into a Hang Tap under a hatch (a fast ghost) that it first opens (0 = its own rhythm)
+    hatch_hold: true,     // a Hang Tap launch while a hatch looks open holds it open till you're in
     gate_open: 0.5,       // s a boss gate takes to open (and to shut)
     time_limit: 900,      // s a level run gets (counts down; 0 = no limit); time up = back to the start
     hurry_at: 60,         // s left when it hurries: the clock turns red...

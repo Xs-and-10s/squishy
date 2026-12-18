@@ -209,6 +209,74 @@ zone1_hatch :: proc(t: ^testing.T) {
 	testing.expectf(t, z1_roll(s, x0, y0, 99, 6), "up through the hatch (at %v)", s.ball.pos - {x0, y0})
 }
 
+// [9 Hang Tap] The hatch reads: a Hang Tap under it sets its rhythm (it
+// first opens logic.hatch_lock s in, lamps counting 1, 2, 3 before), and a
+// launch any time it looks open gets through (logic.hatch_hold); one while
+// it looks shut doesn't.
+@(test)
+zone1_hatch_readable :: proc(t: ^testing.T) {
+	lock_at: [2]f32
+	for run in 0 ..< 2 {
+		s := setup({20, 29.5})
+		defer free(s)
+		x0, _ := z1_level(s, "hatch")
+		z1_stop_at(s, x0, 6.5)
+		if run == 1 do for _ in 0 ..< 7 do game.tick(s, DT) // (another moment in its cycle)
+		game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+		z1_apex(s)
+		testing.expect(t, game.start_hang(s), "a Hang Tap at the top")
+		h := z1_hatch(s)
+		stages: [5]bool
+		waited: f32
+		for ; waited < 1 && !s.room.blocks[h].gone; waited += DT {
+			game.tick(s, DT)
+			stages[s.room.blocks[h].stage] = true
+		}
+		lock_at[run] = waited
+		testing.expectf(t, stages[1] && stages[2] && stages[3], "the lamps count in, 1, 2, 3 (%v)", stages)
+		testing.expectf(t, abs(waited - s.tuning.logic.hatch_lock) < 0.03, "it opens hatch_lock s into the Hang Tap (after %v s)", waited)
+	}
+	// Launch at each moment of the hang: through whenever it looked open, never when it looked shut.
+	opened, shut := 0, 0
+	for wait_ticks := 0; wait_ticks < 118; wait_ticks += 3 {
+		s := setup({20, 29.5})
+		x0, y0 := z1_level(s, "hatch")
+		z1_stop_at(s, x0, 6.5)
+		game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+		z1_apex(s)
+		game.start_hang(s)
+		h := z1_hatch(s)
+		for _ in 0 ..< wait_ticks do game.tick(s, DT)
+		looked_open := s.room.blocks[h].gone
+		if s.ball.hang_t <= 0 {
+			free(s)
+			break
+		}
+		game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+		through := false
+		for _ in 0 ..< 90 {
+			game.tick(s, DT)
+			if s.ball.pos.y < y0 - 13.5 do through = true
+		}
+		if looked_open {
+			opened += 1
+			testing.expectf(t, through, "launched while it looked open (%v ticks in): through", wait_ticks)
+		} else if through {
+			shut += 1
+		}
+		free(s)
+	}
+	testing.expectf(t, opened >= 10, "it's open a good while in the hang (%v launches)", opened)
+	// (Just before it opens, a launch still makes it: the first full-speed
+	// tick opens it under you. 67 ms of grace, early side only.)
+	testing.expectf(t, shut <= 3, "a launch while it looks shut doesn't get through (%v did)", shut)
+}
+
+z1_hatch :: proc(s: ^game.State) -> int {
+	for k, i in s.room.blocks[:s.room.block_n] do if k.kind == .Ghost do return i
+	return -1
+}
+
 // [10 thump] The thump pit: the basic bot can't get past; a thump on its
 // floor breaks through and drops you on.
 @(test)

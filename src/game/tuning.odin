@@ -168,6 +168,8 @@ Logic_Tuning :: struct {
 	button_time: f32, // s a button keeps its channel on (a button can have its own: add_plate's hold)...
 	button_warn: f32, // ...its blocks flickering for the last this many s
 	ghost_warn:  f32, // s a ghost block flickers before it goes
+	hatch_lock:  f32, // s (real) into a Hang Tap under a hatch (a fast ghost) that it first opens (0 = its own rhythm)
+	hatch_hold:  bool, // a Hang Tap launch while a hatch looks open holds it open till you're in (the window matches the picture)
 	gate_open:   f32, // s a boss gate takes to open (and to shut)
 	time_limit:  f32, // s a level run gets (the clock counts down; 0 = no limit, counts up); time up = back to the start
 	hurry_at:    f32, // s left when it hurries: the clock turns red...
@@ -600,7 +602,7 @@ DEFAULT_TUNING :: Tuning {
 		raft_thump = 6, raft_land = 0.05, raft_spring = 80, raft_damp = 5, raft_dip_max = 0.6,
 	},
 	boss = DEFAULT_BOSS,
-	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, gate_open = 0.5, time_limit = 900, hurry_at = 60, hurry_tempo = 1.25, disc_show = true, murals = true, ghost = true, ghost_fails = 3, ghost_idle = 10},
+	logic = {switch_cd = 0.3, button_time = 12, button_warn = 1.5, ghost_warn = 0.4, hatch_lock = 0.45, hatch_hold = true, gate_open = 0.5, time_limit = 900, hurry_at = 60, hurry_tempo = 1.25, disc_show = true, murals = true, ghost = true, ghost_fails = 3, ghost_idle = 10},
 	juice = {
 		on = true, stop = 0.05, stop_kill = 0.08, stop_hurt = 0.1, slow = 0.12, slow_scale = 0.35,
 		shake_hit = 0.12, shake_kill = 0.2, shake_hurt = 0.3, shake_thump = 0.25, shake_hazard = 0.1, shake_time = 0.25, shake_hz = 18,

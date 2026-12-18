@@ -106,6 +106,10 @@ Block :: struct {
 	gate:    Gate_State,
 	at:      f32,     // Gate: 0 shut to 1 open
 	hold:    f32,     // Button: s it keeps its channel on (0 = logic.button_time)
+	stage:   u8,      // Ghost (a hatch): lamps lit (1-3) while shut, 4 open, 0 not counting (logic.odin)...
+	flash:   f32,     // ...s since you bonked it...
+	bonk_at: Vec2,    // ...where...
+	seen_vy: f32,     // ...and your rise last tick (how a bonk is told)
 }
 
 Bumper :: struct {

@@ -457,6 +457,7 @@ start_hang :: proc(s: ^State) -> bool {
 	log_event(s, Kick_Kind.Hang, b.pos)
 	look_impact(&s.look, {0, -1}, 6, s.tuning.look)
 	buzz(s, .Hang)
+	hatch_lock(s) // (a hatch over you: its first opening comes on cue)
 	return true
 }
 
@@ -499,6 +500,7 @@ burst :: proc(s: ^State, vel: Vec2, carry: f32, time: f32 = -1) {
 	b.burst_t = time > 0 ? time : s.tuning.kick.hang_burst_time
 	b.burst_len = b.burst_t
 	b.burst_from, b.burst_at = b.pos, s.frame_time
+	hatch_hold(s)
 }
 
 refresh_air_moves :: proc(s: ^State) {

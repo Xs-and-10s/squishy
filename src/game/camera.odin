@@ -142,6 +142,9 @@ camera_tick :: proc(s: ^State, dt: f32) {
 	// (The held floor height already allows for the room and the guard:
 	// don't let the room's clamp pull a jump's view up.)
 	ty := max(room(s, view, 1, want), min(want, c.floor_y), lowest)
+	// Under a hatch (logic.odin): look up at it, so it and its lamps sit
+	// clear of the HUD (it was right under the clock).
+	if hy, ok := hatch_over(s); ok do ty = max(min(ty, hy + (0.5 - HATCH_SCREEN_Y) * view.y), lowest)
 	y0 := s.camera.y
 	camera_ease(&s.camera.y, ty, 0, t.camera_follow_y, t.camera_catchup, dt)
 	// The ease's speed jumps when its target does (a landing sets a new
@@ -173,4 +176,16 @@ camera_tick :: proc(s: ^State, dt: f32) {
 		c.vy = max(c.vy, (lowest - y0) / max(dt, 1e-4))
 		s.camera.y = lowest
 	}
+}
+
+HATCH_SCREEN_Y :: 0.36 // how far down the screen a hatch's bottom sits, looking up at it
+
+// The bottom of a hatch over Squishy, near enough to look up at.
+hatch_over :: proc(s: ^State) -> (y: f32, ok: bool) {
+	b := s.ball.pos
+	for k in s.room.blocks[:s.room.block_n] do if is_hatch(k) {
+		bot := k.rect.y + k.rect.h
+		if b.x >= k.rect.x - 1 && b.x <= k.rect.x + k.rect.w + 1 && b.y > bot - 1 && b.y < bot + 9 do return bot, true
+	}
+	return 0, false
 }

@@ -15,6 +15,12 @@ level does (fading through silence).
 
 	odin run tools/sfx -- <out.wav> [crush] quit [cliffs|lake|storm]
 
+	odin run tools/sfx -- <out.wav> [crush] hatch
+
+With "hatch": zone 1's hatch as the game plays it (no music): standing
+under it (its hum), a jump and a double jump bonking it, then a jump, a
+Hang Tap (the count-in, the pop) and up through it.
+
 With "quit": a zone's tune (the Meadow's), paused, then quit to the
 title: its chord, a quick fade, the title theme.
 
@@ -66,6 +72,46 @@ main :: proc() {
 		run(sy, tenth, &samples, 12)
 		sy.bed = {tune = f32(game.Zone.Meadow), music = 1}
 		run(sy, tenth, &samples, 68)
+		write_wav(out, samples[:])
+		return
+	}
+	if len(os.args) > 3 && os.args[3] == "hatch" {
+		g := new(game.State)
+		game.init(g, game.DEFAULT_TUNING)
+		game.start_level(g, 0)
+		g.tuning.logic.ghost = false
+		for p in g.level.placed[:g.level.n] do if game.CHUNKS[p.chunk].name == "hatch" {
+			g.ball.pos, g.ball.vel = {p.x + 6.5, p.y - game.ball_radius(g)}, {}
+		}
+		DT :: f32(1.0 / 120)
+		buf := make([]f32, game.SYNTH_RATE / 120)
+		step :: proc(g: ^game.State, sy: ^game.Synth, buf: []f32, samples: ^[dynamic]i16, secs: f32) {
+			for t := f32(0); t < secs; t += DT {
+				game.tick(g, DT)
+				for e in game.take_sfx(g) do game.synth_event(sy, e.kind, e.scale)
+				sy.bed = g.bed
+				sy.bed.music = 0
+				game.synth_render(sy, buf)
+				for x in buf do append(samples, i16(clamp(x, -1, 1) * 32767))
+			}
+		}
+		up :: proc(g: ^game.State) {game.handle_gesture(g, {kind = .Swipe, dir = {0, -1}, len = 1000})}
+		step(g, sy, buf, &samples, 2) // under it: the hum
+		up(g) // a jump: bonk
+		step(g, sy, buf, &samples, 0.3)
+		up(g) // a double jump: bonk
+		step(g, sy, buf, &samples, 1.5)
+		up(g)
+		for i := 0; i < 120 && g.ball.vel.y < -0.5; i += 1 do step(g, sy, buf, &samples, DT)
+		game.start_hang(g)
+		h := -1
+		for k, i in g.room.blocks[:g.room.block_n] do if game.is_hatch(k) && game.hatch_under(g, k) do h = i
+		for i := 0; i < 120 && !g.room.blocks[h].gone; i += 1 do step(g, sy, buf, &samples, DT)
+		step(g, sy, buf, &samples, 0.12) // (a human's beat)
+		up(g)
+		step(g, sy, buf, &samples, 0.15)
+		g.key_move = 1 // (out onto the shelf)
+		step(g, sy, buf, &samples, 2.3)
 		write_wav(out, samples[:])
 		return
 	}

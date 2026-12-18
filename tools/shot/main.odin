@@ -20,6 +20,7 @@ many seconds:
 	V          the tuning panel in A/B mode
 	P<x>;<y>   put the ball at x, y (u), at rest
 	G<seed>    the generated level (G0: the main run)
+	A          (after G0) at the foot of zone 1's hatch shaft
 	W<n>       the goal reached through n Lollipops (default 3; the end screen follows)
 	B          the boss: the main run's storm arena, at its post
 	Q<n>       Saggy posed (after B, once he's in): 0 sat, 1 the gulp, 2 mid-hop,
@@ -194,6 +195,12 @@ apply :: proc(s: ^game.State, act: string) {
 		// The generated level (G<seed>).
 		n, _ := strconv.parse_int(arg)
 		game.start_level(s, u32(n))
+	case 'A':
+		// Zone 1's hatch: at the foot of its shaft, under it.
+		for p in s.level.placed[:s.level.n] do if game.CHUNKS[p.chunk].name == "hatch" {
+			s.ball.pos, s.ball.vel = {p.x + 6.5, p.y - game.ball_radius(s)}, {}
+			s.camera = s.ball.pos
+		}
 	case 'P':
 		xy := strings.split(arg, ";")
 		x, _ := strconv.parse_f32(xy[0])
