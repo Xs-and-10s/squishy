@@ -201,3 +201,21 @@ float sq_audio_latency(bool *bluetooth) {
     if (bluetooth) *bluetooth = cached_bt;
     return cached_latency;
 }
+
+// Memory (the LAG report's memory line, src/game/hitch.odin): the app's
+// footprint as iOS counts it for the memory limit (phys_footprint, what
+// Xcode's gauge shows and what jetsam kills on), in MB, and how much more
+// it may use before it's killed (os_proc_available_memory, iOS 13+).
+#include <mach/mach.h>
+#include <os/proc.h>
+
+double sq_memory_mb(double *avail_mb) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    double mb = 0;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS) {
+        mb = (double)info.phys_footprint / (1024.0 * 1024.0);
+    }
+    if (avail_mb) *avail_mb = (double)os_proc_available_memory() / (1024.0 * 1024.0);
+    return mb;
+}

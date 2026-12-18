@@ -28,6 +28,7 @@ when IS_IOS {
 		sq_device_model             :: proc(buf: [^]u8, n: i32) ---
 		sq_native_scale             :: proc() -> f32 ---
 		sq_audio_latency            :: proc(bluetooth: ^b8) -> f32 ---
+		sq_memory_mb                :: proc(avail_mb: ^f64) -> f64 ---
 	}
 }
 
@@ -63,6 +64,17 @@ haptics_pump :: proc(g: ^game.State) {
 	when IS_IOS {
 		sq_haptic_events(raw_data(hs), i32(len(hs)))
 	}
+}
+
+// The app's memory footprint (MB, as iOS counts it toward the memory limit)
+// and how much more it may use before iOS kills it (MB). Desktop: 0, 0
+// (unknown).
+memory_mb :: proc() -> (mb, avail_mb: f64) {
+	when IS_IOS {
+		mb = sq_memory_mb(&avail_mb)
+		return
+	}
+	return 0, 0
 }
 
 // How late sound reaches the ears (s), and whether that's over Bluetooth
