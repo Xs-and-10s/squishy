@@ -224,3 +224,38 @@ camera_thump_no_lurch :: proc(t: ^testing.T) {
 		testing.expectf(t, s.hitch.counts[.Cam] == 0, "thump at +%v: no camera lurch (%v)", x, s.hitch.counts[.Cam])
 	}
 }
+
+// Memory (Mark, 2026-12-18): watched always, overlay off too; the report
+// has the footprint now and at its peak, the closest to the limit, the
+// biggest one-frame rise with where it happened, iOS's warnings and the
+// trend. Unknown (desktop: 0) is said so.
+@(test)
+hitch_memory_line :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.start_level(s, game.MAIN_RUN)
+	s.tuning.debug_overlay = false // (memory is watched anyway)
+	rep := game.hitch_report(s)
+	testing.expect(t, strings.contains(rep, "memory: unknown"), "no numbers: said so")
+	delete(rep)
+	s.key_move = 1
+	for _ in 0 ..< 120 do hitch_step(s, 1.0 / 60, {mem = 68, mem_avail = 2900})
+	hitch_step(s, 1.0 / 60, {mem = 410, mem_avail = 2550}) // a spike
+	for _ in 0 ..< 60 do hitch_step(s, 1.0 / 60, {mem = 70, mem_avail = 2890})
+	game.mem_warning(s)
+	m := &s.hitch.mem
+	testing.expect_value(t, m.first, 68)
+	testing.expect_value(t, m.now, 70)
+	testing.expect_value(t, m.peak.mb, 410)
+	testing.expect_value(t, m.biggest.by, 342)
+	testing.expect_value(t, m.jump_n, 1)
+	testing.expect_value(t, m.least_avail, 2550)
+	testing.expect_value(t, m.warnings, 1)
+	testing.expect(t, m.peak.in_level && m.peak.chunk >= 0, "where it peaked")
+	rep = game.hitch_report(s)
+	defer delete(rep)
+	for want in ([]string{"memory: now 70 MB (at launch 68), peak 410 MB", "MEADOW", "closest to the limit 2550 MB", "biggest one-frame rise +342.0 MB", "low-memory warnings 1", "memory every 30 s (MB): 68"}) {
+		testing.expectf(t, strings.contains(rep, want), "report has %q", want)
+	}
+	testing.expect(t, s.hitch.total == 0, "(the overlay's off: no hitches recorded)")
+}

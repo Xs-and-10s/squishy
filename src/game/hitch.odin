@@ -25,6 +25,14 @@ LAG (a debug button) puts the report on the clipboard: totals, what the
 hitches have in common, then each one.
 
 Nothing is recorded with the overlay off, or outside play.
+
+Memory (Mark, 2026-12-18: iOS killed the app once for using too much
+memory, and it hasn't happened since) is watched always, overlay or not,
+in play or in a menu: a kill can come from anywhere. The report's memory
+lines: the footprint now and at its peak (and where), how close it came to
+the limit, the biggest one-frame jump (and where, doing what), iOS's
+low-memory warnings, and the footprint every 30 s since launch. The
+overlay's status line shows the footprint too ("mem 68").
 */
 package game
 
@@ -64,6 +72,44 @@ Hitch_Probe :: struct {
 	feed_gap: f64, // the longest gap between its callbacks (ms)
 	feed_buf: f64, // how much sound one callback asked for (ms)
 	feed_allocs: int, // heap allocations on the audio thread (any is bad)
+	// The app's memory (MB; 0 = unknown, desktop):
+	mem:      f64, // footprint, as iOS counts it toward the limit
+	mem_avail: f64, // how much more before iOS kills the app
+}
+
+MEM_TREND_N  :: 40   // footprint samples kept...
+MEM_TREND_DT :: 30.0 // ...one every this many s (20 min)
+MEM_JUMP_MB  :: 20   // a one-frame rise this big is listed on its own...
+MEM_JUMPS_N  :: 8    // ...the last this many
+
+// Where a memory moment happened.
+Mem_Mark :: struct {
+	at:       f64, // s since launch
+	mb:       f64, // the footprint then...
+	by:       f64, // ...and (a jump) how much it rose that frame
+	mode:     Mode,
+	zone:     Zone,
+	chunk:    int,
+	in_level: bool,
+	action:   [48]u8,
+	action_n: int,
+	input:    [40]u8,
+	input_n:  int,
+}
+
+Mem_Log :: struct {
+	now, first:    f64,
+	peak:          Mem_Mark,
+	least_avail:   f64, // the closest it came to the limit (MB left; 0 = unknown)
+	least_avail_at: Mem_Mark,
+	biggest:       Mem_Mark, // the biggest one-frame rise
+	jumps:         [MEM_JUMPS_N]Mem_Mark, // rises over MEM_JUMP_MB, the last few
+	jump_n:        int,
+	warnings:      int, // iOS's low-memory warnings
+	warned_at:     Mem_Mark,
+	trend:         [MEM_TREND_N]f64,
+	trend_n:       int,
+	trend_next_at: f64,
 }
 
 Hitch :: struct {
@@ -107,11 +153,116 @@ Hitch_Log :: struct {
 	last_rec:  int, // the frame (h.frames) of the newest record
 	scale0:    f32, // last frame's world_scale
 	feed_gap_avg: f64, // ms: the audio thread's usual longest gap per frame (its real period)
+	mem:       Mem_Log, // (always watched, overlay or not)
+}
+
+// Where Squishy is and what he's doing, for a memory moment.
+mem_mark :: proc(s: ^State, mb, by: f64) -> (m: Mem_Mark) {
+	m = {at = s.frame_time, mb = mb, by = by, mode = s.run.mode, in_level = s.level.on}
+	if s.level.on {
+		m.zone = current_zone(s)
+		m.chunk = chunk_at(s, s.ball.pos.x)
+	}
+	m.action_n = len(hitch_action(s, m.action[:]))
+	for &l in s.input_log {
+		if l.n == 0 do continue
+		if s.frame_time - l.at < 3 do m.input_n = copy(m.input[:], l.buf[:l.n])
+		break
+	}
+	return
+}
+
+// Each frame (from hitch_frame, before anything else): the footprint.
+mem_frame :: proc(s: ^State, p: Hitch_Probe) {
+	m := &s.hitch.mem
+	if p.mem <= 0 do return // (unknown: desktop)
+	if m.first == 0 {
+		m.first, m.now = p.mem, p.mem
+		m.peak = mem_mark(s, p.mem, 0)
+	}
+	rise := p.mem - m.now
+	m.now = p.mem
+	if p.mem > m.peak.mb do m.peak = mem_mark(s, p.mem, 0)
+	if rise > m.biggest.by do m.biggest = mem_mark(s, p.mem, rise)
+	if rise >= MEM_JUMP_MB {
+		m.jumps[m.jump_n % MEM_JUMPS_N] = mem_mark(s, p.mem, rise)
+		m.jump_n += 1
+	}
+	if p.mem_avail > 0 && (m.least_avail == 0 || p.mem_avail < m.least_avail) {
+		m.least_avail = p.mem_avail
+		m.least_avail_at = mem_mark(s, p.mem, 0)
+	}
+	if s.frame_time >= m.trend_next_at {
+		m.trend[m.trend_n % MEM_TREND_N] = p.mem
+		m.trend_n += 1
+		m.trend_next_at = s.frame_time + MEM_TREND_DT
+	}
+}
+
+// iOS says memory is low (the app's LOW_MEMORY event).
+mem_warning :: proc(s: ^State) {
+	m := &s.hitch.mem
+	m.warnings += 1
+	m.warned_at = mem_mark(s, m.now, 0)
+	note_input(s, "iOS: low memory (%.0f MB)", m.now)
+}
+
+mem_mark_text :: proc(sb: ^strings.Builder, s: ^State, m: ^Mem_Mark) {
+	fmt.sbprintf(sb, "at %.0f s, %v", m.at, m.mode)
+	if m.in_level {
+		chunk := "-"
+		if m.chunk >= 0 && m.chunk < s.level.n do chunk = CHUNKS[s.level.placed[m.chunk].chunk].name
+		fmt.sbprintf(sb, " %s %s", zone_short(m.zone), chunk)
+	}
+	fmt.sbprintf(sb, " | %s", string(m.action[:m.action_n]))
+	if m.input_n > 0 do fmt.sbprintf(sb, " | %s", string(m.input[:m.input_n]))
+}
+
+mem_report :: proc(sb: ^strings.Builder, s: ^State) {
+	m := &s.hitch.mem
+	if m.first == 0 {
+		fmt.sbprintln(sb, "memory: unknown here (iOS only)")
+		return
+	}
+	fmt.sbprintf(sb, "memory: now %.0f MB (at launch %.0f), peak %.0f MB ", m.now, m.first, m.peak.mb)
+	mem_mark_text(sb, s, &m.peak)
+	fmt.sbprintln(sb)
+	if m.least_avail > 0 {
+		fmt.sbprintf(sb, "memory: closest to the limit %.0f MB to spare ", m.least_avail)
+		mem_mark_text(sb, s, &m.least_avail_at)
+		fmt.sbprintln(sb)
+	}
+	if m.biggest.by > 0 {
+		fmt.sbprintf(sb, "memory: biggest one-frame rise +%.1f MB (to %.0f) ", m.biggest.by, m.biggest.mb)
+		mem_mark_text(sb, s, &m.biggest)
+		fmt.sbprintln(sb)
+	}
+	if m.jump_n > 0 {
+		fmt.sbprintfln(sb, "memory: rises over %d MB in one frame: %d", MEM_JUMP_MB, m.jump_n)
+		n := min(m.jump_n, MEM_JUMPS_N)
+		for i in 0 ..< n {
+			j := &m.jumps[(m.jump_n - n + i) % MEM_JUMPS_N]
+			fmt.sbprintf(sb, "  +%.0f MB to %.0f ", j.by, j.mb)
+			mem_mark_text(sb, s, j)
+			fmt.sbprintln(sb)
+		}
+	}
+	if m.warnings > 0 {
+		fmt.sbprintf(sb, "memory: iOS low-memory warnings %d, last ", m.warnings)
+		mem_mark_text(sb, s, &m.warned_at)
+		fmt.sbprintln(sb)
+	}
+	fmt.sbprintf(sb, "memory every %.0f s (MB):", MEM_TREND_DT)
+	n := min(m.trend_n, MEM_TREND_N)
+	if m.trend_n > MEM_TREND_N do fmt.sbprint(sb, " ...")
+	for i in 0 ..< n do fmt.sbprintf(sb, " %.0f", m.trend[(m.trend_n - n + i) % MEM_TREND_N])
+	fmt.sbprintln(sb)
 }
 
 // The app calls this after the frame's draw, with what it measured.
 hitch_frame :: proc(s: ^State, p: Hitch_Probe) {
 	h := &s.hitch
+	mem_frame(s, p)
 	if !s.tuning.debug_overlay || s.run.mode != .Play {
 		h.have = 0 // (history is stale after a menu)
 		return
@@ -280,6 +431,7 @@ hitch_report :: proc(s: ^State) -> string {
 	fmt.sbprintfln(&sb, "watched %.0f s, %d frames, worst frame %.1f ms", h.played, h.frames, h.worst_dt * 1000)
 	fmt.sbprintfln(&sb, "heap allocs: %d in %d frames (main), %d on the audio thread", h.allocs, h.alloc_frames, h.feed_allocs)
 	fmt.sbprintfln(&sb, "audio thread: usual gap %.1f ms", h.feed_gap_avg)
+	mem_report(&sb, s)
 	fmt.sbprintf(&sb, "hitches: %d", h.total)
 	for k in Hitch_Kind do fmt.sbprintf(&sb, "  %s %d", HITCH_KIND_NAME[k], h.counts[k])
 	fmt.sbprintln(&sb)
@@ -373,5 +525,7 @@ hitch_copy :: proc(s: ^State) {
 
 // The overlay's count: "lag 3/5" = slow frames / all hitches.
 hitch_note :: proc(s: ^State) -> string {
+	m := &s.hitch.mem
+	if m.now > 0 do return fmt.tprintf("  lag %d/%d  mem %.0f", s.hitch.counts[.Slow], s.hitch.total, m.now)
 	return fmt.tprintf("  lag %d/%d", s.hitch.counts[.Slow], s.hitch.total)
 }

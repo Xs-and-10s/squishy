@@ -143,6 +143,7 @@ app_iterate :: proc "c" (appstate: rawptr) -> sdl.AppResult {
 	free_all(context.temp_allocator)
 	a1, b1 := alloc_counts()
 	present := f64(app.game.hitch.present_ns) / 1e6
+	mem, mem_avail := memory_mb()
 	probe := game.Hitch_Probe{
 		dt      = raw,
 		between = app.work_end > 0 ? ms(app.work_end, now) : 0,
@@ -152,6 +153,8 @@ app_iterate :: proc "c" (appstate: rawptr) -> sdl.AppResult {
 		audio   = ms(t2, t3),
 		save    = ms(t3, t4),
 		allocs  = a1 - a0,
+		mem     = mem,
+		mem_avail = mem_avail,
 		bytes   = b1 - b0,
 		ticks   = app.game.frame_stats.last_ticks,
 	}
@@ -230,6 +233,7 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 		log.info("foreground")
 	case .LOW_MEMORY:
 		log.warn("low memory")
+		game.mem_warning(&app.game)
 	}
 	return .CONTINUE
 }
