@@ -194,3 +194,33 @@ camera_no_lurches :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, s.hitch.counts[.Cam] > 0, "uncapped, the old lurches (%v)", s.hitch.counts[.Cam])
 }
+
+// A thump (32 u/s straight down) at the Meadow's thump pit: the view
+// brakes into it before the bottom guard has to snap (Mark's 4th report,
+// 2026-12-18: the one lurch left).
+@(test)
+camera_thump_no_lurch :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.screen, s.px_per_pt = {1179, 2556}, 3
+	game.start_level(s, game.MAIN_RUN)
+	s.display_hz = 60
+	pit := -1
+	for p, j in s.level.placed[:s.level.n] do if game.CHUNKS[p.chunk].name == "thump pit" do pit = j
+	p := s.level.placed[pit]
+	for x in 0 ..< int(game.CHUNKS[p.chunk].w) {
+		s.hitch = {}
+		game.start_level(s, game.MAIN_RUN)
+		s.ball.pos, s.ball.vel = {p.x + f32(x) + 0.5, p.y - 8}, {}
+		game.camera_reset(s, s.ball.pos)
+		at := s.ball.pos
+		for _ in 0 ..< 90 { // (held still in the air: a hang's slow-mo, the view settles)
+			s.ball.pos, s.ball.vel = at, {}
+			hitch_step(s, 1.0 / 60)
+		}
+		s.hitch = {}
+		s.ball.vel, s.ball.thump = {0, 32}, true
+		for _ in 0 ..< 60 do hitch_step(s, 1.0 / 60)
+		testing.expectf(t, s.hitch.counts[.Cam] == 0, "thump at +%v: no camera lurch (%v)", x, s.hitch.counts[.Cam])
+	}
+}

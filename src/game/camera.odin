@@ -149,6 +149,12 @@ camera_tick :: proc(s: ^State, dt: f32) {
 	// went from still to 0.4..1.4 u a refresh, a lurch (Mark's hitch report,
 	// 2026-12-18). Its speed eases in and out instead.
 	if a := t.camera_accel_y; a > 0 && dt > 0 {
+		// Falling faster than the view toward the bottom guard (a thump at
+		// 32 u/s): brake in time to match him before the guard has to snap
+		// (Mark's 4th report: the one lurch left, at the thump pit).
+		if gap, closing := y0 - lowest, b.vel.y - c.vy; closing > 0 && s.screen.x > 0 {
+			a = max(a, closing * closing / (2 * max(gap, 0.05)) * 1.25)
+		}
 		v := (s.camera.y - y0) / dt
 		c.vy += clamp(v - c.vy, -a * dt, a * dt)
 		s.camera.y = y0 + c.vy * dt
