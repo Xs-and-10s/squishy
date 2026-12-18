@@ -238,7 +238,9 @@ main :: proc() {
 		if v, ok := strconv.parse_int(os.get_env("LIFT_LAG", context.temp_allocator)); ok do game.TUNES[z].lift_lag = i8(v)
 		if os.get_env("LIFT_BELLS", context.temp_allocator) != "" do game.TUNES[z].lift_bells = true
 		if v, ok := strconv.parse_f32(os.get_env("LIFT_LAND", context.temp_allocator)); ok do game.TUNES[z].lift_land = v
-		if os.get_env("LAND_EARLY", context.temp_allocator) != "" do game.TUNES[z].land_early = true // (the last bell itself rings out) // (the echo's last note, on the quiet part's downbeat)
+		if os.get_env("LAND_EARLY", context.temp_allocator) != "" do game.TUNES[z].land_early = true // (the last bell itself rings out)
+		if os.get_env("HINT", context.temp_allocator) != "" do game.TUNES[z].turn_hint = 9 // (the A chimes faintly before the lift)
+		if os.get_env("LIFT_BASS", context.temp_allocator) != "" do game.TUNES[z].lift_bass = -18 // (F# under the lift: D/F#) // (the echo's last note, on the quiet part's downbeat)
 		secs, _ := strconv.parse_int(os.args[6])
 		sec := make([]f32, game.SYNTH_RATE)
 		sy.bed = {tune = f32(z), music = 1}
