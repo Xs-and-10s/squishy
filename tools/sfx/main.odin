@@ -232,15 +232,12 @@ main :: proc() {
 		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)
 		if v, ok := strconv.parse_int(os.get_env("TURN_FROM", context.temp_allocator)); ok do game.TUNES[z].turn_from = u8(v) // (part D's turn, in sixteenths)
 		if v, ok := strconv.parse_int(os.get_env("TURN_TO", context.temp_allocator)); ok do game.TUNES[z].turn_to = u8(v)
-		if os.get_env("BREATH", context.temp_allocator) != "" do game.TUNES[z].turn_breath = true // (part D: the beat before the lift, tune alone)
 		if v, ok := strconv.parse_f32(os.get_env("RING", context.temp_allocator)); ok do game.TUNES[z].lift_ring, game.TUNES[z].lift_ring_s = 6, v // (the F# after the lift rings v s)
 		if v, ok := strconv.parse_int(os.get_env("LIFT_ECHO", context.temp_allocator)); ok do game.TUNES[z].lift_echo = i8(v)
 		if v, ok := strconv.parse_int(os.get_env("LIFT_LAG", context.temp_allocator)); ok do game.TUNES[z].lift_lag = i8(v)
 		if os.get_env("LIFT_BELLS", context.temp_allocator) != "" do game.TUNES[z].lift_bells = true
 		if v, ok := strconv.parse_f32(os.get_env("LIFT_LAND", context.temp_allocator)); ok do game.TUNES[z].lift_land = v
 		if os.get_env("LAND_EARLY", context.temp_allocator) != "" do game.TUNES[z].land_early = true // (the last bell itself rings out)
-		if os.get_env("HINT", context.temp_allocator) != "" do game.TUNES[z].turn_hint = 9 // (the A chimes faintly before the lift)
-		if os.get_env("LIFT_BASS", context.temp_allocator) != "" do game.TUNES[z].lift_bass = -18 // (F# under the lift: D/F#) // (the echo's last note, on the quiet part's downbeat)
 		secs, _ := strconv.parse_int(os.args[6])
 		sec := make([]f32, game.SYNTH_RATE)
 		sy.bed = {tune = f32(z), music = 1}
