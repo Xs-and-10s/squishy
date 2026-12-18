@@ -279,27 +279,33 @@ DEBUG_BUTTON_PT :: 44
 debug_button_rect :: proc(s: ^State, b: Debug_Button) -> Rect {
 	w := s.screen.x / s.px_per_pt
 	gap: f32 = 8
-	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
-	if b == .Level do return {s.safe[0] + 72 + DEBUG_BUTTON_PT + gap, 4, DEBUG_BUTTON_PT, 32} // right of LAB
-	if b == .Zone do return {s.safe[0] + 72 + 2 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of LVL
+	// The six shown (Mark, 2026-12-17): LVL ZON / BOS on the left, RST /
+	// LAG TUN on the right, clear of each other and of the middle.
+	if b == .Level do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32} // past the health pips
+	if b == .Zone do return {s.safe[0] + 72 + DEBUG_BUTTON_PT + gap, 4, DEBUG_BUTTON_PT, 32} // right of LVL
+	if b == .Boss do return {s.safe[0] + 72, 40, DEBUG_BUTTON_PT, 32} // under LVL
+	if b == .Lag do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of TUN
+	// (Retired, hidden: their old places.)
+	if b == .Lab do return {s.safe[0] + 72, 4, DEBUG_BUTTON_PT, 32}
 	if b == .Teach do return {s.safe[0] + 72 + 3 * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32} // right of ZON
-	if b == .Boss do return {s.safe[0] + 72 + 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under ZON
 	if b == .Juice do return {s.safe[0] + 72, 40, DEBUG_BUTTON_PT, 32} // under LAB
 	if b == .Lights do return {s.safe[0] + 72 + 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under TCH
 	if b == .Tune do return {w - s.safe[2] - (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under RST
 	if b == .Pixel do return {w - s.safe[2] - 2 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under WRP
-	if b == .Lag do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O (CRU's old place)
 	if b == .Crush do return {w - s.safe[2] - 3 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // under H2O
 	if b == .Ring do return {w - s.safe[2] - 4 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of CRU
 	if b == .Tint do return {w - s.safe[2] - 5 * (DEBUG_BUTTON_PT + gap), 40, DEBUG_BUTTON_PT, 32} // left of RNG
 	return {w - s.safe[2] - f32(int(b) + 1) * (DEBUG_BUTTON_PT + gap), 4, DEBUG_BUTTON_PT, 32}
 }
 
-// Shown in the overlay (Mark, 2026-12-17: the row was too crowded, BOS
-// hidden under BG). CRU, RNG and BG are settled picks (the TUN panel
-// still has their values); their buttons are retired.
+// Shown in the overlay. Mark kept six (2026-12-17: LIT sat over LAG);
+// the rest are settled picks or the sandbox's, retired (the code stays,
+// and the TUN panel still has their values).
 debug_button_shown :: proc(b: Debug_Button) -> bool {
-	return b != .Crush && b != .Ring && b != .Tint
+	#partial switch b {
+	case .Restart, .Zone, .Boss, .Level, .Tune, .Lag: return true
+	}
+	return false
 }
 
 debug_press :: proc(s: ^State, b: Debug_Button) {

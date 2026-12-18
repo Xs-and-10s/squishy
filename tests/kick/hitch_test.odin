@@ -93,3 +93,27 @@ hitch_ring :: proc(t: ^testing.T) {
 	defer delete(rep)
 	testing.expect(t, strings.count(rep, "SLOW") >= game.HITCH_N, "every kept one is listed")
 }
+
+// The debug buttons shown don't overlap, upright or sideways (LIT sat
+// over LAG on Mark's iPhone 15, 2026-12-17).
+@(test)
+debug_buttons_apart :: proc(t: ^testing.T) {
+	for land in ([]bool{false, true}) {
+		s := land ? phone_land({20, 29.5}) : phone({20, 29.5})
+		defer free(s)
+		s.safe = land ? {59, 0, 59, 21} : {0, 59, 0, 34}
+		shown := 0
+		for a in game.Debug_Button {
+			if !game.debug_button_shown(a) do continue
+			shown += 1
+			qa := game.debug_button_rect(s, a)
+			for b in game.Debug_Button {
+				if b <= a || !game.debug_button_shown(b) do continue
+				qb := game.debug_button_rect(s, b)
+				apart := qa.x + qa.w <= qb.x || qb.x + qb.w <= qa.x || qa.y + qa.h <= qb.y || qb.y + qb.h <= qa.y
+				testing.expectf(t, apart, "%v %v overlaps %v %v (landscape %v)", a, qa, b, qb, land)
+			}
+		}
+		testing.expect_value(t, shown, 6)
+	}
+}
