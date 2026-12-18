@@ -12,12 +12,11 @@ phone_pixel_button :: proc(t: ^testing.T) {
 	defer free(s)
 	testing.expect_value(t, s.tuning.look.pixel, 3)
 	testing.expect_value(t, game.pixel_block(s), 9)
-	q := game.debug_button_rect(s, .Pixel)
 	x0 := s.ball.pos
 	seen := [dynamic]f32{}
 	defer delete(seen)
 	for _ in 0 ..< 5 {
-		tap_at(s, 9, {q.x + q.w / 2, q.y + q.h / 2})
+		game.debug_press(s, .Pixel) // (retired from the overlay, 2026-12-17)
 		append(&seen, s.tuning.look.pixel)
 	}
 	testing.expectf(t, seen[0] == 4 && seen[1] == 6 && seen[2] == 0 && seen[3] == 2 && seen[4] == 3, "cycles 4, 6, 0 (smooth), 2, 3 (%v)", seen)

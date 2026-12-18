@@ -2,7 +2,8 @@
 Frame-time probe: plays the main run headless at 60 fps (a bot holds right
 and jumps; ZON skips a zone every 40 s) and times each frame's update,
 draw (software renderer, so only relative) and audio, and counts heap
-allocations per frame. Prints the slowest frames and what was going on.
+allocations per frame. Prints the slowest frames and what was going on,
+then the hitch recorder's report (game/hitch.odin) for the run.
 
 	odin run tools/perf -o:speed -- [seconds]
 */
@@ -43,6 +44,8 @@ main :: proc() {
 	game.init(s, game.DEFAULT_TUNING)
 	s.px_per_pt = 1
 	s.screen = {2556 / 3, 1179 / 3}
+	s.display_hz = 60
+	s.tuning.debug_overlay = true // (the hitch recorder only watches with it on; its report is printed at the end)
 	game.start_level(s, game.MAIN_RUN)
 	synth: game.Synth
 	game.synth_init(&synth, s.tuning.sound)
@@ -84,6 +87,7 @@ main :: proc() {
 		f.allocs = int(track.total_allocation_count - n0)
 		f.ghost = s.level.teach.frame_n > 0
 		append(&frames, f)
+		game.hitch_frame(s, {dt = DT, update = f.upd, draw = f.drw, audio = f.aud, allocs = f.allocs, ticks = s.frame_stats.last_ticks})
 	}
 	report :: proc(frames: []Frame, name: string, key: proc(f: Frame) -> f64) {
 		v := make([]f64, len(frames))
@@ -103,4 +107,7 @@ main :: proc() {
 	slice.sort_by(frames[:], proc(a, b: Frame) -> bool {return a.allocs > b.allocs})
 	fmt.println("most allocating frames:")
 	for f in frames[:6] do fmt.printfln("  #%d allocs %d upd %.2f x %.1f", f.i, f.allocs, f.upd, f.x)
+	// The hitch recorder's view of the same run: camera and ball lurches
+	// show up here even with no slow frames (the bot can't feel them).
+	fmt.println(game.hitch_report(s))
 }

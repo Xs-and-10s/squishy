@@ -1845,9 +1845,7 @@ phone_debug_warp :: proc(t: ^testing.T) {
 	defer free(s)
 	s.ball.used_hang = true
 	mv := thumb_down(s, 1, ball_pt(s) + {120, 150}) // a held move thumb
-	q := game.debug_button_rect(s, .Warp)
-	btn := thumb_down(s, 2, {q.x + q.w * 0.5, q.y + q.h * 0.5})
-	thumb_up(&btn)
+	game.debug_press(s, .Warp) // (retired from the overlay, 2026-12-17)
 	testing.expect(t, abs(s.ball.pos.x - s.room.warp.x) < 0.5 && abs(s.ball.pos.y - s.room.warp.y) < 0.5, "warped to the sidewind")
 	testing.expect(t, !s.ball.used_hang && s.ball.hang_t == 0, "hang tap ready")
 	testing.expect(t, s.stats.kicks == {}, "the button tap is no kick")
@@ -2396,9 +2394,7 @@ phone_super_jump :: proc(t: ^testing.T) {
 phone_debug_water_button :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
-	q := game.debug_button_rect(s, .Water)
-	btn := thumb_down(s, 2, {q.x + q.w * 0.5, q.y + q.h * 0.5})
-	thumb_up(&btn)
+	game.debug_press(s, .Water) // (retired from the overlay, 2026-12-17)
 	testing.expectf(t, abs(s.ball.pos.x - s.room.water_spawn.x) < 0.5, "by the water (%v)", s.ball.pos)
 }
 

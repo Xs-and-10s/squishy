@@ -122,8 +122,7 @@ phone_level_button :: proc(t: ^testing.T) {
 	rst := game.debug_button_rect(s, .Restart)
 	tap_at(s, 9, {rst.x + rst.w / 2, rst.y + rst.h / 2})
 	testing.expect(t, s.level.on && s.level.seed == seed, "RST: the same level again")
-	lab := game.debug_button_rect(s, .Lab)
-	tap_at(s, 9, {lab.x + lab.w / 2, lab.y + lab.h / 2})
+	game.debug_press(s, .Lab) // (retired from the overlay, 2026-12-17)
 	testing.expect(t, !s.level.on, "LAB: back in the sandbox")
 	testing.expect(t, s.room.lab.x > 60, "the sandbox's labs are back")
 }

@@ -41,10 +41,12 @@ App :: struct {
 	mouse_down: bool, // desktop: the mouse is one finger
 	keys:       [4]bool, // desktop: left, right, a, d
 	audio:      Audio,
+	work_end:   u64, // GetTicksNS when the last frame's work ended (the hitch recorder's "between")
 }
 
 app_init :: proc "c" (appstate: ^rawptr, argc: c.int, argv: [^]cstring) -> sdl.AppResult {
 	context = runtime.default_context()
+	context.allocator = counting_allocator(context.allocator) // (counts heap allocations for the hitch recorder)
 	context.logger = log.create_console_logger() // stderr: Xcode console on iOS
 
 	app := new(App)
@@ -113,22 +115,49 @@ app_iterate :: proc "c" (appstate: rawptr) -> sdl.AppResult {
 	context = app.ctx
 
 	now := sdl.GetTicksNS()
-	dt := min(f64(now - app.last_ticks) / 1e9, 0.1) // clamp big gaps (debugger, background)
+	raw := f64(now - app.last_ticks) / 1e9
+	dt := min(raw, 0.1) // clamp big gaps (debugger, background)
 	app.last_ticks = now
 
 	// iOS kills apps that render with Metal in the background.
 	if app.paused do return .CONTINUE
 
+	// The hitch recorder's timings (game/hitch.odin; it only keeps them with
+	// the debug overlay on).
+	ms :: proc(a, b: u64) -> f64 {return f64(b - a) / 1e6}
+	a0, b0 := alloc_counts()
 	game.update(&app.game, dt)
+	t1 := sdl.GetTicksNS()
 	haptics_pump(&app.game)
 	if c := game.take_clipboard(&app.game); c != "" {
 		sdl.SetClipboardText(strings.clone_to_cstring(c, context.temp_allocator))
 		delete(c)
 	}
+	t2 := sdl.GetTicksNS()
 	audio_pump(&app.audio, &app.game, f32(dt))
+	t3 := sdl.GetTicksNS()
 	save_write(app)
+	t4 := sdl.GetTicksNS()
 	game.draw(&app.game, app.renderer)
+	t5 := sdl.GetTicksNS()
 	free_all(context.temp_allocator)
+	a1, b1 := alloc_counts()
+	present := f64(app.game.hitch.present_ns) / 1e6
+	probe := game.Hitch_Probe{
+		dt      = raw,
+		between = app.work_end > 0 ? ms(app.work_end, now) : 0,
+		update  = ms(now, t1),
+		draw    = ms(t4, t5) - present,
+		present = present,
+		audio   = ms(t2, t3),
+		save    = ms(t3, t4),
+		allocs  = a1 - a0,
+		bytes   = b1 - b0,
+		ticks   = app.game.frame_stats.last_ticks,
+	}
+	audio_probe(&app.audio, &probe)
+	game.hitch_frame(&app.game, probe)
+	app.work_end = sdl.GetTicksNS()
 	return .CONTINUE
 }
 
@@ -197,6 +226,7 @@ app_event :: proc "c" (appstate: rawptr, event: ^sdl.Event) -> sdl.AppResult {
 		platform_pause(false)
 		audio_pause(&app.audio, false)
 		app.last_ticks = sdl.GetTicksNS()
+		app.work_end = 0
 		log.info("foreground")
 	case .LOW_MEMORY:
 		log.warn("low memory")
