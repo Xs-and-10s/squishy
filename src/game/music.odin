@@ -63,7 +63,8 @@ Song :: struct {
 	lift_echo:  i8,     // an echo voice this many semitones off, once lifted: D's last bars and any B after D in the form (0: none)...
 	lift_lag:   i8,     // ...this many sixteenths late...
 	lift_bells: bool,   // ...on the half-bar notes only, ringing long
-	lift_land:  f32,    // the echo's last note: on the downbeat of the part after the lifted B (the resolution), ringing out this long (s; 0: none)
+	lift_land:  f32,    // the echo's last note: on the downbeat of the part after the lifted B (the resolution), ringing out this long (s; 0: none)...
+	land_early: bool,   // ...or, instead, the lifted B's own last bell rings out that long (no note after it)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -359,7 +360,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			m.lifted &&= tune.lift_echo != 0
 			land := false
-			if tune.lift_land > 0 && tune.lift_echo != 0 && s == 0 && m.loop == 0 && m.part > 0 && part != .B && part != .D && tune.form[m.part - 1].part == .B {
+			if tune.lift_land > 0 && !tune.land_early && tune.lift_echo != 0 && s == 0 && m.loop == 0 && m.part > 0 && part != .B && part != .D && tune.form[m.part - 1].part == .B {
 				for f, i in tune.form do if f.part == .D && f.loops > 0 && i < m.part - 1 do land = true
 			}
 			if breath {
@@ -385,7 +386,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				if n := tune.melody[0]; n != R do m.echo_f, m.echo_env, m.landing = semi(tune.root, n + shift + tune.lift_echo), 1, true
 			} else if m.lifted {
 				if n := mel[(s - int(tune.lift_lag) + 32) % 32]; n != R && (!tune.lift_bells || (s - int(tune.lift_lag)) % 8 == 0) {
-					m.echo_f, m.echo_env, m.landing = semi(tune.root, n + shift + tune.lift_echo), 1, false
+					last := tune.land_early && tune.lift_land > 0 && part == .B && m.loop == int(tune.form[m.part].loops) - 1 && s >= 24
+					m.echo_f, m.echo_env, m.landing = semi(tune.root, n + shift + tune.lift_echo), 1, last
 				}
 			} else if b && tune.b_echo != 0 {
 				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
