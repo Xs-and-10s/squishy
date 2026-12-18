@@ -79,7 +79,7 @@ tune_pages :: proc() -> []Tune_Page {
 	@(static) walls: [8]Tune_Param
 	@(static) hang: [11]Tune_Param
 	@(static) other: [10]Tune_Param
-	@(static) juice: [35]Tune_Param
+	@(static) juice: [40]Tune_Param
 	@(static) duck: [7]Tune_Param
 	@(static) spread: [5]Tune_Param
 	run = {
@@ -126,6 +126,7 @@ tune_pages :: proc() -> []Tune_Page {
 		J("bits", 1), J("pop_bits", 1), J("corpse_flat", 0.02, 0.01), J("fish_float", 0.1), J("bubbles", 0.25), J("zap", 0.05),
 		J("kick_into", 0.1), J("kick_star", 0.02), J("kick_star_time", 0.02, 0.02), J("trail_speed", 0.5), J("trail", 1), J("trail_gap", 0.005, 0.01),
 		J("goal_slow", 0.1), J("goal_slow_scale", 0.05, 0.05), J("glint", 0.25), J("splash", 1), J("water_wave", 0.5),
+		J("skid_dust", 1), J("skid_dust_time", 0.05, 0.05), J("skid_slow", 0.02), J("skid_slow_scale", 0.05, 0.05), J("skid_slow_speed", 0.5),
 	}
 	duck = {
 		G("drag_pt", 2, 4), G("drag_time", 0.02, 0.05), G("drag_deg", 5, 5), G("drag_up_pt", 2, 4),

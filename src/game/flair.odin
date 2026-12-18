@@ -13,6 +13,12 @@ Juice pass 2, part 3: kicks and speed (Mark's list, 2026-12-11).
   stomp, an air kick, a thump, a dash, a double jump's ram) plays a tone a
   step higher than the last, rising up the major scale (SMW-like). Landing
   ends the chain. The water's Shock doesn't count.
+- Skid turns (Mark, 2026-12-18): turning round faster than ball.skid_speed
+  already dug in (a squash, a bump, a sound). Now a quick puff of dust
+  (juice.skid_dust puffs) sprays out at his foot, ahead of him, the way he
+  was going: he's not going there any more. A few grains of grit fly
+  low and fast. A fast skid (past juice.skid_slow_speed) also gets a split
+  second of slow motion as he digs in (juice.skid_slow s at skid_slow_scale).
 */
 package game
 
@@ -145,4 +151,44 @@ draw_kick_star :: proc(r: ^sdl.Renderer, s: ^State) {
 	strength := (1 - k) * (1 - k) * 0.9
 	if strength < 0.02 do return
 	starburst(r, s, world_to_px(s, fl.star_at), jt.kick_star * px_per_u(s), strength)
+}
+
+// A skid turn digs in (physics.odin roll), at speed u/s: dust and grit
+// spray out at his foot, the way he was going, low along the ground; the
+// faster he was, the bigger. And, past juice.skid_slow_speed, a beat of
+// slow motion.
+skid_dust :: proc(s: ^State, speed: f32) {
+	jt := &s.tuning.juice
+	if !jt.on do return
+	b := &s.ball
+	if _, wet := water_at(s, b.pos); wet do return
+	n := b.ground_n == {} ? Vec2{0, -1} : linalg.normalize0(b.ground_n)
+	along := Vec2{-n.y, n.x}
+	if along.x * b.vel.x < 0 do along = -along // (the way he was going)
+	rad := ball_radius(s)
+	foot := b.pos - n * rad * 0.9
+	big := 0.6 + 0.4 * clamp((speed - s.tuning.ball.skid_speed) / 8, 0, 1)
+	seed := int(s.tick) * 31
+	if jt.skid_dust > 0 {
+		dust := b.on_ice ? [4]f32{0.88, 0.96, 1, 0.8} : [4]f32{0.93, 0.88, 0.78, 0.75}
+		cnt := max(int(jt.skid_dust * big + 0.5), 1)
+		for i in 0 ..< cnt {
+			r1 := spark_rand(seed + i * 7)
+			r2 := spark_rand(seed + i * 13 + 5)
+			f := f32(i) / f32(max(cnt - 1, 1)) // 0: low and far .. 1: up and close
+			// Out ahead of him faster than he's sliding (he's stopping;
+			// the dust isn't), low ones far, high ones close.
+			vel := along * (speed * 0.5 + (2 + 7 * (1 - f)) * big + r1) + n * (0.5 + 2.5 * f + r2)
+			add_bit(s, {kind = .Dust, pos = foot + along * rad * (0.4 + 0.3 * r2) + n * 0.1, vel = vel, life = jt.skid_dust_time * (0.75 + 0.5 * r1), size = 0.2 * big * (0.8 + 0.4 * r2), col = dust})
+		}
+		// Grit: a few grains skipping off low and fast (ice: glints).
+		grit := b.on_ice ? [4]f32{1, 1, 1, 1} : [4]f32{0.62, 0.5, 0.36, 1}
+		for i in 0 ..< 3 {
+			r1 := spark_rand(seed + i * 17 + 3)
+			add_bit(s, {kind = .Spark, pos = foot + along * rad * 0.5 + n * 0.05, vel = along * (speed * 0.5 + (6 + 5 * r1) * big) + n * (1 + 2.5 * spark_rand(seed + i * 23)), life = 0.15 + 0.08 * r1, size = 0.06, col = grit})
+		}
+	}
+	if jt.skid_slow > 0 && speed >= jt.skid_slow_speed && s.impact.slow <= 0 && s.impact.stop <= 0 {
+		s.impact.slow, s.impact.slow_k = jt.skid_slow, clamp(jt.skid_slow_scale, 0.01, 1)
+	}
 }

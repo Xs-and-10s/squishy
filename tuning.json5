@@ -516,6 +516,11 @@
     flag: true,           // a checkered race-flag strip on the ground from the run-up to past the Lollipops
     splash: 10,           // drops thrown going into or out of the water (water.odin)
     water_wave: 1.5,      // pt the picture waves side to side while Squishy is underwater (pixel look only)
+    skid_dust: 7,         // puffs of dust a skid turn kicks up, the way Squishy was going (flair.odin; 0 = none)...
+    skid_dust_time: 0.3,  // ...lasting about this many s
+    skid_slow: 0.08,      // s of slow motion as a fast skid turn digs in (0 = none)...
+    skid_slow_scale: 0.4, // ...at this speed...
+    skid_slow_speed: 7,   // ...only when turning round faster than this (u/s)
   },
   health: {
     hits: 2,              // hits you can take; the last sends you to the checkpoint

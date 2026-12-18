@@ -222,6 +222,11 @@ Juice_Tuning :: struct {
 	flag:         bool, // a checkered race-flag strip on the ground from the run-up to past the Lollipops
 	splash:       f32,  // drops thrown going into or out of the water (water.odin)
 	water_wave:   f32,  // pt the picture waves side to side while Squishy is underwater (pixel look only)
+	skid_dust:    f32,  // puffs of dust a skid turn kicks up, the way Squishy was going (flair.odin; 0 = none)...
+	skid_dust_time: f32, // ...lasting about this many s
+	skid_slow:    f32,  // s of slow motion as a fast skid turn digs in (0 = none)...
+	skid_slow_scale: f32, // ...at this speed...
+	skid_slow_speed: f32, // ...only when turning round faster than this (u/s)
 }
 
 // Swimming (water.odin).
@@ -614,6 +619,7 @@ DEFAULT_TUNING :: Tuning {
 		bits = 6, pop_bits = 14, corpses = true, corpse_flat = 0.12, fish_float = 0.8, bubbles = 2.5, zap = 0.7,
 		kick_into = 0.5, kick_star = 0.22, kick_star_time = 0.14, trail_speed = 13, trail = 5, trail_gap = 0.03, chain = true,
 		goal_slow = 0.6, goal_slow_scale = 0.3, glint = 1, flag = true, splash = 10, water_wave = 1.5,
+		skid_dust = 7, skid_dust_time = 0.3, skid_slow = 0.08, skid_slow_scale = 0.4, skid_slow_speed = 7,
 	},
 	health = {
 		hits = 2, mercy = 1.2, wound_scale = 0.75, checkpoint_reach = 0.9,
