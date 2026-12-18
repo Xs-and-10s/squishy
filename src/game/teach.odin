@@ -109,8 +109,9 @@ TEACH_SPOTS := [?]Teach_Spot{
 	{chunk = "thump pit", at = {12.3, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_S}},
 	 script = {{.Stop_At, 18, 0}, {.Swipe, 0, D_N}, {.Apex, 0, 0}, {.Hang, 0, 0}, {.Swipe, 1000, D_S}, {.Hold, 1, 0}}},
 	// Zone 2 (the disc's own lesson is its show, show.odin).
-	{chunk = "crawl wall", at = {3, -1}, mural = {{g = {.Ball, .Wiggle}, deg = 0}},
-	 script = {{.Hold, 1, 0}, {.Past_Ground, 7, 0}, {.Spin, 0, 0}, {.Hold, 1, 0}}},
+	// (Pull the thumb down while running: a duck, no stop. Mark, 2026-12-18.)
+	{chunk = "crawl wall", at = {3, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_S}},
+	 script = {{.Hold, 1, 0}, {.Past_Ground, 7, 0}, {.Swipe, 200, D_S}, {.Hold, 1, 0}}},
 	{chunk = "low roof canyon", at = {4, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_E}},
 	 script = {{.Cap, 9, 0}, {.Past_Ground, 12, 0}, {.Swipe, 0, D_N}, {.Apex, 0, 0}, {.Hang, 0, 0}, {.Wait, 0.05, 0}, {.Swipe, 200, D_E}, {.Hold, 1, 0}}},
 	{chunk = "canyon glide", at = {3, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Wiggle}, deg = 0}},

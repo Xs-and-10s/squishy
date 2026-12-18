@@ -46,6 +46,8 @@ Ball :: struct {
 	kick_cd:      f32,
 	pending_kick: Vec2, // a swipe waiting for a target (buffer)
 	pending_t:    f32,
+	drag_dir:     Vec2, // a held thumb's pull down in the air, waiting to land (duck or drop)...
+	drag_t:       f32,  // ...for this many more s
 	kick:         Swipe_Info, // the swipe being acted on
 	jump:         Swipe_Info, // the swipe that launched the current jump: while
 	                          // its finger keeps going, the jump grows (kick.odin)

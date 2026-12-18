@@ -7,6 +7,8 @@ Touches to actions.
 	       doesn't.
 	Swipe  kick (kick.odin).
 	Spin   disc in the air, duck on the ground (physics.odin).
+	Drag   a held move thumb pulled down: duck on solid ground, drop through
+	       a semisolid; eased back up: stand (drag_gesture, physics.odin).
 	Tap    back to a ball.
 
 A finger counts as a move finger the moment it lands, so rolling has no
@@ -174,6 +176,8 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 		log_event(s, g.kind)
 		note_input(s, "wiggle %.0f: %s", g.angle, tilt_name(gestures.snap_tilt(g.angle)))
 		spin(s, g.angle, g.finger)
+	case .Drag:
+		drag_gesture(s, g.dir)
 	case .Tap:
 		if s.ball.form != .Ball {
 			log_event(s, g.kind)

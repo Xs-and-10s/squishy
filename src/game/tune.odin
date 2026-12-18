@@ -6,6 +6,8 @@ import "core:strings"
 
 import sdl "vendor:sdl3"
 
+import "../gestures"
+
 /*
 The live tuning panel (movement constants pass). It's a debug overlay
 button, TUN, that opens a panel over the top of the screen. The panel
@@ -55,12 +57,17 @@ D :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
 }
 
 @(private = "file")
+G :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
+	return {name = "gestures." + f, offset = offset_of(Tuning, gestures) + offset_of_by_string(gestures.Config, f), step = step, min = mn}
+}
+
+@(private = "file")
 J :: proc($f: string, step: f32, mn: f32 = 0) -> Tune_Param {
 	return {name = "juice." + f, offset = offset_of(Tuning, juice) + offset_of_by_string(Juice_Tuning, f), step = step, min = mn}
 }
 
 tune_pages :: proc() -> []Tune_Page {
-	@(static) pages: [9]Tune_Page
+	@(static) pages: [10]Tune_Page
 	@(static) feel: [len(Feel)]Tune_Param
 	@(static) built: bool
 	if built do return pages[:]
@@ -73,6 +80,7 @@ tune_pages :: proc() -> []Tune_Page {
 	@(static) hang: [11]Tune_Param
 	@(static) other: [10]Tune_Param
 	@(static) juice: [35]Tune_Param
+	@(static) duck: [7]Tune_Param
 	run = {
 		B("roll_accel", 1), B("roll_max", 0.5), B("run_accel", 0.25), B("run_max", 0.5),
 		B("critical_speed", 0.5), B("brake", 5), B("skid", 0.1), B("ground_friction", 2),
@@ -115,12 +123,16 @@ tune_pages :: proc() -> []Tune_Page {
 		J("kick_into", 0.1), J("kick_star", 0.02), J("kick_star_time", 0.02, 0.02), J("trail_speed", 0.5), J("trail", 1), J("trail_gap", 0.005, 0.01),
 		J("goal_slow", 0.1), J("goal_slow_scale", 0.05, 0.05), J("glint", 0.25), J("splash", 1), J("water_wave", 0.5),
 	}
+	duck = {
+		G("drag_pt", 2, 4), G("drag_time", 0.02, 0.05), G("drag_deg", 5, 5), G("drag_up_pt", 2, 4),
+		G("drag_up_time", 0.05, 0.1), D("duck_friction", 0.5), D("duck_radius", 0.05, 0.3),
+	}
 	for f in Feel do feel[f] = {name = FEEL_NAMES[f], step = FEEL_STEPS[f], is_feel = true, feel = f}
 	pages = {
 		{"FEEL", feel[:]},
 		{"RUN", run[:]}, {"JUMP", jump[:]}, {"GRAVITY", fall[:]}, {"AIR", air[:]},
 		{"WALLS", walls[:]}, {"HANG TAP", hang[:]}, {"DASH + DISC", other[:]},
-		{"JUICE", juice[:]},
+		{"DUCK", duck[:]}, {"JUICE", juice[:]},
 	}
 	return pages[:]
 }

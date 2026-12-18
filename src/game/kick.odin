@@ -280,6 +280,10 @@ try_kick :: proc(s: ^State, dir: Vec2, first: bool) -> bool {
 	}
 
 	if down && semi_drop(s, dir) do return true
+	// Down on solid ground is a duck (Mark, 2026-12-18): S/SE/SW on the
+	// ground ducks, as on a semisolid it drops. (With swipe_down_jumps it
+	// jumps instead, as it always did.)
+	if down && b.grounded && kt.drag_duck && !kt.swipe_down_jumps && duck(s) do return true
 
 	floor := near_surface(s, {0, -1})
 	// Ground jumps: up-swipes (toward the jump), and down-swipes (kicking

@@ -175,6 +175,15 @@ ball_tick :: proc(s: ^State, dt: f32) {
 
 	b.accel = (b.vel - prev_vel) / dt
 
+	// A held thumb pulled down just before landing: duck (or drop) on landing.
+	if b.drag_t > 0 {
+		b.drag_t -= dt
+		if b.grounded {
+			b.drag_t = 0
+			drag_down_ground(s, b.drag_dir)
+		}
+	}
+
 	// A buffered kick fires once a target comes in reach.
 	if b.pending_t > 0 {
 		b.pending_t -= dt
@@ -550,6 +559,56 @@ spin :: proc(s: ^State, angle: f32, finger: u64 = 0) {
 		if s.tuning.disc.wind_refreshes_hang && wind_at(s, b.pos) != {} do b.used_hang = false
 	}
 	buzz(s, b.form == .Duck ? .Duck : .Disc)
+}
+
+// On the ground, out of the disc: duck (the flat slide). Already ducked
+// counts. False where there's no ducking (air, water, the disc).
+duck :: proc(s: ^State) -> bool {
+	b := &s.ball
+	if !b.grounded || b.in_water || !s.tuning.disc.duck_on_ground || b.form == .Disc do return false
+	if b.form == .Duck do return true
+	set_form(s, .Duck)
+	b.vel.y = max(b.vel.y, 0) // flat on the floor: no landing bounce to stand it back up
+	log_event(s, gestures.Kind.Drag)
+	buzz(s, .Duck)
+	return true
+}
+
+// A held move thumb dragged (gestures: Drag). Down: on a semisolid, drop
+// through it; on solid ground, duck; just before landing, the same on
+// landing. Back up: stand up from a duck (where there's room). The thumb
+// keeps moving Squishy either way, so a run slides straight into the duck.
+// Not in water, on a wall (there a thumb's flick down is a wall jump) or
+// in a hang (the thump is a swipe).
+drag_gesture :: proc(s: ^State, raw: Vec2) {
+	b := &s.ball
+	if !s.tuning.kick.drag_duck || b.in_water || b.hang_t > 0 do return
+	if raw.y < 0 {
+		if b.form == .Duck && b.grounded {
+			set_form(s, .Ball)
+			if b.form == .Ball {
+				buzz(s, .Back_To_Ball)
+				note_input(s, "drag up: stand")
+			} else do note_input(s, "drag up: no room to stand")
+		}
+		return
+	}
+	if on_wall(s) do return
+	dir := snap8(raw)
+	if b.grounded {
+		drag_down_ground(s, dir)
+	} else {
+		b.drag_dir, b.drag_t = dir, s.tuning.assist.jump_buffer
+		note_input(s, "drag down: waits to land")
+	}
+}
+
+drag_down_ground :: proc(s: ^State, dir: Vec2) {
+	if semi_drop(s, dir) {
+		note_input(s, "drag down: drop through")
+	} else if duck(s) {
+		note_input(s, "drag down: duck")
+	}
 }
 
 // Tap: back to a ball.
