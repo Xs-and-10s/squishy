@@ -106,6 +106,13 @@
     drag_deg: 45,         // ...and within this many degrees of straight down
     drag_up_pt: 30,       // pt: eased back up this far (same angle)...
     drag_up_time: 1.0,    // ...within this many s: stand up from the duck
+    // Disc by spreading two fingers (zoom in; Mark, 2026-12-18): the line between them
+    // as the first one lifts is the tilt (disc- disc| disc\ disc/).
+    spread_pt: 40,        // pt: the fingers' gap grown at least this much by then (0 = off)
+    spread_start_pt: 12,  // pt: once grown this much (both moving apart) they're a pair:
+                          // no more rolling, kicks or wiggles from either
+    spread_each_pt: 3,    // pt: ...each finger moving at least this far away from the other
+    spread_window: 0.25,  // s: the two fingers land within this of each other
   },
 
   ball: {

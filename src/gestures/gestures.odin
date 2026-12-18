@@ -30,6 +30,14 @@ Gestures:
 	       nothing, so it's never mistaken for a swipe or a move.
 	       angle is the wiggle's axis in degrees, 0 to 180, y down
 	       (0 horizontal, 90 vertical, 15 = right end lower).
+	Spread two fingers that land together (within spread_window) and move
+	       apart (zoom in): the disc, like Spin. Once their gap has grown
+	       spread_start_pt, with each finger moving away from the other,
+	       they're a pair: neither moves the ball, swipes or wiggles any
+	       more. When the first of them lifts, a gap grown by spread_pt or
+	       more fires a Spread; angle is the line between the two fingers
+	       right then, like Spin's (y down, [0, 180): 0 flat, 45 = right end
+	       lower). A pinch, or too small a spread, is nothing.
 */
 package gestures
 
@@ -75,6 +83,10 @@ Config :: struct {
 	drag_deg:       f32, // ...and within this many degrees of straight down is a Drag (0 pt = off)
 	drag_up_pt:     f32, // pt: eased back up this far (same angle)...
 	drag_up_time:   f32, // ...within this many s is an up Drag (stand up from a duck; 0 pt = off)
+	spread_pt:       f32, // pt: two fingers' gap grown this much by the first lift is a Spread (0 = off)
+	spread_start_pt: f32, // pt: grown this much (each finger moving away) they're a pair
+	spread_each_pt:  f32, // pt: ...each finger moving at least this far away from the other
+	spread_window:   f32, // s: the two fingers land within this of each other
 }
 
 DEFAULT_CONFIG :: Config {
@@ -100,6 +112,10 @@ DEFAULT_CONFIG :: Config {
 	drag_deg       = 45,
 	drag_up_pt     = 30,
 	drag_up_time   = 1.0,
+	spread_pt      = 40,
+	spread_start_pt = 12,
+	spread_each_pt = 3,
+	spread_window  = 0.25,
 }
 
 Kind :: enum u8 {
@@ -108,15 +124,17 @@ Kind :: enum u8 {
 	Swipe,
 	Spin,
 	Drag,
+	Spread,
 }
 
 Gesture :: struct {
 	kind:  Kind,
 	pos:   Vec2, // where the finger landed
 	dir:   Vec2, // Swipe, Drag: unit direction, y down
-	angle: f32,  // Spin: axis in degrees, [0, 180), y down
+	angle: f32,  // Spin, Spread: axis in degrees, [0, 180), y down
 	time:  f64,
 	finger: u64, // the touch id; finger_down says if it's still on the screen
+	finger2: u64, // Spread: the other finger (finger is the one that lifted)
 	len:   f32, // Swipe: pt from where the stroke started to where it fired
 	hold:  f64, // Swipe: s a charge finger was held still before the stroke
 	charge: bool, // the finger landed on Squishy's column (set_charge)
@@ -127,6 +145,7 @@ Role :: enum u8 {
 	Move,
 	Stroke,
 	Spent,
+	Pair, // one of two fingers spreading apart (Spread)
 }
 
 HISTORY :: 128 // recent samples, for flicks and drags from a held finger
@@ -138,6 +157,11 @@ Finger :: struct {
 	start:     Vec2,
 	pos:       Vec2,
 	t0:        f64,
+	land:      Vec2, // where and when it landed (start and t0 move on for a charge finger)
+	landed:    f64,
+	mate:      u64, // Pair: the other finger...
+	gap0:      f32, // ...and their gap when they landed
+	paired:    bool, // was ever a Pair (stays set till it lifts)
 	charge:    bool, // never a move finger: holds still, then swipes (set_charge)
 	held:      f64, // charge finger: s held still before its stroke began
 	travel:    f32, // pt moved in all since the stroke (or touch) began...
@@ -223,6 +247,12 @@ set_charge :: proc(r: ^Recognizer, id: u64) {
 	if f := find(r, id); f != nil do f.charge = true
 }
 
+// Is this touch one of a spreading pair (now or earlier in its life)?
+paired :: proc(r: ^Recognizer, id: u64) -> bool {
+	f := find(r, id)
+	return f != nil && f.paired
+}
+
 // Where a finger is now, and whether it's down.
 finger_pos :: proc(r: ^Recognizer, id: u64) -> (pos: Vec2, start: Vec2, ok: bool) {
 	f := find(r, id)
@@ -243,6 +273,8 @@ feed :: proc(r: ^Recognizer, t: Touch) {
 			start     = t.pos,
 			pos       = t.pos,
 			t0        = t.time,
+			land      = t.pos,
+			landed    = t.time,
 			sample    = t.pos,
 			leg_start = t.pos,
 		}
@@ -318,6 +350,8 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 	f.pos = p
 	push_history(f, p, t)
 
+	if pair_up(r, f) do return
+
 	switch f.role {
 	case .Undecided:
 		if f.charge {
@@ -361,6 +395,7 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 			f.hist_n = 0
 			push_history(f, p, t)
 		}
+	case .Pair:
 	case .Stroke:
 		stroke(r, f, p, t)
 		// Too slow for a swipe and not wiggling: it was a slide, so it's a
@@ -536,6 +571,49 @@ lifted :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
 		if f.reversals == 0 && dur <= cfg.swipe_max_time && linalg.length(d) >= cfg.swipe_min {
 			emit(r, {finger = f.id, kind = .Swipe, pos = f.start, dir = linalg.normalize0(d), time = t, len = linalg.length(d), hold = f.held, charge = f.charge})
 		}
+	case .Pair:
+		spread_lifted(r, f, t)
 	case .Move, .Spent:
 	}
+}
+
+// Two fingers that landed together and are moving apart become a Pair.
+@(private)
+pair_up :: proc(r: ^Recognizer, f: ^Finger) -> bool {
+	cfg := &r.cfg
+	if cfg.spread_pt <= 0 do return f.role == .Pair
+	if f.role == .Pair do return true
+	if f.role == .Spent do return false
+	for &o in r.fingers {
+		if !o.active || o.id == f.id || o.role == .Spent || o.role == .Pair do continue
+		if abs(o.landed - f.landed) > f64(cfg.spread_window) do continue
+		sep0 := o.land - f.land
+		gap0 := linalg.length(sep0)
+		if gap0 <= 0 do continue
+		u := sep0 / gap0 // from f toward o
+		f_away := linalg.dot(f.pos - f.land, -u)
+		o_away := linalg.dot(o.pos - o.land, u)
+		if f_away < cfg.spread_each_pt || o_away < cfg.spread_each_pt do continue
+		if linalg.length(o.pos - f.pos) - gap0 < cfg.spread_start_pt do continue
+		f.role, f.mate, f.gap0, f.paired = .Pair, o.id, gap0, true
+		o.role, o.mate, o.gap0, o.paired = .Pair, f.id, gap0, true
+		return true
+	}
+	return false
+}
+
+// The first of a Pair to lift ends the spread: wide enough, it's a Spread
+// at the angle between the fingers right now. Either way the other finger
+// is spent (it neither moves the ball nor swipes till it lifts).
+@(private)
+spread_lifted :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
+	o := find(r, f.mate)
+	if o == nil || o.role != .Pair do return // its mate already ended it
+	o.role, o.can_slide = .Spent, false
+	d := o.pos - f.pos
+	if linalg.length(d) - f.gap0 < r.cfg.spread_pt do return
+	a := math.atan2(d.y, d.x) * math.DEG_PER_RAD
+	for a < 0 do a += 180
+	for a >= 180 do a -= 180
+	emit(r, {finger = f.id, finger2 = o.id, kind = .Spread, pos = (f.pos + o.pos) * 0.5, angle = a, time = t, len = linalg.length(d)})
 }

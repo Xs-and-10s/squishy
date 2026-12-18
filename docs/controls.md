@@ -247,6 +247,24 @@ owning a 45° sector (so anything within 22.5° of level is flat):
 | diagonal down-left     | 45° down-left      | the same, to the left                              |
 | vertical               | vertical (on edge) | drops like a knife, sideways drift killed          |
 
+### Or: the two-finger spread (trial, Mark 2026-12-18)
+
+Put two fingers down together (within `spread_window`, 0.25 s) and spread
+them apart, like zooming in, anywhere on the screen. Once their gap has grown
+`spread_start_pt` (12 pt), each finger moving at least `spread_each_pt`
+(3 pt) away from the other, they're a pair: from then on neither rolls the
+ball, kicks, jumps, wiggles, starts a hang tap or charges a dash. When the
+first of the two lifts, a gap grown by `spread_pt` (40 pt) or more makes the
+disc (a duck on the ground, like the wiggle), tilted along the line between
+the two fingers right then, snapped to the same four tilts as the table
+below: level = disc-, upright = disc|, right finger lower = disc\, left
+finger lower = disc/. Turning the fingers while spreading is fine: only
+the end line counts. A pinch (zoom out) or too small a spread makes no disc.
+`spread_pt` 0 turns it off. The TUN panel's SPREAD page has the numbers.
+A held move thumb plus a swipe from the other thumb is never a spread: the
+thumbs didn't land together, or only one of them moved away. On desktop a
+right-drag spreads two fingers out from where it pressed.
+
 The disc is a flat plate: air across its face is resisted hard
 (`disc.normal_drag`), along its edge barely (`disc.plane_drag`), and some of
 the across-face speed it loses becomes along-edge speed downhill
