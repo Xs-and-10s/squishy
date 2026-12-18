@@ -473,6 +473,7 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		switch v {
 		case .Swipe: return "swipe: no target (yet)"
 		case .Spin:  return "spin"
+		case .Drag:  return "drag"
 		case .Tap:   return "tap: ball"
 		case .None:  return ""
 		}

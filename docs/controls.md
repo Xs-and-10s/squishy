@@ -65,7 +65,7 @@ directions** (N, NE, E, SE, S, SW, W, NW) and then:
 | on a wall                 | E/W into the wall  | bounce off, vertical speed kept                                          |
 | under a ceiling, in the air | N/NE/NW          | propelled down                                                           |
 | on the ground             | N/NE/NW            | jump, toward the swipe (`swipe_up_jumps`)                                |
-| on the ground             | S/SE/SW            | nothing by default: swipes point where Squishy goes, and S is saved for dropping through semisolid platforms later. `swipe_down_jumps` turns the old kick-the-ground jump back on |
+| on the ground             | S/SE/SW            | **duck** on solid ground, drop through a semisolid (`kick.drag_duck`; see "Duck while running" below). `swipe_down_jumps` turns the old kick-the-ground jump back on instead |
 | in the air                | N/NE/NW            | **double jump**, once per airtime; NE/NW really go that way (`double_jump_side`). It doesn't attack; a hang tap's N/NE/NW jumps do (`double_jump_attacks_need_hang`) |
 | in a hang tap             | E/W, SE/SW         | **air dash**, only during a hang tap (`air_dash_needs_hang`; without one, a sideways swipe in the air does nothing); hurts plain enemies (`dash_hits`). SE/SW waits instead if a floor or wall is about to come in reach (it becomes that jump) |
 | on the ground, after a charge | E/W            | **ground dash** (see Squishy's column below)                             |
@@ -283,6 +283,29 @@ like a sail. The round ball barely feels the updraft.
   up a wall jump.
 - **Into an enemy** (`disc.hits_enemies`): back to a ball and bounced off.
   A plain enemy takes a hit, like a kick; a spiked one hurts you.
+
+## Duck while running: pull the thumb down (`kick.drag_duck`)
+
+The wiggle is hard at a run (Mark, 2026-12-18), so the move thumb does it:
+
+- **Pull your resting move thumb down**: at least `gestures.drag_pt` (30 pt,
+  about 5 mm) down within `drag_time` (0.3 s), within `drag_deg` (45°) of
+  straight down, on a fairly straight path. On solid ground that's a
+  **duck**; on a semisolid it **drops through** (22.5° to 45° off vertical
+  counts as SE/SW and drifts that way).
+- The thumb is still a move thumb, so you keep pushing: a held slide keeps
+  its speed (only `disc.duck_friction` once you let go). Run, pull down,
+  slide under, no stop.
+- **Ease it back up** (`drag_up_pt` 30 pt within `drag_up_time` 1 s) to
+  stand, where there's room. A tap stands too, and an up-flick jumps you
+  out of the duck. No automatic stand-up, so you can stay low under a
+  Smoothie.
+- Sideways slides along the fence never count, nor slow drift.
+- A pull in the air (the last `assist.jump_buffer`, 0.15 s) ducks or drops
+  you on landing. Nothing in water, in a Hang Tap (the thump is a swipe), or
+  on a wall (there the thumb's flick down is a wall jump).
+- A fresh swipe S/SE/SW on solid ground ducks too.
+- The TUN panel's DUCK page has the numbers.
 
 ## Semisolid platforms
 

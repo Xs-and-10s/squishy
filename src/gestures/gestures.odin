@@ -18,6 +18,11 @@ Gestures:
 	Tap    lifted quickly without moving (cancels the disc).
 	Swipe  a quick straight stroke: fires on lift, or mid-stroke once it is
 	       swipe_early long. dir is the stroke's unit direction (y down).
+	Drag   a held move finger pulled down (drag_pt within drag_time, within
+	       drag_deg of straight down: a duck, or a drop through a
+	       semisolid), or eased back up (drag_up_pt within drag_up_time:
+	       stand up). dir is its unit direction, y down. The finger stays a
+	       move finger. Sideways slides (the thumb fence) never count.
 	Spin   a quick back-and-forth (the pizza-dough wiggle): spin_reversals
 	       reversals of legs at least spin_leg_min long, within spin_window.
 	       With spin_band_only, only a charge finger (one that landed on
@@ -65,6 +70,11 @@ Config :: struct {
 	reversal_deg:   f32, // a turn sharper than this many degrees is a reversal
 	spin_band_only: bool, // only charge fingers (landed on Squishy's column) can spin
 	sample_step:    f32, // pt between direction samples
+	drag_pt:        f32, // pt: a held move finger pulled down this far...
+	drag_time:      f32, // ...within this many s...
+	drag_deg:       f32, // ...and within this many degrees of straight down is a Drag (0 pt = off)
+	drag_up_pt:     f32, // pt: eased back up this far (same angle)...
+	drag_up_time:   f32, // ...within this many s is an up Drag (stand up from a duck; 0 pt = off)
 }
 
 DEFAULT_CONFIG :: Config {
@@ -85,6 +95,11 @@ DEFAULT_CONFIG :: Config {
 	reversal_deg   = 110,
 	spin_band_only = true,
 	sample_step    = 4,
+	drag_pt        = 30,
+	drag_time      = 0.3,
+	drag_deg       = 45,
+	drag_up_pt     = 30,
+	drag_up_time   = 1.0,
 }
 
 Kind :: enum u8 {
@@ -92,12 +107,13 @@ Kind :: enum u8 {
 	Tap,
 	Swipe,
 	Spin,
+	Drag,
 }
 
 Gesture :: struct {
 	kind:  Kind,
 	pos:   Vec2, // where the finger landed
-	dir:   Vec2, // Swipe: unit direction, y down
+	dir:   Vec2, // Swipe, Drag: unit direction, y down
 	angle: f32,  // Spin: axis in degrees, [0, 180), y down
 	time:  f64,
 	finger: u64, // the touch id; finger_down says if it's still on the screen
@@ -113,7 +129,7 @@ Role :: enum u8 {
 	Spent,
 }
 
-HISTORY :: 32 // recent samples, for flicks from a held finger
+HISTORY :: 128 // recent samples, for flicks and drags from a held finger
 
 Finger :: struct {
 	active:    bool,
@@ -136,6 +152,12 @@ Finger :: struct {
 	leg_dir:   Vec2, // unit, zero until the leg has a direction
 	reversals: int,
 	axis:      Vec2, // legs folded onto one half-plane and summed
+	// Drags: after one fires, that way is off until the finger comes back
+	// the other way by move_slop from where it fired (y, pt).
+	down_off:  bool,
+	down_y:    f32,
+	up_off:    bool,
+	up_y:      f32,
 	// Recent positions (ring), for flicks.
 	hist_pos:  [HISTORY]Vec2,
 	hist_t:    [HISTORY]f64,
@@ -320,7 +342,7 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 		}
 		if f.role == .Stroke do stroke(r, f, p, t)
 	case .Move:
-		if cfg.flick_min > 0 do flick(r, f, t)
+		if !(cfg.flick_min > 0 && flick(r, f, t)) do drag(r, f, t)
 	case .Spent:
 		if r.chain_swipes && cfg.chain_pt > 0 && f.spent_dir != {} {
 			// Kept going the same way: another swipe.
@@ -358,7 +380,7 @@ moved :: proc(r: ^Recognizer, f: ^Finger, p: Vec2, t: f64) {
 // A held move finger that suddenly travels flick_min within swipe_max_time
 // fires a swipe, so one thumb can roll and then kick.
 @(private)
-flick :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
+flick :: proc(r: ^Recognizer, f: ^Finger, t: f64) -> bool {
 	cfg := &r.cfg
 	n := min(f.hist_n, HISTORY)
 	for k in 1 ..< n {
@@ -373,8 +395,51 @@ flick :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
 			// path so this flick doesn't fire again.
 			f.hist_n = 0
 			push_history(f, f.pos, t)
-			return
+			return true
 		}
+	}
+	return false
+}
+
+DRAG_STRAIGHT :: 1.5 // a Drag's path is at most this many times as long as its straight line
+
+// A held move finger pulled down (or eased back up): a Drag. Looks back
+// through the finger's recent path for a point it has come far enough from
+// (vertically), steeply enough. Fires once per pull. The path is kept, so a
+// flick up from the bottom of a pull still jumps; and on a wall
+// (down_flicks) a pull down is left to the flick (a wall jump).
+@(private)
+drag :: proc(r: ^Recognizer, f: ^Finger, t: f64) {
+	cfg := &r.cfg
+	if f.down_off && f.pos.y < f.down_y - cfg.move_slop do f.down_off = false
+	if f.up_off && f.pos.y > f.up_y + cfg.move_slop do f.up_off = false
+	if cfg.drag_pt <= 0 && cfg.drag_up_pt <= 0 do return
+	cos_max := math.cos(cfg.drag_deg * math.RAD_PER_DEG)
+	n := min(f.hist_n, HISTORY)
+	window := f64(max(cfg.drag_time, cfg.drag_up_time))
+	path: f32 // pt travelled from sample i to now
+	for k in 1 ..< n {
+		i := (f.hist_n - 1 - k) % HISTORY
+		age := t - f.hist_t[i]
+		if age > window do break
+		path += linalg.length(f.hist_pos[(i + 1) % HISTORY] - f.hist_pos[i])
+		d := f.pos - f.hist_pos[i]
+		l := linalg.length(d)
+		if l <= 0 do continue
+		// A pull is straight-ish: a zigzag (the thumb sliding out and back
+		// along the fence) that happens to end lower isn't one.
+		if path > l * DRAG_STRAIGHT do break
+		down := d.y > 0
+		if down && (f.down_off || r.down_flicks) do continue
+		if !down && f.up_off do continue
+		need := down ? cfg.drag_pt : cfg.drag_up_pt
+		limit := f64(down ? cfg.drag_time : cfg.drag_up_time)
+		if need <= 0 || age > limit || abs(d.y) < need do continue
+		if abs(d.y) / l < cos_max do continue // too sideways
+		emit(r, {finger = f.id, kind = .Drag, pos = f.hist_pos[i], dir = d / l, time = t, len = l})
+		if down do f.down_off, f.down_y = true, f.pos.y
+		else do f.up_off, f.up_y = true, f.pos.y
+		return
 	}
 }
 

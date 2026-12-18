@@ -99,6 +99,13 @@
     reversal_deg: 110,    // a turn sharper than this is "back"
     spin_band_only: true, // only a finger that landed on Squishy's column can wiggle into a disc
     sample_step: 4,       // pt between direction samples
+    // Duck while running (Mark, 2026-12-18): a held move thumb pulled down ducks
+    // (on a semisolid: drops through); eased back up, stands. Sideways slides never count.
+    drag_pt: 30,          // pt: pulled down at least this far (vertically)...
+    drag_time: 0.3,       // ...within this many s...
+    drag_deg: 45,         // ...and within this many degrees of straight down
+    drag_up_pt: 30,       // pt: eased back up this far (same angle)...
+    drag_up_time: 1.0,    // ...within this many s: stand up from the duck
   },
 
   ball: {
@@ -152,6 +159,8 @@
     swipe_down_jumps: false, // swipe down (S/SE/SW) on the ground: jump too, kicking the ground.
                           // Off: swipes point where Squishy goes, and S on the ground is saved
                           // for dropping through semisolid platforms (semi_drop)
+    drag_duck: true,      // a held move thumb dragged down ducks (semisolid: drops), back up stands
+                          // (gestures.drag_*); a swipe S/SE/SW on solid ground ducks too
     semi_drop: 0.25,      // s a swipe S on a semisolid (jump-through) platform drops you through it
     semi_drop_speed: 3,   // ...starting down at least this fast...
     semi_drop_side: 3,    // ...and for SE/SW, drifting that way at least this fast

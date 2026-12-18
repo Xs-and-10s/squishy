@@ -115,11 +115,99 @@ flick_from_held_finger :: proc(t: ^testing.T) {
 	for i in 1 ..= 10 {
 		g.feed(&r, {id = 1, phase = .Move, pos = {101, 300 - f32(i) * 7}, time = stroke_from + f64(i) * 0.01})
 	}
-	out := g.take(&r)
+	out := only(g.take(&r), .Swipe) // (an up Drag fires on the way: stand up from a duck)
 	testing.expect_value(t, len(out), 1)
 	testing.expect_value(t, out[0].kind, g.Kind.Swipe)
 	testing.expect(t, out[0].dir.y < -0.99, "points up")
 	testing.expect(t, g.is_move_finger(&r.fingers[0]), "keeps rolling after the jump")
+}
+
+only :: proc(all: []g.Gesture, k: g.Kind) -> []g.Gesture {
+	@(static) buf: [16]g.Gesture
+	n := 0
+	for x in all do if x.kind == k && n < len(buf) {
+		buf[n] = x
+		n += 1
+	}
+	return buf[:n]
+}
+
+// A held move finger, then moved by d over dur s (120 Hz).
+held_then :: proc(r: ^Rec, d: g.Vec2, dur: f64) -> []g.Gesture {
+	g.feed(r, {id = 1, phase = .Down, pos = {300, 500}, time = 0})
+	g.feed(r, {id = 1, phase = .Move, pos = {301, 500}, time = 0.3})
+	_ = g.take(r)
+	steps := max(int(dur * 120), 1)
+	for i in 1 ..= steps {
+		k := f32(i) / f32(steps)
+		g.feed(r, {id = 1, phase = .Move, pos = g.Vec2{301, 500} + d * k, time = 0.3 + dur * f64(k)})
+	}
+	return g.take(r)
+}
+
+@(test)
+drag_down_from_held_thumb :: proc(t: ^testing.T) {
+	r := new_rec()
+	out := held_then(&r, {0, 36}, 0.15)
+	testing.expect_value(t, len(out), 1)
+	testing.expect_value(t, out[0].kind, g.Kind.Drag)
+	testing.expect(t, out[0].dir.y > 0.99, "points down")
+	testing.expect(t, g.is_move_finger(&r.fingers[0]), "still a move thumb")
+	// 40° off vertical still counts; once per pull.
+	r = new_rec()
+	out = held_then(&r, {28, 34}, 0.2)
+	testing.expect_value(t, len(out), 1)
+	r = new_rec()
+	out = held_then(&r, {0, 90}, 0.25)
+	testing.expect_value(t, len(out), 1)
+}
+
+@(test)
+drag_down_needs_steep_quick_and_far :: proc(t: ^testing.T) {
+	r := new_rec()
+	testing.expect_value(t, len(held_then(&r, {60, 32}, 0.2)), 0) // sideways (the fence): no
+	r = new_rec()
+	testing.expect_value(t, len(held_then(&r, {0, 24}, 0.15)), 0) // too short
+	r = new_rec()
+	testing.expect_value(t, len(held_then(&r, {0, 36}, 0.8)), 0) // slow drift
+	// Out along the fence and back, drifting down as it goes (zigzag): no.
+	r = new_rec()
+	_ = held_then(&r, {-90, 12}, 8.0 / 60)
+	p := r.fingers[0].pos
+	tm := 0.3 + 8.0 / 60
+	n := 0
+	for sg in ([][2]f32{{60, 10}, {40, 30}}) {
+		for _ in 0 ..< 8 {
+			p += sg / 8
+			tm += 1.0 / 60
+			g.feed(&r, {id = 1, phase = .Move, pos = p, time = tm})
+			n += len(g.take(&r))
+		}
+	}
+	testing.expect_value(t, n, 0)
+	// On a wall a pull down is the wall-jump flick's.
+	r = new_rec()
+	r.down_flicks = true
+	out := held_then(&r, {0, 60}, 0.1)
+	testing.expect_value(t, len(out), 1)
+	testing.expect_value(t, out[0].kind, g.Kind.Swipe)
+}
+
+@(test)
+drag_back_up_slowly :: proc(t: ^testing.T) {
+	r := new_rec()
+	out := held_then(&r, {0, -34}, 0.7)
+	testing.expect_value(t, len(out), 1)
+	testing.expect_value(t, out[0].kind, g.Kind.Drag)
+	testing.expect(t, out[0].dir.y < -0.99, "points up")
+	// Down, then back up: one each; then down again re-arms.
+	r = new_rec()
+	out = held_then(&r, {0, 36}, 0.15)
+	testing.expect_value(t, len(out), 1)
+	for i in 1 ..= 60 do g.feed(&r, {id = 1, phase = .Move, pos = {301, 536 - f32(i) * 0.6}, time = 0.45 + f64(i) / 120})
+	out = g.take(&r)
+	testing.expect_value(t, len(out), 1)
+	testing.expect(t, len(out) == 1 && out[0].dir.y < 0, "up")
 }
 
 @(test)
