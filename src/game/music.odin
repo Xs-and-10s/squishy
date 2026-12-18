@@ -18,7 +18,7 @@ R :: 99 // a rest
 // A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
 // loops each, round and round. A: the tune. B: with its harmony. C: the
 // tune much quieter, alone (a breather before A comes back).
-Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp} // (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
+Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, D} // (D: the tune turned into another mode on the same root (turn), with B's harmony, for part of its run (turn_from .. turn_to)); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
 
 Form_Part :: struct {
 	part:  Part,
@@ -53,6 +53,10 @@ Song :: struct {
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
 	bp_melody:  [32]i8, // part B': a bridge tune of its own (in B''s key), if set; else the tune's
 	kick:       bool, // a soft kick on the beats (none in a half-time C)
+	turn:       [12]i8, // part D: each pitch class (from the root) moved this many semitones (lydian to dorian: the 3rd, #4th and 7th down one)
+	turn_bass:  [32]i8, // part D: the bass line while turned (else the bass line's)
+	turn_from:  u8,     // part D: turned from this sixteenth of the part (counting through its loops)...
+	turn_to:    u8,     // ...up to this one (0: to its end); outside it, D plays like B
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -68,6 +72,11 @@ TUNES := [Zone]Song {
 		// Diatonic thirds under the tune (C lydian), the last one let ring.
 		harmony = {-3, R, 0, R, 2, R, 4, R, 7, R, R, 6, 4, R, R, R, 0, R, 2, R, 4, R, 6, R, 4, R, R, R, -1, R, 2, R},
 		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, c_lead = 0.3,
+		// D (trial, Mark 2026-12-18): the same tune in C dorian (E, F# and B
+		// down a half step: Eb, F, Bb) over C minor - F major (dorian's i -
+		// IV), then the lift back into lydian with the same notes raised.
+		turn = {4 = -1, 6 = -1, 11 = -1},
+		turn_bass = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -19, R, R, R, -12, R, R, R, -19, R, R, R, -12, R, R, R},
 		end_chord = {12, 7, 4, -24}}, // (quit to the title: C major)
 	// Dorian, a little heroic, a pulse lead.
 	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
@@ -325,11 +334,21 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
 			b := part == .B || part == .Bp || part == .Bpp
 			cc := part == .C || part == .Cp || part == .Cpp
+			turned := false
+			if part == .D {
+				b = true
+				ps := m.loop * 32 + s
+				turned = ps >= int(tune.turn_from) && (tune.turn_to == 0 || ps < int(tune.turn_to))
+			}
+			tn :: proc(tune: ^Song, n: i8, on: bool) -> i8 {
+				if !on || n == R do return n
+				return n + tune.turn[((int(n) % 12) + 12) % 12]
+			}
 			shift: i8 = b ? tune.b_shift : 0
 			if part == .Bp do shift += tune.bp_shift
 			if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
 			if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
-			if n := tune.harmony[s]; n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			if n := tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
@@ -338,7 +357,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
 				}
 			}
-			if n := mel[s]; n != R {
+			if n := tn(tune, mel[s], turned); n != R {
 				m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
 			}
 			half := cc && tune.c_half
@@ -347,7 +366,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// bass line's passing G# held there sounded major, Mark).
 				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := tune.bass_line[s]; n != R && !half {
+			} else if n := turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
