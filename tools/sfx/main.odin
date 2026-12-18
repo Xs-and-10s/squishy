@@ -232,9 +232,11 @@ main :: proc() {
 		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)
 		if v, ok := strconv.parse_int(os.get_env("TURN_FROM", context.temp_allocator)); ok do game.TUNES[z].turn_from = u8(v) // (part D's turn, in sixteenths)
 		if v, ok := strconv.parse_int(os.get_env("TURN_TO", context.temp_allocator)); ok do game.TUNES[z].turn_to = u8(v)
-		if v, ok := strconv.parse_f32(os.get_env("TURN_LP", context.temp_allocator)); ok do game.TUNES[z].turn_lp = v // (part D's dulled lead)
-		if os.get_env("TURN_SWELL", context.temp_allocator) != "" do game.TUNES[z].turn_swell = true
-		if v, ok := strconv.parse_int(os.get_env("LIFT_ECHO", context.temp_allocator)); ok do game.TUNES[z].lift_echo, game.TUNES[z].lift_lag = i8(v), 3
+		if os.get_env("BREATH", context.temp_allocator) != "" do game.TUNES[z].turn_breath = true // (part D: the beat before the lift, tune alone)
+		if v, ok := strconv.parse_f32(os.get_env("RING", context.temp_allocator)); ok do game.TUNES[z].lift_ring, game.TUNES[z].lift_ring_s = 6, v // (the F# after the lift rings v s)
+		if v, ok := strconv.parse_int(os.get_env("LIFT_ECHO", context.temp_allocator)); ok do game.TUNES[z].lift_echo = i8(v)
+		if v, ok := strconv.parse_int(os.get_env("LIFT_LAG", context.temp_allocator)); ok do game.TUNES[z].lift_lag = i8(v)
+		if os.get_env("LIFT_BELLS", context.temp_allocator) != "" do game.TUNES[z].lift_bells = true
 		secs, _ := strconv.parse_int(os.args[6])
 		sec := make([]f32, game.SYNTH_RATE)
 		sy.bed = {tune = f32(z), music = 1}

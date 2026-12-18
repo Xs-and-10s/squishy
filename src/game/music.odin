@@ -57,10 +57,12 @@ Song :: struct {
 	turn_bass:  [32]i8, // part D: the bass line while turned (else the bass line's)
 	turn_from:  u8,     // part D: turned from this sixteenth of the part (counting through its loops)...
 	turn_to:    u8,     // ...up to this one (0: to its end); outside it, D plays like B
-	turn_lp:    f32,    // part D: the lead dulled through a low pass this low (Hz) while turned; it opens again at the lift (0: none)
-	turn_swell: bool,   // part D: a rising wash of noise over the beat before the lift
+	turn_breath: bool,  // part D: the bass and harmony drop out for the beat before the lift (the tune alone), then all come back on it
+	lift_ring:  i8,     // part D: the first note of this pitch class (from the root) after the lift rings on its own voice...
+	lift_ring_s: f32,   // ...this long (s; 0: none)
 	lift_echo:  i8,     // an echo voice this many semitones off, once lifted: D's last bars and any B after D in the form (0: none)...
-	lift_lag:   i8,     // ...this many sixteenths late
+	lift_lag:   i8,     // ...this many sixteenths late...
+	lift_bells: bool,   // ...on the half-bar notes only, ringing long
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -255,10 +257,9 @@ Music :: struct {
 	drum_f, drum_ph, drum_env, drum_g, shake_env, shake_y: f32,
 	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
 	// line, then eases there over HURRY_RAMP bars.
-	dark, dark_y: f32, // part D's dulled lead: 1 turned, 0 open (eased); its filter
-	swell, swell_y: f32, // the wash into the lift
 	lifted:     bool, // the echo's on (lift_echo)
-	dark_on:    bool, // turned (dark's aim)
+	rang:       bool, // the lift's ring has played (lift_ring), this pass
+	ring_f, ring_ph, ring_env, ring_g: f32,
 	tempo:      f32, // now (0: 1)
 	ramping:    bool, // under way (from a bar line)...
 	ramp_rate:  f32,  // ...this much a second of tune time
@@ -342,18 +343,24 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
 			b := part == .B || part == .Bp || part == .Bpp
 			cc := part == .C || part == .Cp || part == .Cpp
-			turned := false
+			turned, breath := false, false
 			m.lifted = false
 			if part == .D {
 				b = true
 				ps := m.loop * 32 + s
 				turned = ps >= int(tune.turn_from) && (tune.turn_to == 0 || ps < int(tune.turn_to))
 				m.lifted = tune.turn_to > 0 && ps >= int(tune.turn_to)
+				breath = tune.turn_breath && tune.turn_to > 0 && turned && ps >= int(tune.turn_to) - 4
+				if turned do m.rang = false
 			} else if part == .B {
 				for f, i in tune.form do if f.part == .D && f.loops > 0 && i < m.part do m.lifted = true
 			}
 			m.lifted &&= tune.lift_echo != 0
-			m.dark_on = turned
+			if breath {
+				// The breath: what's ringing in the bass and harmony lets go
+				// (eased by their _g, no click), and nothing new comes in.
+				m.bass_env, m.harm_env = 0, 0
+			}
 			tn :: proc(tune: ^Song, n: i8, on: bool) -> i8 {
 				if !on || n == R do return n
 				return n + tune.turn[((int(n) % 12) + 12) % 12]
@@ -362,12 +369,12 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if part == .Bp do shift += tune.bp_shift
 			if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
 			if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
-			if n := tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			if n := tn(tune, tune.harmony[s], turned); n != R && !breath && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 			if m.lifted {
-				if n := mel[(s - int(tune.lift_lag) + 32) % 32]; n != R {
+				if n := mel[(s - int(tune.lift_lag) + 32) % 32]; n != R && (!tune.lift_bells || (s - int(tune.lift_lag)) % 8 == 0) {
 					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.lift_echo), 1
 				}
 			} else if b && tune.b_echo != 0 {
@@ -376,7 +383,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				}
 			}
 			if n := tn(tune, mel[s], turned); n != R {
-				m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
+				if part == .D && !turned && !m.rang && tune.lift_ring_s > 0 && tune.turn_to > 0 && m.loop * 32 + s >= int(tune.turn_to) && ((int(n) % 12) + 12) % 12 == int(tune.lift_ring) {
+					// The lift's note, let ring on its own voice (the lead
+					// moves on over it).
+					m.rang = true
+					m.ring_f, m.ring_env = semi(tune.root, n + shift), 1
+					m.lead_env = 0
+				} else {
+					m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
+				}
 			}
 			half := cc && tune.c_half
 			if half && s % 8 == 0 {
@@ -384,7 +399,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// bass line's passing G# held there sounded major, Mark).
 				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half {
+			} else if n := turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !breath {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
@@ -418,13 +433,6 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			m.lead_y += lp_k(tune.lead_lp) * (x - m.lead_y)
 			x = m.lead_y
 		}
-		if tune.turn_lp > 0 {
-			// Dulled while turned, opening up over ~0.3 s at the lift.
-			m.dark += ((m.dark_on ? 1 : 0) - m.dark) * (1 - math.exp(-dt / 0.12))
-			fc := tune.turn_lp * math.pow(9000 / tune.turn_lp, 1 - m.dark)
-			m.dark_y += lp_k(fc) * (x - m.dark_y)
-			x = m.dark_y
-		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(NOTE_EDGE)
 		lvl: f32 = 1
 		end_decay: f32 = m.ending ? END_RING : 0
@@ -453,20 +461,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(NOTE_EDGE)
 		out += m.echo_y * m.echo_g * 0.12
-		m.echo_env *= 1 - dt / max(tune.lead_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
+		m.echo_env *= 1 - dt / max(tune.lead_decay * (tune.lift_bells && m.lifted ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
-	if tune.turn_swell && !m.ending && tune.form[m.part].loops > 0 && tune.form[m.part].part == .D && tune.turn_to > 0 {
-		// The wash: noise that grows over the beat before the lift, brighter
-		// as it comes, and stops on the lift itself.
-		ps := f32(m.loop * 32) + m.clock / step_len
-		w := clamp((ps - f32(tune.turn_to) + 4) / 4, 0, 1)
-		if ps >= f32(tune.turn_to) do w = 0
-		m.swell = w
-	} else do m.swell = 0
-	if m.swell > 0.001 {
-		x := noise(sy)
-		m.swell_y += lp_k(1500 + 6000 * m.swell) * (x - m.swell_y)
-		out += m.swell_y * m.swell * m.swell * 0.3
+	if m.ring_env > 0.001 {
+		// The lift's ringing note: the lead's wave, a touch softer, long.
+		m.ring_ph += m.ring_f * dt
+		m.ring_ph -= math.floor(m.ring_ph)
+		m.ring_g += (m.ring_env - m.ring_g) * lp_k(NOTE_EDGE)
+		out += osc(tune.lead, m.ring_ph, sy) * m.ring_g * 0.19
+		m.ring_env *= 1 - dt / max(tune.lift_ring_s, 0.01) * 2.5
 	}
 	if m.boom_env > 0.001 {
 		// Far thunder: a low sine that sinks as it fades.
