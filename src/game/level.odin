@@ -174,6 +174,12 @@ cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false, aim 
 	spawn_enemy(c.s, {pos = p, x0 = min(a, b), x1 = max(a, b), spiked = spiked, aim = aim})
 }
 
+// A Flit hovering with its middle at (x, y) (local).
+cb_flit :: proc(c: ^Chunk_Builder, x, y: f32) {
+	p := cb_point(c, {x, y})
+	spawn_enemy(c.s, {pos = p, x0 = p.x, x1 = p.x, flit = true})
+}
+
 // Water (its top is the surface).
 cb_water :: proc(c: ^Chunk_Builder, r: Rect) {add_water(&c.s.room, cb_rect(c, r))}
 cb_crystals :: proc(c: ^Chunk_Builder, r: Rect) {add_crystals(&c.s.room, cb_rect(c, r))}
@@ -624,15 +630,16 @@ CHUNKS := [?]Chunk {
 		cb_solid(c, {5, -16, 15, 16 - DASH_ROOF})
 	}},
 	// [12 down dash] Under a low roof, a ledge over a spiked pit; a
-	// Smoothie on a post down in it, the way on high over the far side
+	// Flit hovering down in it (it was a Smoothie on a post: Mark, 2026-12-18),
+	// the way on high over the far side
 	// (slick walls both sides: nothing to climb). A jump bonks the roof, and
-	// from the post a jump and a double jump fall short. A Hang Tap dash SE
-	// into the Smoothie pops you up and gives the Hang Tap back: Hang Tap N
+	// a stomp on it and a double jump fall short. A Hang Tap dash SE
+	// into the Flit pops you up and gives the Hang Tap back: Hang Tap N
 	// (or NE) reaches the top. Eased (Mark, 2026-12-18): the top is 1 u
 	// lower (12 over the post), so a Hang Tap N a little before the pop's
 	// top makes it too, and the spot has a ghost demo. (A full-speed roll
-	// off the lip that lands on the Smoothie, then Hang Tap N, also gets out:
-	// it uses the Smoothie. Lower still and a Hang Tap N off the lip alone
+	// off the lip that lands on the Flit, then Hang Tap N, also gets out:
+	// it uses the Flit. Lower still and a Hang Tap N off the lip alone
 	// would.)
 	{name = "smoothie drop", kind = .Lesson, zone = .Cliffs, w = 32, rise = -DROP_UP, deep = DROP_PIT, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 7, 0)
@@ -642,8 +649,7 @@ CHUNKS := [?]Chunk {
 		cb_slick(c, {10, -16, 1, 16 - DASH_ROOF})
 		cb_spikes(c, 8, 10, DROP_PIT)
 		cb_ground(c, 8, 18, DROP_PIT)
-		cb_solid(c, {DROP_X, DROP_POST, 1, 1}) // all Smoothie: no landing beside it
-		cb_enemy(c, DROP_X + 0.5, DROP_POST, DROP_X + 0.5, DROP_X + 0.5)
+		cb_flit(c, DROP_X + 0.5, DROP_POST - 0.55) // (where the Smoothie on its post stood)
 		cb_slick(c, {18, -DROP_UP, 1, DROP_UP + DROP_PIT})
 		cb_ground(c, 19, 32, -DROP_UP)
 	}},
@@ -1034,8 +1040,8 @@ CRAWL_H :: 0.7 // u: the crawlway under the crawl wall
 CANYON_W :: 6 // u across the low-roof canyon (Mark: 8 was too hard)
 CANYON_ROOF :: 2.7 // u from its floors to its roof (the spikes reach down to 2.25)
 CANYON_LIP :: 3.0 // u of spikes down its far wall from the lip
-DROP_X :: 12 // u into the smoothie drop: its Smoothie's post...
-DROP_POST :: 5 // ...and how far down it is
+DROP_X :: 12 // u into the smoothie drop: its Flit (the left of its spot)...
+DROP_POST :: 5 // ...and how far down its spot's floor is (the Flit's middle 0.55 u over it)
 DROP_PIT :: 12 // u down to its spikes
 DROP_UP :: 12 - DROP_POST // u up to the way on (12 over the post: more than a jump and a double jump, or one Hang Tap; was 13, eased for Mark)
 BRIDGE_ROOF :: 3 // u over the ledge: the wind bridge's roof

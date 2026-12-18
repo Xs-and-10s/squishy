@@ -346,6 +346,12 @@
     fish_turn: 2.5,       // 1/s: how quickly it turns toward you (low: it overshoots)
     fish_home: 1.5,       // u/s it drifts home once you're out of its water
     fish_stun: 7,         // s the Shock freezes it
+    // The Flit (green): a dot on four dragonfly wings, hovering in one spot.
+    // Kick it, stomp it or dash into it: it pops like a Smoothie. Touching
+    // it otherwise hurts.
+    flit_radius: 0.4,     // u (Squishy is 0.45)
+    flit_bob: 0.12,       // u it bobs as it hovers
+    flit_home: 6,         // 1/s: a knocked one eases back to its spot this fast
   },
 
   // The goo (src/game/metaball.odin). Colours are [r, g, b, a], 0 to 1.

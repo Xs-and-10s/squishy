@@ -933,12 +933,12 @@ roll-off-and-double-jump skip); a post; the **canyon
 glide** (60 u over, 12 down: only the flat disc's glide); a post; the
 **dash wall** (the dash pit again, walled with breakables: the dash flies
 across and plows through); the **smoothie drop** (under a low roof, a
-Smoothie on a post down a spiked pit, the way on 12 u over it (13 was
-too hard): a Hang Tap dash SE into it pops you up and gives the Hang Tap
+Flit hovering down a spiked pit (it was a Smoothie on a post), the way on
+12 u over it (13 was too hard): a Hang Tap dash SE into it pops you up and gives the Hang Tap
 back, then Hang Tap N or NE at the top of the pop (one too soon throws
 the pop's rise away; the spot's ghost shows the timing); a jump and a
 double jump, or one Hang Tap, fall short, unless a full-speed roll off
-the lip lands on the Smoothie); a post;
+the lip lands on the Flit); a post;
 the **wind bridge** (a spiked corridor with a sidewind through it: only
 the ride, disc 45 with its downwind side down, crosses; its roof's first
 tile has no spikes, so you can jump off the ledge into the ride or drop

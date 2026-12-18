@@ -21,6 +21,7 @@ many seconds:
 	P<x>;<y>   put the ball at x, y (u), at rest
 	G<seed>    the generated level (G0: the main run)
 	A          (after G0) at the foot of zone 1's hatch shaft
+	C<name>    (after G0) at the entry of the chunk named <name>
 	W<n>       the goal reached through n Lollipops (default 3; the end screen follows)
 	B          the boss: the main run's storm arena, at its post
 	Q<n>       Saggy posed (after B, once he's in): 0 sat, 1 the gulp, 2 mid-hop,
@@ -199,6 +200,12 @@ apply :: proc(s: ^game.State, act: string) {
 		// Zone 1's hatch: at the foot of its shaft, under it.
 		for p in s.level.placed[:s.level.n] do if game.CHUNKS[p.chunk].name == "hatch" {
 			s.ball.pos, s.ball.vel = {p.x + 6.5, p.y - game.ball_radius(s)}, {}
+			s.camera = s.ball.pos
+		}
+	case 'C':
+		// At a chunk's entry, by name (C<name>; after G0), x u into it.
+		for p in s.level.placed[:s.level.n] do if game.CHUNKS[p.chunk].name == arg {
+			s.ball.pos, s.ball.vel = {p.x + 3, p.y - game.ball_radius(s)}, {}
 			s.camera = s.ball.pos
 		}
 	case 'P':
