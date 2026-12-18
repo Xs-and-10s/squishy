@@ -57,7 +57,8 @@ hitch_recorder :: proc(t: ^testing.T) {
 	// The audio thread's steady rhythm (iOS: 5.3 ms asks, ~22 ms apart,
 	// Mark's phone) is not a hitch; a gap twice as long is.
 	n = s.hitch.total
-	for _ in 0 ..< 300 do game.hitch_frame(s, {dt = 1.0 / 60, ticks = 2, feed_gap = 22.4, feed_buf = 5.3})
+	game.hitch_frame(s, {dt = 1.0 / 60, ticks = 2, feed_gap = 0.2, feed_buf = 5.3}) // (an in-burst gap first: Mark's 2nd report learned 0.2 ms)
+	for i in 0 ..< 300 do game.hitch_frame(s, {dt = 1.0 / 60, ticks = 2, feed_gap = i % 3 == 0 ? 0.2 : 22.4, feed_buf = 5.3})
 	testing.expectf(t, s.hitch.total == n, "the device's own period isn't late (%v)", s.hitch.total - n)
 	game.hitch_frame(s, {dt = 1.0 / 60, ticks = 2, feed_gap = 50, feed_buf = 5.3})
 	testing.expect(t, .Audio in s.hitch.hitches[n].kinds, "audio gap")
@@ -91,7 +92,7 @@ hitch_ring :: proc(t: ^testing.T) {
 	testing.expect_value(t, s.hitch.total, game.HITCH_N + 20)
 	rep := game.hitch_report(s)
 	defer delete(rep)
-	testing.expect(t, strings.count(rep, "SLOW") >= game.HITCH_N, "every kept one is listed")
+	testing.expect(t, strings.count(rep, "SLOW") >= game.HITCH_SLOW_N, "the slow ones kept are listed")
 }
 
 // The debug buttons shown don't overlap, upright or sideways (LIT sat
@@ -116,4 +117,18 @@ debug_buttons_apart :: proc(t: ^testing.T) {
 		}
 		testing.expect_value(t, shown, 6)
 	}
+}
+
+// Slow frames survive a flood of other hitches (Mark's 2nd report: 9 slow
+// frames pushed out by thousands of AUDIO flags).
+@(test)
+hitch_slow_kept :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.display_hz = 60
+	game.hitch_frame(s, {dt = 0.137, ticks = 16, update = 120})
+	for _ in 0 ..< 1000 do game.hitch_frame(s, {dt = 1.0 / 60, ticks = 3})
+	rep := game.hitch_report(s)
+	defer delete(rep)
+	testing.expect(t, strings.contains(rep, "SLOW(update)"), "the old slow frame is still listed")
 }

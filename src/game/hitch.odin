@@ -32,7 +32,9 @@ import "core:fmt"
 import "core:math"
 import "core:strings"
 
-HITCH_N          :: 160  // records kept (the oldest go first)
+HITCH_N          :: 160  // records kept (the oldest go first)...
+HITCH_SLOW_N     :: 64   // ...and slow frames, kept apart too (a flood of lurches can't push them out)
+HITCH_AUDIO_WARM :: 120  // frames of the audio thread's rhythm learned before it can be late
 HITCH_CAM_JERK   :: 0.12 // u per refresh: the camera's step changing this much in one frame
 HITCH_BALL_JERK  :: 0.8  // u per refresh: Squishy's drawn step (a burst's launch is ~0.55)
 HITCH_TELEPORT   :: 4    // u in one frame: a warp or respawn, not a hitch
@@ -86,6 +88,9 @@ Hitch_Log :: struct {
 	hitches:   [HITCH_N]Hitch,
 	next:      int,
 	total:     int, // ever recorded (more than HITCH_N: the oldest are gone)
+	slow:      [HITCH_SLOW_N]Hitch, // every slow one again, in a ring of its own
+	slow_next, slow_total: int,
+	feed_seen: int, // frames with audio callbacks seen (HITCH_AUDIO_WARM)
 	counts:    [Hitch_Kind]int,
 	frames:    int, // frames watched
 	played:    f64, // s watched
@@ -130,11 +135,16 @@ hitch_frame :: proc(s: ^State, p: Hitch_Probe) {
 	// ask: on iOS each asks for 5.3 ms, but they come in bursts every
 	// ~21 ms, the hardware's real period; Mark's first report, 2026-12-17,
 	// flagged every frame.) The usual gap is learned as it plays.
+	// (A frame between two bursts sees only their short in-burst gaps, so
+	// the average always learns, late or not; and it rises fast, falls
+	// slowly: it tracks the period, not the bursts. Mark's second report
+	// learned 0.2 ms and flagged every period.)
 	if p.feed_gap > 0 {
-		if h.feed_gap_avg <= 0 do h.feed_gap_avg = p.feed_gap
-		late := p.feed_gap > 2 * h.feed_gap_avg && p.feed_gap > 3 * p.feed_buf
+		h.feed_seen += 1
+		late := h.feed_seen > HITCH_AUDIO_WARM && p.feed_gap > 2 * h.feed_gap_avg && p.feed_gap > 3 * p.feed_buf
+		k := p.feed_gap > h.feed_gap_avg ? 0.2 : 0.01
+		h.feed_gap_avg += (p.feed_gap - h.feed_gap_avg) * k
 		if late || (p.feed_buf > 0 && p.feed_max > 0.5 * p.feed_buf) do kinds += {.Audio}
-		if !late do h.feed_gap_avg += (p.feed_gap - h.feed_gap_avg) * 0.05
 	}
 	if p.feed_allocs > 0 do kinds += {.Audio}
 
@@ -190,6 +200,11 @@ hitch_frame :: proc(s: ^State, p: Hitch_Probe) {
 				r.input_n = copy(r.input[:], l.buf[:l.n])
 			}
 			break
+		}
+		if .Slow in kinds {
+			h.slow[h.slow_next] = r^
+			h.slow_next = (h.slow_next + 1) % HITCH_SLOW_N
+			h.slow_total += 1
 		}
 		h.next = (h.next + 1) % HITCH_N
 		h.total += 1
@@ -264,8 +279,21 @@ hitch_report :: proc(s: ^State) -> string {
 	for k in Hitch_Kind do fmt.sbprintf(&sb, "  %s %d", HITCH_KIND_NAME[k], h.counts[k])
 	fmt.sbprintln(&sb)
 
-	n := min(h.total, HITCH_N)
-	start := h.total > HITCH_N ? h.next : 0
+	// The records: the slow ones (their own ring), then the rest, each
+	// oldest first.
+	recs: [dynamic]^Hitch
+	defer delete(recs)
+	{
+		n := min(h.slow_total, HITCH_SLOW_N)
+		start := h.slow_total > HITCH_SLOW_N ? h.slow_next : 0
+		for i in 0 ..< n do append(&recs, &h.slow[(start + i) % HITCH_SLOW_N])
+		n = min(h.total, HITCH_N)
+		start = h.total > HITCH_N ? h.next : 0
+		for i in 0 ..< n {
+			r := &h.hitches[(start + i) % HITCH_N]
+			if .Slow not_in r.kinds do append(&recs, r)
+		}
+	}
 	// What they have in common: by zone, by move, by likely cause.
 	Tally :: struct {key: string, n: int}
 	tally :: proc(list: ^[dynamic]Tally, key: string) {
@@ -280,8 +308,7 @@ hitch_report :: proc(s: ^State) -> string {
 	defer delete(actions)
 	defer delete(causes)
 	defer delete(chunks)
-	for i in 0 ..< n {
-		r := &h.hitches[(start + i) % HITCH_N]
+	for r in recs {
 		tally(&zones, zone_short(r.zone))
 		tally(&actions, string(r.action[:r.action_n]))
 		if .Slow in r.kinds do tally(&causes, hitch_cause(r, hz))
@@ -305,8 +332,8 @@ hitch_report :: proc(s: ^State) -> string {
 	show(&sb, "move", actions)
 	show(&sb, "cause (slow)", causes)
 	fmt.sbprintln(&sb, "--- each: t(s) kinds | frame ms (refreshes) ticks | upd draw present audio save between | prev frame same | allocs | audio-thread max/gap/buf ms | cam/ball jerk u, cam step u/refresh, frames in a row | zone chunk pos vel scale | move | last input")
-	for i in 0 ..< n {
-		r := &h.hitches[(start + i) % HITCH_N]
+	if len(recs) < h.total do fmt.sbprintfln(&sb, "(listed: the last %d slow frames, then the last of the rest; %d older ones dropped)", min(h.slow_total, HITCH_SLOW_N), h.total - len(recs))
+	for r in recs {
 		p, q := r.probe, r.prev
 		fmt.sbprintf(&sb, "%.1f ", r.at)
 		first := true
