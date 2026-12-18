@@ -57,6 +57,10 @@ Song :: struct {
 	turn_bass:  [32]i8, // part D: the bass line while turned (else the bass line's)
 	turn_from:  u8,     // part D: turned from this sixteenth of the part (counting through its loops)...
 	turn_to:    u8,     // ...up to this one (0: to its end); outside it, D plays like B
+	turn_lp:    f32,    // part D: the lead dulled through a low pass this low (Hz) while turned; it opens again at the lift (0: none)
+	turn_swell: bool,   // part D: a rising wash of noise over the beat before the lift
+	lift_echo:  i8,     // an echo voice this many semitones off, once lifted: D's last bars and any B after D in the form (0: none)...
+	lift_lag:   i8,     // ...this many sixteenths late
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -251,6 +255,10 @@ Music :: struct {
 	drum_f, drum_ph, drum_env, drum_g, shake_env, shake_y: f32,
 	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
 	// line, then eases there over HURRY_RAMP bars.
+	dark, dark_y: f32, // part D's dulled lead: 1 turned, 0 open (eased); its filter
+	swell, swell_y: f32, // the wash into the lift
+	lifted:     bool, // the echo's on (lift_echo)
+	dark_on:    bool, // turned (dark's aim)
 	tempo:      f32, // now (0: 1)
 	ramping:    bool, // under way (from a bar line)...
 	ramp_rate:  f32,  // ...this much a second of tune time
@@ -335,11 +343,17 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			b := part == .B || part == .Bp || part == .Bpp
 			cc := part == .C || part == .Cp || part == .Cpp
 			turned := false
+			m.lifted = false
 			if part == .D {
 				b = true
 				ps := m.loop * 32 + s
 				turned = ps >= int(tune.turn_from) && (tune.turn_to == 0 || ps < int(tune.turn_to))
+				m.lifted = tune.turn_to > 0 && ps >= int(tune.turn_to)
+			} else if part == .B {
+				for f, i in tune.form do if f.part == .D && f.loops > 0 && i < m.part do m.lifted = true
 			}
+			m.lifted &&= tune.lift_echo != 0
+			m.dark_on = turned
 			tn :: proc(tune: ^Song, n: i8, on: bool) -> i8 {
 				if !on || n == R do return n
 				return n + tune.turn[((int(n) % 12) + 12) % 12]
@@ -352,7 +366,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
-			if b && tune.b_echo != 0 {
+			if m.lifted {
+				if n := mel[(s - int(tune.lift_lag) + 32) % 32]; n != R {
+					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.lift_echo), 1
+				}
+			} else if b && tune.b_echo != 0 {
 				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
 					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
 				}
@@ -400,6 +418,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			m.lead_y += lp_k(tune.lead_lp) * (x - m.lead_y)
 			x = m.lead_y
 		}
+		if tune.turn_lp > 0 {
+			// Dulled while turned, opening up over ~0.3 s at the lift.
+			m.dark += ((m.dark_on ? 1 : 0) - m.dark) * (1 - math.exp(-dt / 0.12))
+			fc := tune.turn_lp * math.pow(9000 / tune.turn_lp, 1 - m.dark)
+			m.dark_y += lp_k(fc) * (x - m.dark_y)
+			x = m.dark_y
+		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(NOTE_EDGE)
 		lvl: f32 = 1
 		end_decay: f32 = m.ending ? END_RING : 0
@@ -429,6 +454,19 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(NOTE_EDGE)
 		out += m.echo_y * m.echo_g * 0.12
 		m.echo_env *= 1 - dt / max(tune.lead_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
+	}
+	if tune.turn_swell && !m.ending && tune.form[m.part].loops > 0 && tune.form[m.part].part == .D && tune.turn_to > 0 {
+		// The wash: noise that grows over the beat before the lift, brighter
+		// as it comes, and stops on the lift itself.
+		ps := f32(m.loop * 32) + m.clock / step_len
+		w := clamp((ps - f32(tune.turn_to) + 4) / 4, 0, 1)
+		if ps >= f32(tune.turn_to) do w = 0
+		m.swell = w
+	} else do m.swell = 0
+	if m.swell > 0.001 {
+		x := noise(sy)
+		m.swell_y += lp_k(1500 + 6000 * m.swell) * (x - m.swell_y)
+		out += m.swell_y * m.swell * m.swell * 0.3
 	}
 	if m.boom_env > 0.001 {
 		// Far thunder: a low sine that sinks as it fades.
