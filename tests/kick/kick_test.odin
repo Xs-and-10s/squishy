@@ -946,6 +946,7 @@ band_touch :: proc(s: ^game.State, wiggle: bool) {
 @(test)
 disc_from_the_band :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
+	wiggle_on(s) // (the retired wiggle, still kept working)
 	defer free(s)
 	s.ball.pos, s.ball.vel = {34, 20}, {5, 0}
 	s.ball.coyote_t = 0
@@ -964,6 +965,7 @@ disc_from_the_band :: proc(t: ^testing.T) {
 	testing.expect(t, s.ball.hang_t == 0 && !s.ball.used_hang, "the wiggle cancels the hang and keeps it for later")
 
 	g := setup({20, 29.5})
+	wiggle_on(g) // (the retired wiggle, still kept working)
 	defer free(g)
 	band_touch(g, true)
 	testing.expect_value(t, g.ball.form, game.Form.Duck)
@@ -1071,6 +1073,7 @@ phone :: proc(pos: game.Vec2) -> ^game.State {
 @(test)
 phone_duck_slide_while_running :: proc(t: ^testing.T) {
 	s := phone({50, 29.5}) // open floor to the left, up to the dais (x 31)
+	wiggle_on(s) // (the retired wiggle, still kept working)
 	defer free(s)
 	mv := thumb_down(s, 1, ball_pt(s) + {-120, 150})
 	for _ in 0 ..< 40 do thumb_frame(s) // rolling left
@@ -1234,6 +1237,7 @@ phone_jump_hang_high_jump :: proc(t: ^testing.T) {
 @(test)
 phone_duck_slide_at_critical_speed :: proc(t: ^testing.T) {
 	s := phone({33, 29.5})
+	wiggle_on(s) // (the retired wiggle, still kept working)
 	defer free(s)
 	mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
 	for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
@@ -1283,6 +1287,7 @@ phone_one_motion_from_the_column :: proc(t: ^testing.T) {
 @(test)
 phone_duck_at_speed_thumb_ahead :: proc(t: ^testing.T) {
 	s := phone({33, 29.5})
+	wiggle_on(s) // (the retired wiggle, still kept working)
 	defer free(s)
 	mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
 	for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
@@ -1302,6 +1307,7 @@ phone_sloppy_slide_wiggles :: proc(t: ^testing.T) {
 	Wig :: struct { amp, tilt_deg: f32, frames: int }
 	for w in ([]Wig{{40, 0, 8}, {90, -30, 8}, {120, -20, 10}, {60, 25, 6}, {30, -40, 12}}) {
 		s := phone({33, 29.5})
+		wiggle_on(s) // (the retired wiggle, still kept working)
 		mv := thumb_down(s, 1, ball_pt(s) + {150, 150})
 		for i := 0; i < 400 && !game.is_critical(s); i += 1 do thumb_frame(s)
 		c := ball_pt(s) + {10, 100}
@@ -1330,9 +1336,9 @@ phone_column_swipe_on_ground_jumps :: proc(t: ^testing.T) {
 	defer free(s)
 	th := thumb_down(s, 1, ball_pt(s) + {0, 140})
 	thumb_move(&th, {0, -90}, 5)
-	testing.expect(t, s.ball.grounded, "waits for the lift")
+	// With the wiggle retired nothing needs the swipe to wait for the lift.
+	testing.expect(t, s.ball.vel.y < -10, "jumped mid-stroke")
 	thumb_up(&th)
-	testing.expect(t, s.ball.vel.y < -10, "jumped on lift")
 }
 
 // [pass 2, round 2] iOS recycles touch ids (UITouch objects): Mark's real
@@ -1702,12 +1708,11 @@ ground_dash_bursts :: proc(t: ^testing.T) {
 	testing.expect_value(t, s.ball.hang_t, f32(0)) // no slow motion
 	for _ in 0 ..< 10 do thumb_frame(s)
 	x0 := s.ball.pos.x
-	thumb_move(&th, {90, 0}, 4)
-	thumb_up(&th) // on the ground a column swipe fires on the lift
+	thumb_move(&th, {90, 0}, 4) // fires mid-stroke (40 pt)
 	testing.expect_value(t, last_kick(s), game.Kick_Kind.Ground_Dash)
-	x0 = s.ball.pos.x
-	for _ in 0 ..< 6 do thumb_frame(s)
-	testing.expectf(t, s.ball.pos.x - x0 > 2.9, "only %v u in about 0.1 s", s.ball.pos.x - x0)
+	thumb_up(&th)
+	for _ in 0 ..< 4 do thumb_frame(s)
+	testing.expectf(t, s.ball.pos.x - x0 > 2.9, "only %v u in about 0.15 s", s.ball.pos.x - x0)
 	testing.expect(t, s.ball.burst_at > 0, "launch light")
 }
 
@@ -1754,7 +1759,7 @@ updraft_keeps_the_disc_in :: proc(t: ^testing.T) {
 
 // [polish 4, 3 and 4] The chain, with thumb-like touches: ride the
 // sidewind disc\, tap Squishy's column over the updraft (a hang tap from
-// disc form: slow motion), then wiggle disc- from the column and ride the
+// disc form: slow motion), then spread disc- and ride the
 // updraft up. Going disc in the wind gave the hang tap back first.
 @(test)
 phone_sidewind_hang_updraft_chain :: proc(t: ^testing.T) {
@@ -1763,11 +1768,8 @@ phone_sidewind_hang_updraft_chain :: proc(t: ^testing.T) {
 	s.ball.pos, s.ball.vel, s.ball.coyote_t = {44, 5}, {}, 0
 	s.ball.used_hang = true // spent earlier in the jump
 	thumb_frame(s)
-	// Wiggle disc\ from the column (a there-and-back along 45°).
-	wig := thumb_down(s, 1, ball_pt(s) + {0, 130})
-	thumb_move(&wig, {20, 20}, 4)
-	thumb_move(&wig, {-20, -20}, 4)
-	thumb_up(&wig)
+	// Spread disc\ (over the column: one finger lands on it).
+	two_finger_spread(s, ball_pt(s) + {0, 130}, 45)
 	testing.expectf(t, s.ball.form == .Disc && s.ball.tilt == 45, "disc\\\\ (%v %v)", s.ball.form, s.ball.tilt)
 	testing.expect(t, !s.ball.used_hang, "going disc in the wind gave the hang tap back")
 	for i := 0; i < 240 && s.ball.pos.x < 56.5; i += 1 do thumb_frame(s)
@@ -1777,13 +1779,10 @@ phone_sidewind_hang_updraft_chain :: proc(t: ^testing.T) {
 	thumb_up(&tap)
 	testing.expect(t, s.ball.hang_t > 0, "hang tap from disc form")
 	for _ in 0 ..< 10 do thumb_frame(s) // getting your bearings, in slow motion
-	// Wiggle disc- from the column.
-	w2 := thumb_down(s, 3, ball_pt(s) + {90, 160}) // anywhere, in a hang
-	thumb_move(&w2, {26, 0}, 4)
-	thumb_move(&w2, {-26, 0}, 4)
-	thumb_up(&w2)
+	// Spread disc-, anywhere.
+	two_finger_spread(s, ball_pt(s) + {90, 160}, 0)
 	testing.expectf(t, s.ball.form == .Disc && s.ball.tilt == 0, "disc- (%v %v)", s.ball.form, s.ball.tilt)
-	testing.expect(t, s.ball.hang_t == 0, "the wiggle ended the hang")
+	testing.expect(t, s.ball.hang_t == 0, "the spread ended the hang")
 	y0 := s.ball.pos.y
 	for _ in 0 ..< 60 do thumb_frame(s)
 	testing.expectf(t, s.ball.pos.x > 54.8 && s.ball.pos.x < 60.2 && s.ball.pos.y <= y0 + 0.2, "riding the updraft (%v from y %v)", s.ball.pos, y0)
@@ -1818,6 +1817,7 @@ phone_fence_then_skid :: proc(t: ^testing.T) {
 phone_hang_wiggle_anywhere :: proc(t: ^testing.T) {
 	for hang in ([]bool{true, false}) {
 		s := phone({20, 29.5})
+		wiggle_on(s) // (the retired wiggle, still kept working)
 		s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {}, 0
 		thumb_frame(s)
 		if hang {
@@ -2398,19 +2398,15 @@ phone_debug_water_button :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(s.ball.pos.x - s.room.water_spawn.x) < 0.5, "by the water (%v)", s.ball.pos)
 }
 
-// [water 3, 1] The shock fires on the column touch's lift; a wiggle from
-// the column makes the disc without a shock.
+// [water 3, 1] The shock fires on the column touch's lift; a spread with a
+// finger on the column makes the disc without a shock.
 @(test)
-phone_water_wiggle_no_shock :: proc(t: ^testing.T) {
+phone_water_spread_no_shock :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
 	defer free(s)
 	s.ball.pos, s.ball.vel, s.ball.grounded = {-19, 26}, {}, false
 	for _ in 0 ..< 3 do thumb_frame(s)
-	wig := thumb_down(s, 1, ball_pt(s))
-	testing.expect_value(t, s.stats.kicks[.Shock], 0) // not on the touch
-	thumb_move(&wig, {20, 0}, 4)
-	thumb_move(&wig, {-20, 0}, 4)
-	thumb_up(&wig)
+	two_finger_spread(s, ball_pt(s), 0) // one finger lands on the column (the shock's touch)
 	testing.expect_value(t, s.ball.form, game.Form.Disc)
 	testing.expect_value(t, s.stats.kicks[.Shock], 0)
 }
@@ -2434,6 +2430,7 @@ water_no_wall_hints :: proc(t: ^testing.T) {
 @(test)
 phone_water_shock_stages :: proc(t: ^testing.T) {
 	s := phone({20, 29.5})
+	wiggle_on(s) // (the retired wiggle, still kept working)
 	defer free(s)
 	s.ball.pos, s.ball.vel, s.ball.grounded = {-19, 26}, {}, false
 	for _ in 0 ..< 3 do thumb_frame(s)
@@ -2446,6 +2443,7 @@ phone_water_shock_stages :: proc(t: ^testing.T) {
 	testing.expect_value(t, s.stats.kicks[.Shock], 1)
 
 	q := phone({20, 29.5})
+	wiggle_on(q) // (the retired wiggle, still kept working)
 	defer free(q)
 	q.ball.pos, q.ball.vel, q.ball.grounded = {-19, 26}, {}, false
 	for _ in 0 ..< 3 do thumb_frame(q)

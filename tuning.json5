@@ -92,7 +92,10 @@
     spent_slides: true,   // after a swipe fires, keep the finger down and slide it sideways:
                           // it's a move finger again (steer a jump in the air)
     chain_pt: 40,         // pt: in water a swipe that keeps going strokes again every this far
-    // Disc = the pizza-dough wiggle, starting on Squishy's column (neutral band).
+    // The pizza-dough wiggle, starting on Squishy's column (neutral band). RETIRED
+    // (Mark, 2026-12-18): the two-finger spread below makes the disc instead.
+    spin_on: false,       // true brings the wiggle back (and the longer/held column swipes
+                          // that left room for it: band_swipe_early, kick.ground_band_waits)
     spin_leg_min: 12,     // pt: each back-and-forth leg of the wiggle
     spin_reversals: 1,    // 1 = there and back is enough (2 = there, back, there)
     spin_window: 0.8,     // s: the whole wiggle within this
@@ -106,6 +109,16 @@
     drag_deg: 45,         // ...and within this many degrees of straight down
     drag_up_pt: 30,       // pt: eased back up this far (same angle)...
     drag_up_time: 1.0,    // ...within this many s: stand up from the duck
+    // Disc by spreading two fingers (zoom in; Mark, 2026-12-18): the line between them
+    // as the first one lifts is the tilt (disc- disc| disc\ disc/).
+    spread_pt: 40,        // pt: the fingers' gap grown at least this much by then (0 = off)
+    spread_start_pt: 12,  // pt: once grown this much (both moving apart) they're a pair:
+                          // no more rolling, kicks or wiggles from either
+    spread_each_pt: 3,    // pt: ...each finger moving at least this far away from the other
+    spread_window: 0.25,  // s: the two fingers land within this of each other
+    spread_flat_deg: 35,  // a spread within this many degrees of level is disc- (Mark: the
+                          // most forgiving, near-flat is awkward for a hand); disc| keeps
+                          // 22.5 either side of upright, disc\ and disc/ get what's between
   },
 
   ball: {

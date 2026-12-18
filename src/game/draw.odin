@@ -136,6 +136,23 @@ ring :: proc(r: ^sdl.Renderer, ctr: Vec2, rad: f32, col: [4]f32) {
 	sdl.RenderLines(r, &pts[0], N + 1)
 }
 
+// The two-finger spread's sign (the disc): two strokes pushed apart from c
+// along `along` (unit, y down: the disc's tilt), each with an arrowhead.
+// size: half its length, px; grow (0 to 1) animates the spread.
+spread_sign :: proc(r: ^sdl.Renderer, c, along: Vec2, size, w: f32, col: [4]f32, grow: f32 = 1) {
+	inner := size * 0.18
+	outer := inner + (size - inner) * clamp(grow, 0, 1)
+	side := Vec2{-along.y, along.x}
+	head := size * 0.3
+	for sgn in ([2]f32{-1, 1}) {
+		d := along * sgn
+		tip := c + d * outer
+		thick_line(r, c + d * inner, tip, w, col)
+		thick_line(r, tip, tip - d * head + side * head * 0.8, w, col)
+		thick_line(r, tip, tip - d * head - side * head * 0.8, w, col)
+	}
+}
+
 thick_line :: proc(r: ^sdl.Renderer, a, b: Vec2, width: f32, col: [4]f32) {
 	d := linalg.normalize0(b - a)
 	n := Vec2{-d.y, d.x} * width * 0.5
@@ -474,6 +491,7 @@ kick_name :: proc(k: Kind_Or_Kick) -> string {
 		case .Swipe: return "swipe: no target (yet)"
 		case .Spin:  return "spin"
 		case .Drag:  return "drag"
+		case .Spread: return "spread"
 		case .Tap:   return "tap: ball"
 		case .None:  return ""
 		}
@@ -501,7 +519,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 	}
 	fill_rect(r, {lo * pt, 0}, {max(hi - lo, 0) * pt, s.screen.y}, {1, 1, 1, 0.035})
 
-	// Fingers: blue = moving the ball, yellow = stroke, grey = done.
+	// Fingers: blue = moving the ball, yellow = stroke, green = spreading, grey = done.
 	for &f in s.recognizer.fingers {
 		if !f.active do continue
 		col: [4]f32
@@ -509,6 +527,7 @@ draw_overlay :: proc(r: ^sdl.Renderer, s: ^State) {
 		case .Undecided, .Move: col = {0.4, 0.7, 1, 0.8}
 		case .Stroke:           col = {1, 0.85, 0.3, 0.9}
 		case .Spent:            col = {0.6, 0.6, 0.6, 0.6}
+		case .Pair:             col = {0.5, 1, 0.6, 0.9} // green: spreading apart (disc)
 		}
 		p := f.pos * pt
 		ring(r, p, 28 * pt, col)

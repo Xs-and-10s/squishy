@@ -5,7 +5,7 @@ and keep some, all or none of:
 - Move murals: a stone tablet of pictograms just before a teach spot, no
   words. A circle is Squishy, a dot is a touch (a dot in a ring: hold it),
   an arrow is a swipe (a double chevron: again, or fast), a zigzag is the
-  wiggle, rings are the slow motion, a bolt is the Shock, a bar is a wall,
+  spread (two arrows pushed apart), rings are the slow motion, a bolt is the Shock, a bar is a wall,
   a dashed line a plank. Panels read left to right, a dot between them for
   "then". (logic.murals)
 - The ghost demo: after logic.ghost_fails splats at a teach spot, or
@@ -34,7 +34,7 @@ Glyph :: enum u8 {
 	Rings,  // slow motion
 	Arrow,  // a swipe toward deg
 	Arrow2, // a double chevron toward deg: again (a double jump), or fast
-	Wiggle, // the wiggle (the disc in the air, a duck on the ground), along deg
+	Spread, // the two-finger spread (the disc in the air, a duck on the ground), along deg
 	Bolt,   // the Shock
 	Wall,   // a wall on the panel's east side
 	Plank,  // a plank under him
@@ -55,7 +55,7 @@ Ghost_Op :: enum u8 {
 	Swipe,   // toward deg, len v (1000 a full one; 0 a hop)
 	Charge,  // a charged swipe toward deg (the ground dash, the super jump)
 	Hang,    // a Hang Tap
-	Spin,    // the wiggle at deg (the disc's tilt)
+	Spin,    // the spread at deg (the disc's tilt)
 	Tap,     // back to a ball
 	Wait,    // v s
 	Apex,    // till rising slower than 1 u/s (the top of a jump)
@@ -114,10 +114,10 @@ TEACH_SPOTS := [?]Teach_Spot{
 	 script = {{.Hold, 1, 0}, {.Past_Ground, 7, 0}, {.Swipe, 200, D_S}, {.Hold, 1, 0}}},
 	{chunk = "low roof canyon", at = {4, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_E}},
 	 script = {{.Cap, 9, 0}, {.Past_Ground, 12, 0}, {.Swipe, 0, D_N}, {.Apex, 0, 0}, {.Hang, 0, 0}, {.Wait, 0.05, 0}, {.Swipe, 200, D_E}, {.Hold, 1, 0}}},
-	{chunk = "canyon glide", at = {3, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Wiggle}, deg = 0}},
+	{chunk = "canyon glide", at = {3, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Spread}, deg = 0}},
 	 script = {{.Hold, 1, 0}, {.Past_Ground, 8, 0}, {.Swipe, 1000, D_N}, {.Falling, 0, 0}, {.Spin, 0, 0}, {.Hold, 1, 0}}},
 	{chunk = "smoothie drop", at = {13, 2}, mural = {{g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_SE}, {g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_N}}},
-	{chunk = "wind bridge", at = {3.5, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Wiggle}, deg = 45}},
+	{chunk = "wind bridge", at = {3.5, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Spread}, deg = 45}},
 	 script = {{.Cap, 9, 0}, {.Past_Ground, 6, 0}, {.Swipe, 0, D_N}, {.Apex, 0, 0}, {.Spin, 0, 45}, {.Hold, 0, 0}, {.Past, 41, 0}, {.Spin, 0, 0}, {.Hover, 43, 0}, {.Above, -19.5, 0}, {.Hold, 1, 0}, {.Past, 45, 0}, {.Tap, 0, 0}}},
 	// Zone 3.
 	{chunk = "sealed grotto", at = {2, -1}, mural = {{g = {.Ball, .Hold, .Bolt}}}},
@@ -534,19 +534,10 @@ draw_panel :: proc(r: ^sdl.Renderer, s: ^State, c: Vec2, pn: Panel, col: [4]f32)
 			thick_line(r, cp + tip * k, cp + (tip - dir * 0.22 - side * 0.18) * k, w, col)
 		}
 	}
-	if .Wiggle in pn.g {
+	if .Spread in pn.g {
 		// Along the tilt (0 flat), under him if he's there.
-		along := Vec2{math.cos(a), math.sin(a)}
-		up := Vec2{along.y, -along.x}
 		mid := ball ? Vec2{0, R + 0.3} : Vec2{}
-		prev: Vec2
-		for i in 0 ..= 6 {
-			x := (f32(i) / 6 - 0.5) * 1.2
-			y: f32 = i % 2 == 0 ? -0.12 : 0.12
-			q := cp + (mid + along * x + up * y) * k
-			if i > 0 do thick_line(r, prev, q, w, col)
-			prev = q
-		}
+		spread_sign(r, cp + mid * k, {math.cos(a), math.sin(a)}, 0.7 * k, w, col)
 	}
 	if .Bolt in pn.g {
 		pts := [?]Vec2{{0.55, -0.7}, {0.4, -0.2}, {0.65, -0.15}, {0.45, 0.45}}
@@ -595,12 +586,8 @@ draw_ghost :: proc(r: ^sdl.Renderer, s: ^State) {
 		case .Hang, .Tap:
 			thick_ring(r, c + Vec2{0, 1.4} * k, (0.3 + age) * k, max(0.06 * k, thin_line(s)), rc)
 		case .Spin:
-			prev: Vec2
-			for i in 0 ..= 6 {
-				q := c + Vec2{(f32(i) / 6 - 0.5) * 1.6, 1.4 + (i % 2 == 0 ? -0.12 : 0.12)} * k
-				if i > 0 do thick_line(r, prev, q, max(0.08 * k, thin_line(s)), rc)
-				prev = q
-			}
+			a := rp.deg * math.RAD_PER_DEG
+			spread_sign(r, c + Vec2{0, 1.4} * k, {math.cos(a), math.sin(a)}, 0.9 * k, max(0.08 * k, thin_line(s)), rc, age / 0.25)
 		}
 	}
 }

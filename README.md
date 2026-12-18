@@ -70,7 +70,7 @@ scripts/run_desktop.sh release    # optimized
 
 The window starts as an upright phone. The mouse is one finger: click
 left/right of the ball and hold to roll, drag quickly to swipe (kick),
-wiggle quickly back and forth to spin (disc), click to tap. Because a mouse
+right-drag to spread two fingers (disc), click to tap. Because a mouse
 is only one finger, the keys also roll: **Left/Right** or **A/D**, so you can
 hold a direction and swipe at the same time.
 **O** turns the window between portrait and landscape, **R** puts the ball

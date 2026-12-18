@@ -4,7 +4,8 @@ controls away for a moment. Squishy stops, rolls a step east, jumps and
 goes flat disc (the updraft lifts him), back to a ball, lands, and the
 controls are yours again. The disc part plays in slow motion (Mark), and a
 touch ripple shows the gesture each step is: a held touch to his east for
-the roll, a swipe up for the jump, the wiggle for the disc, a tap back.
+the roll, a swipe up for the jump, the two-finger spread for the disc, a
+tap back.
 
 It plays through the same calls a player's gestures make (demo.odin's
 steps). While it plays, touches and keys are ignored and the level's clock
@@ -108,15 +109,7 @@ draw_show :: proc(r: ^sdl.Renderer, s: ^State) {
 	case .Spin:
 		if age < 1.0 {
 			a := 1 - age
-			N :: 6
-			prev: Vec2
-			for i in 0 ..= N {
-				x := (f32(i) / N - 0.5) * 1.6
-				y: f32 = 0.9 + (i % 2 == 0 ? -0.12 : 0.12)
-				p := c + Vec2{x, y} * k
-				if i > 0 do thick_line(r, prev, p, max(0.08 * k, thin_line(s)), col + {0, 0, 0, 0.8 * a})
-				prev = p
-			}
+			spread_sign(r, c + Vec2{0, 0.9} * k, {1, 0}, 0.9 * k, max(0.08 * k, thin_line(s)), col + {0, 0, 0, 0.8 * a}, age / 0.3)
 		}
 	case .Tap:
 		if age < 0.4 do ring(r, c, (0.6 + age * 3) * k, col + {0, 0, 0, 0.8 * (1 - age / 0.4)})

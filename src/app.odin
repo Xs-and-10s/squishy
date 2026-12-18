@@ -39,6 +39,8 @@ App :: struct {
 	paused:     bool,
 	game:       game.State,
 	mouse_down: bool, // desktop: the mouse is one finger
+	spread_from: [2]f32, // desktop: right-drag spreads two fingers out from here...
+	spread_on:   int, // ...0 off, 1 pressed, 2 fingers down
 	keys:       [4]bool, // desktop: left, right, a, d
 	audio:      Audio,
 	work_end:   u64, // GetTicksNS when the last frame's work ended (the hitch recorder's "between")
