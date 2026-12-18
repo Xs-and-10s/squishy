@@ -106,6 +106,7 @@ Block :: struct {
 	gate:    Gate_State,
 	at:      f32,     // Gate: 0 shut to 1 open
 	hold:    f32,     // Button: s it keeps its channel on (0 = logic.button_time)
+	stage:   u8,      // Ghost (a hatch): lamps lit (1-3) while shut, 4 open, 0 not counting (logic.odin)
 }
 
 Bumper :: struct {

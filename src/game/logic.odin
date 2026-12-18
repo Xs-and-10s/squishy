@@ -30,6 +30,13 @@ toggle blocks and movers listen to one.
 - Ghost blocks: there for on_frac of each cycle, gone for the rest, in a
   steady rhythm (each block its own offset: a wave across). They flicker
   for logic.ghost_warn s before they go, and fade in as they come.
+- Hatch: a ghost block too fast to see (zone 1's Hang Tap lesson), drawn
+  as two leaves. In a Hang Tap under it, lamps on the walls count you in
+  (tick, tick, tick), the leaves part (pop), and the lamps drain while it's
+  open. The Hang Tap sets its rhythm: it first opens logic.hatch_lock s
+  into it. A launch while it looks open holds it open (logic.hatch_hold),
+  so the window is what you see: without that, it shuts again in the
+  first full-speed tick after the launch, 67 ms ahead of the picture.
 - One-way wall: you pass through it one way (the arrows), it's a wall the
   other way (you can wall-jump on that side).
 - Boss gate (Mega Man X): touch it from the front (west) and it slides up
@@ -199,9 +206,11 @@ logic_tick :: proc(s: ^State, dt: f32) {
 			changed = true
 		case .Ghost:
 			k.gone_t += dt
+			k.t = max(k.t - dt, 0) // (a hatch: s it's held open for a launch)
 			want := ghost_frac(k, t) < k.on_frac
+			if is_hatch(k) do hatch_cue(s, &k, t)
 			if want == !k.gone do continue
-			if want && circle_hits_rect(b.pos, rad, k.rect) do continue
+			if want && (k.t > 0 || circle_hits_rect(b.pos, rad, k.rect)) do continue
 			k.gone = !want
 			k.gone_t = 0
 			changed = true
@@ -225,6 +234,61 @@ logic_tick :: proc(s: ^State, dt: f32) {
 		}
 	}
 	if changed do refresh_live(r)
+}
+
+// A hatch: a ghost block too fast to see (only a Hang Tap's slow-mo reads it).
+is_hatch :: proc(k: Block) -> bool {return k.kind == .Ghost && k.mover.period < GHOST_FAST}
+
+HATCH_REACH :: 3 // u: Squishy this far under a hatch (and across its mouth) is "under it"
+HATCH_HOLD :: 0.15 // s (world) a launch holds it open: you're in long before
+
+hatch_under :: proc(s: ^State, k: Block) -> bool {
+	b := s.ball.pos
+	below := b.y - (k.rect.y + k.rect.h)
+	return b.x >= k.rect.x && b.x <= k.rect.x + k.rect.w && below >= 0 && below <= HATCH_REACH
+}
+
+// Its count: 0 till a quarter of the way through its shut time, then 1, 2,
+// 3 lamps lit; 4 open.
+hatch_stage :: proc(k: Block, t: f32) -> u8 {
+	f := ghost_frac(k, t)
+	if f >= k.on_frac do return 4
+	return u8(clamp(int(f / max(k.on_frac, 0.01) * 4), 0, 3))
+}
+
+// Its sounds (and haptic ticks): only in a Hang Tap under it, the one time
+// you can follow it.
+hatch_cue :: proc(s: ^State, k: ^Block, t: f32) {
+	st: u8 = 0
+	if world_scale(s) < 0.5 && hatch_under(s, k^) do st = hatch_stage(k^, t)
+	if st == k.stage do return
+	if st >= 1 && st <= 3 && st > k.stage do buzz(s, .Hatch_Tick, f32(st) / 3)
+	if st == 4 && k.stage != 0 do buzz(s, .Hatch_Open)
+	k.stage = st
+}
+
+// A Hang Tap under a hatch: it shuts, and opens logic.hatch_lock s (real)
+// in, every time (a rhythm you can learn, not a random wait).
+hatch_lock :: proc(s: ^State) {
+	lock := s.tuning.logic.hatch_lock
+	if lock <= 0 do return
+	for &k in s.room.blocks[:s.room.block_n] do if is_hatch(k) && hatch_under(s, k) {
+		at := f32(s.world_time) + lock * s.tuning.kick.hang_scale
+		ph := k.on_frac - at / max(k.mover.period, 0.1)
+		k.mover.phase = ph - math.floor(ph)
+		k.stage = 0
+		if k.gone && ghost_frac(k, f32(s.world_time)) < k.on_frac && !circle_hits_rect(s.ball.pos, ball_radius(s), k.rect) {
+			k.gone, k.gone_t = false, 0 // (shut, now)
+			refresh_live(&s.room)
+		}
+	}
+}
+
+// A launch under a hatch that looks open: it stays open till you're in it
+// (and then while you are), so what you see is the window.
+hatch_hold :: proc(s: ^State) {
+	if !s.tuning.logic.hatch_hold do return
+	for &k in s.room.blocks[:s.room.block_n] do if is_hatch(k) && k.gone && hatch_under(s, k) do k.t = HATCH_HOLD
 }
 
 // A ball touching a gate from the front opens it.
@@ -314,27 +378,8 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 			}
 		case .Ghost:
 			col := [4]f32{0.75, 0.95, 1, 1}
-			if b.mover.period < GHOST_FAST {
-				// A fast ghost (zone 1's hatch): too quick to see in real
-				// time, so it's drawn as a blur, a steady shutter with bars
-				// racing down it. A Hang Tap's slow-mo shows it as it is:
-				// there, gone, there.
-				slow := world_scale(s) < 0.5
-				if slow && b.gone {
-					dashed_rect(r, p, size, {col.r, col.g, col.b, 0.45}, line)
-					continue
-				}
-				a: f32 = slow ? 0.75 : 0.45
-				fill_rect(r, p, size, {col.r, col.g, col.b, a})
-				if !slow {
-					rt := f32(s.frame_time)
-					for i in 0 ..< 4 {
-						y := math.mod(rt * 9 + f32(i) * 0.25, 1) * size.y
-						fill_rect(r, p + {0, y}, {size.x, max(k * 0.12, 1)}, {1, 1, 1, 0.35})
-					}
-				}
-				fill_rect(r, p + {0, size.y - k * 0.1}, {size.x, k * 0.1}, {1, 1, 1, 0.8})
-				dashed_rect(r, p, size, {1, 1, 1, 0.7}, line)
+			if is_hatch(b) {
+				draw_hatch(r, s, b, p, size)
 				continue
 			}
 			if b.gone {
@@ -383,6 +428,130 @@ draw_logic :: proc(r: ^sdl.Renderer, s: ^State) {
 				col := int(x * 2) % 2 == 0 ? [4]f32{0.95, 0.8, 0.2, 1} : [4]f32{0.1, 0.1, 0.1, 1}
 				fill_rect(r, edge + {x * k, 0}, {min(0.5, b.rect.w - x) * k, k * 0.25}, col)
 			}
+		}
+	}
+}
+
+// The hatch: two leaves across the shaft. Too fast to read in real time,
+// so it's a blur of leaves with bars racing down it; in a Hang Tap's
+// slow-mo the leaves tremble, part (they're mostly apart just before it's
+// open: their motion is the warning), stay open, and snap shut. Lamps on
+// the walls beside it count you in, 3, 2, 1, amber, then drain green while
+// it's open: set in the stone behind the waterfall, their light shows
+// through and runs down the water.
+HATCH_LEAF :: [4]f32{0.3, 0.56, 0.26, 1}
+HATCH_LEAF_DARK :: [4]f32{0.2, 0.4, 0.19, 1}
+HATCH_VEIN :: [4]f32{0.45, 0.7, 0.36, 1}
+HATCH_LIP :: [4]f32{0.73, 0.89, 0.48, 1}
+HATCH_AMBER :: [4]f32{1, 0.78, 0.35, 1}
+HATCH_GREEN :: [4]f32{0.45, 0.9, 0.55, 1}
+
+// How far apart its leaves are (0 shut, 1 open) at f in its cycle.
+hatch_open :: proc(f, on: f32) -> f32 {
+	a, b := on * 0.667, on * 0.967 // they start to part, and are mostly apart
+	switch {
+	case f < a:
+		return 0
+	case f < b:
+		q := (f - a) / (b - a)
+		return 0.85 * q * q
+	case f < on:
+		return 0.85 + 0.15 * (f - b) / (on - b)
+	case f < 0.95:
+		return 1
+	}
+	return clamp(1 - (f - 0.95) / 0.05, 0, 1)
+}
+
+draw_hatch :: proc(r: ^sdl.Renderer, s: ^State, b: Block, p, size: Vec2) {
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	slow := world_scale(s) < 0.5
+	f := ghost_frac(b, t)
+	// Held open for a launch (or with you in it): wide open, whatever the clock says.
+	held := b.gone && (b.t > 0 || circle_hits_rect(s.ball.pos, ball_radius(s), b.rect))
+	o: f32 = 1
+	if !held {
+		o = slow ? hatch_open(f, b.on_frac) : 0
+	}
+	if !slow && !held {
+		// The blur: leaves at half strength, bars racing down.
+		fill_rect(r, p, size, {HATCH_LEAF.r, HATCH_LEAF.g, HATCH_LEAF.b, 0.5})
+		rt := f32(s.frame_time)
+		for i in 0 ..< 4 {
+			y := math.mod(rt * 9 + f32(i) * 0.25, 1) * size.y
+			fill_rect(r, p + {0, y}, {size.x, max(k * 0.12, 1)}, {HATCH_LIP.r, HATCH_LIP.g, HATCH_LIP.b, 0.45})
+		}
+		fill_rect(r, p + {0, size.y - k * 0.15}, {size.x, k * 0.15}, {HATCH_LEAF_DARK.r, HATCH_LEAF_DARK.g, HATCH_LEAF_DARK.b, 0.8})
+	} else if o < 1 {
+		// Trembling, just before they part.
+		shake: f32 = 0
+		if f > b.on_frac * 0.47 && f < b.on_frac * 0.667 do shake = (math.mod(f32(s.frame_time) * 22, 1) < 0.5 ? 1 : -1) * k * 0.08
+		half := size.x * 0.5 * (1 - o)
+		for side in ([2]f32{-1, 1}) {
+			x := side < 0 ? p.x : p.x + size.x - half
+			fill_rect(r, {x, p.y}, {half, size.y}, HATCH_LEAF)
+			fill_rect(r, {side < 0 ? x : x + half - k * 0.2, p.y}, {min(k * 0.2, half), size.y}, HATCH_LEAF_DARK) // the root, at the wall
+			// Veins: short rising strokes toward the lip.
+			inner := side < 0 ? x + half : x
+			for y := k * 0.6; y < size.y - k * 0.3; y += k * 0.9 {
+				l := min(k * 0.8, half - k * 0.25)
+				if l <= 0 do break
+				thick_line(r, {inner - side * k * 0.25, p.y + y}, {inner - side * (k * 0.25 + l), p.y + y + l * 0.5}, max(thin_line(s), k * 0.06), HATCH_VEIN)
+			}
+			// The lip: pale, rounded at the bottom.
+			lip := Vec2{(side < 0 ? inner - k * 0.2 : inner) + shake, p.y + k * 0.15}
+			fill_rect(r, lip, {k * 0.2, size.y - k * 0.5}, HATCH_LIP)
+			disc_fill(r, lip + {k * 0.1, size.y - k * 0.4}, k * 0.14, HATCH_LIP)
+			fill_rect(r, {x, p.y + size.y - k * 0.15}, {half, k * 0.15}, HATCH_LEAF_DARK)
+		}
+	}
+	if slow || held do draw_hatch_lamps(r, s, b, f)
+}
+
+draw_hatch_lamps :: proc(r: ^sdl.Renderer, s: ^State, b: Block, f: f32) {
+	k := px_per_u(s)
+	t := f32(s.world_time)
+	SHEET :: 0.15 // (the waterfall's: draw_waterfall)
+	bottom := b.rect.y + b.rect.h
+	for side in ([2]f32{-1, 1}) {
+		wx := side < 0 ? b.rect.x - 0.5 : b.rect.x + b.rect.w + 0.5
+		wall := false
+		for q in s.room.live[:s.room.live_n] do if wx > q.x && wx < q.x + q.w && bottom - 1 > q.y && bottom - 1 < q.y + q.h {
+			wall = true
+			break
+		}
+		if !wall do continue
+		for i in 0 ..< 3 {
+			c := world_to_px(s, {wx, bottom - 0.5 - f32(i) * 0.9})
+			col: [4]f32
+			lit := false
+			if f < b.on_frac {
+				lit = int(f / max(b.on_frac, 0.01) * 4) > i
+				col = HATCH_AMBER
+			} else {
+				lit = 1 - (f - b.on_frac) / max(1 - b.on_frac, 0.01) > f32(i) / 3
+				col = HATCH_GREEN
+			}
+			if !lit {
+				disc_fill(r, c, k * 0.2, {0.1, 0.18, 0.27, 0.55})
+				continue
+			}
+			// Its light, carried down the falls.
+			for j in 0 ..< 6 {
+				a := 0.4 * (1 - f32(j) / 6)
+				fill_rect(r, {c.x - k * (0.5 + SHEET), c.y + k * (0.2 + f32(j) * 0.2)}, {k * (1 + SHEET * 2), k * 0.2}, {col.r, col.g, col.b, a})
+			}
+			disc_fill(r, c, k * 0.4, {col.r, col.g, col.b, 0.4})
+			disc_fill(r, c, k * 0.24, {col.r, col.g, col.b, 0.9})
+			disc_fill(r, c, k * 0.1, {1, 0.98, 0.9, 1})
+		}
+		// Water still running over them.
+		for i in 0 ..< 3 {
+			x := wx - 0.3 + f32(i) * 0.3
+			y := math.mod(t * (8 + f32(i)) + f32(i) * 0.7, 3.2)
+			a := world_to_px(s, {x, bottom - 3 + y})
+			thick_line(r, a, a + {0, k * 0.6}, max(thin_line(s), k * 0.05), {0.85, 0.95, 1, 0.6})
 		}
 	}
 }

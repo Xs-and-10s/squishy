@@ -866,8 +866,11 @@ flat, crosses); the **charge shaft** (Mark's idea: S through a plank under a
 low roof into a closed, slick room whose way out is 13.5 u up: a double
 jump or a super jump alone falls short, a super jump plus a double jump
 gets there; a Hang Tap N off a full jump does too, the expert's way); the **hatch** (a fast ghost block, open 0.04 s of every
-0.1 s: drawn as a blur in real time, as it is in a Hang Tap's slow-mo;
-jump, Hang Tap, swipe up as it opens); the thump pit (the zone's practice
+0.1 s: two leaves, a blur in real time; in a Hang Tap under it the
+Hang Tap sets its rhythm (it first opens `logic.hatch_lock` 0.45 s in),
+count-in lamps behind the waterfalls tick amber 1, 2, 3, the leaves part
+(pop), and the lamps drain green while it's open; a launch while it looks
+open holds it open, `logic.hatch_hold`; jump, Hang Tap, swipe up as it opens); the thump pit (the zone's practice
 Lollipop, then thump through a breakable floor into zone 2).
 Bot tests: `tests/kick/zone1_test.odin`.
 

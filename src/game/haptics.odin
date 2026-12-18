@@ -77,6 +77,8 @@ Buzz :: enum u8 {
 	Boss_Thump,   // a thump goes into Saggy (scale: 1 Big, 0.6 Medium): a heavy hit and a deep rumble
 	Boss_Wave,    // his landing's shockwave runs close by you: a low rumble
 	Vortex_Caught, // a vortex's eye takes Squishy: a gulp, then it spins him (water.odin)
+	Hatch_Tick,   // a hatch's count-in lamp lights, in a Hang Tap under it (scale 1/3, 2/3, 1) (logic.odin)
+	Hatch_Open,   // ...and its leaves part: a pop
 }
 
 // One tap or buzz, at strength.
@@ -238,6 +240,10 @@ buzz :: proc(s: ^State, kind: Buzz, scale: f32 = 1) {
 		haptic(s, 0.6, 0.05, 0.14 + 0.12 * k, 0.15)
 	case .Boss_Wave:
 		haptic(s, 0.45, 0.1, 0, 0.12)
+	case .Hatch_Tick:
+		haptic(s, 0.3 + 0.2 * k, 1)
+	case .Hatch_Open:
+		haptic(s, 0.75, 0.85)
 	case .Vortex_Caught:
 		// Grabbed: a soft thud, then a churning rumble.
 		haptic(s, 0.7, 0.3)
