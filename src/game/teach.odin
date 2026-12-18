@@ -19,6 +19,7 @@ The TCH debug button cycles both on, murals only, ghost only, neither.
 */
 package game
 
+import "core:time"
 import "core:math"
 import "core:math/linalg"
 
@@ -168,10 +169,20 @@ Teach_State :: struct {
 	rec:       ^State,
 	rec_owner: ^State,
 	rec_spot:  int, // (+1)
+	rec_frame: f64, // the frame (frame_time) whose budget rec_ms counts...
+	rec_ms:    f64, // ...and the ms of it spent recording
 	run:       Ghost_Run, // (in the copy: where its script is)
 }
 
-GHOST_TICKS_PER_TICK :: 24 // the recording's sim ticks per game tick (all 15 s in ~0.6 s)
+// The recording's pace: as many sim ticks as fit in GHOST_BUDGET_MS of
+// each frame, and at least GHOST_MIN_STEPS a game tick. (It was 24 every
+// tick: ~0.5 ms each on an iPhone 15, so 23 ms a frame; the slow frames
+// then ran more ticks, each recording 24 more: a spiral to 110 ms frames
+// at the dash pit and the hatch. Mark's hitch report, 2026-12-18.)
+GHOST_BUDGET_MS :: 3
+GHOST_MIN_STEPS :: 2
+GHOST_HEADLESS_STEPS :: 24 // a tick, when no frames run (tests)
+GHOST_CHUNK     :: 1 // sim ticks between clock checks (one is ~0.5 ms on a phone)
 
 // Drops a recording under way (this State's own only).
 ghost_drop :: proc(s: ^State) {
@@ -245,7 +256,7 @@ teach_tick :: proc(s: ^State, dt: f32) {
 			t.rec.level.teach.rec, t.rec.level.teach.rec_owner = nil, nil
 			ghost_start(t.rec, i, {p.x, p.y}, CHUNKS[p.chunk].w)
 		}
-		if done, ok := ghost_steps(t.rec, GHOST_TICKS_PER_TICK); done {
+		if done, ok := ghost_budgeted(s); done {
 			g := &t.rec.level.teach
 			t.frames, t.frame_n = g.frames, g.frame_n
 			t.ripples, t.ripple_n = g.ripples, g.ripple_n
@@ -257,6 +268,24 @@ teach_tick :: proc(s: ^State, dt: f32) {
 		return
 	}
 	t.play_t += dt
+}
+
+// A little more of the recording under way: what's left of this frame's
+// budget, or the minimum.
+ghost_budgeted :: proc(s: ^State) -> (done, ok: bool) {
+	t := &s.level.teach
+	// (No frame clock, ticks only (tests): the old steady pace.)
+	if s.frame_time == 0 do return ghost_steps(t.rec, GHOST_HEADLESS_STEPS)
+	if t.rec_frame != s.frame_time do t.rec_frame, t.rec_ms = s.frame_time, 0
+	steps := 0
+	for {
+		t0 := time.tick_now()
+		done, ok = ghost_steps(t.rec, GHOST_CHUNK)
+		t.rec_ms += time.duration_milliseconds(time.tick_since(t0))
+		steps += GHOST_CHUNK
+		if done do return
+		if t.rec_ms >= GHOST_BUDGET_MS && steps >= GHOST_MIN_STEPS do return
+	}
 }
 
 // Records the spot's ghost: its script played on a copy of the world,

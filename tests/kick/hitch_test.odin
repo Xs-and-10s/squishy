@@ -132,3 +132,29 @@ hitch_slow_kept :: proc(t: ^testing.T) {
 	defer delete(rep)
 	testing.expect(t, strings.contains(rep, "SLOW(update)"), "the old slow frame is still listed")
 }
+
+// The ghost's recording keeps to its budget per frame: no frame's update
+// spirals (Mark's report, 2026-12-18: 110 ms frames at the dash pit and
+// the hatch while the ghost recorded). Frames here run at 60 Hz through
+// update, as the app does.
+@(test)
+ghost_recording_budget :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	game.start_level(s, game.MAIN_RUN)
+	s.display_hz = 60
+	hatch := -1
+	for p, j in s.level.placed[:s.level.n] do if game.CHUNKS[p.chunk].name == "hatch" do hatch = j
+	p := s.level.placed[hatch]
+	s.ball.pos, s.ball.vel = {p.x + 2, p.y - 0.5}, {}
+	worst := 0.0 // ms of recording in one frame
+	for _ in 0 ..< 60 * 14 {
+		game.update(s, 1.0 / 60)
+		if s.level.teach.rec != nil do worst = max(worst, s.level.teach.rec_ms)
+		if s.level.teach.ghost != 0 do break
+	}
+	testing.expect(t, s.level.teach.ghost != 0, "the ghost still comes")
+	// (Its budget plus a step's overshoot. Generous: tests share the CPU and
+	// aren't optimized; the old pace, 24 steps a tick, cost many times this.)
+	testing.expectf(t, worst < 30, "a frame's recording keeps near its budget (worst %.1f ms)", worst)
+}

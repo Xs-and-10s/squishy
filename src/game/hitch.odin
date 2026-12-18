@@ -105,6 +105,7 @@ Hitch_Log :: struct {
 	cam_step, ball_step: Vec2, // u per refresh, last frame
 	have:      int, // frames of history (the checks need 2)
 	last_rec:  int, // the frame (h.frames) of the newest record
+	scale0:    f32, // last frame's world_scale
 	feed_gap_avg: f64, // ms: the audio thread's usual longest gap per frame (its real period)
 }
 
@@ -157,7 +158,10 @@ hitch_frame :: proc(s: ^State, p: Hitch_Probe) {
 	cam_jerk, ball_jerk: f32
 	if h.have >= 1 {
 		far := linalg_len(ball - h.ball0) > HITCH_TELEPORT || linalg_len(cam - h.cam0) > HITCH_TELEPORT
-		if h.have >= 2 && !far {
+		// (A hit-stop or slow-mo starting or ending stops or starts the
+		// camera on purpose: not a lurch.)
+		scale := world_scale(s)
+		if h.have >= 2 && !far && abs(scale - h.scale0) < 0.01 {
 			cam_jerk = linalg_len(cam_step - h.cam_step)
 			ball_jerk = linalg_len(ball_step - h.ball_step)
 			if cam_jerk > HITCH_CAM_JERK do kinds += {.Cam}
@@ -215,6 +219,7 @@ hitch_frame :: proc(s: ^State, p: Hitch_Probe) {
 	h.prev = p
 	h.cam_step, h.ball_step = cam_step, ball_step
 	h.cam0, h.ball0 = cam, ball
+	h.scale0 = world_scale(s)
 	h.have = min(h.have + 1, 2)
 }
 
