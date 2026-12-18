@@ -63,6 +63,7 @@ Song :: struct {
 	lift_echo:  i8,     // an echo voice this many semitones off, once lifted: D's last bars and any B after D in the form (0: none)...
 	lift_lag:   i8,     // ...this many sixteenths late...
 	lift_bells: bool,   // ...on the half-bar notes only, ringing long
+	lift_land:  f32,    // the echo's last note: on the downbeat of the part after the lifted B (the resolution), ringing out this long (s; 0: none)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -258,6 +259,7 @@ Music :: struct {
 	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
 	// line, then eases there over HURRY_RAMP bars.
 	lifted:     bool, // the echo's on (lift_echo)
+	landing:    bool, // the echo voice is ringing the landing (lift_land)
 	rang:       bool, // the lift's ring has played (lift_ring), this pass
 	ring_f, ring_ph, ring_env, ring_g: f32,
 	tempo:      f32, // now (0: 1)
@@ -356,6 +358,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				for f, i in tune.form do if f.part == .D && f.loops > 0 && i < m.part do m.lifted = true
 			}
 			m.lifted &&= tune.lift_echo != 0
+			land := false
+			if tune.lift_land > 0 && tune.lift_echo != 0 && s == 0 && m.loop == 0 && m.part > 0 && part != .B && part != .D && tune.form[m.part - 1].part == .B {
+				for f, i in tune.form do if f.part == .D && f.loops > 0 && i < m.part - 1 do land = true
+			}
 			if breath {
 				// The breath: what's ringing in the bass and harmony lets go
 				// (eased by their _g, no click), and nothing new comes in.
@@ -373,9 +379,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
-			if m.lifted {
+			if land {
+				// The landing: the tune's downbeat an octave up, as the quiet
+				// part starts, left to die away slowly.
+				if n := tune.melody[0]; n != R do m.echo_f, m.echo_env, m.landing = semi(tune.root, n + shift + tune.lift_echo), 1, true
+			} else if m.lifted {
 				if n := mel[(s - int(tune.lift_lag) + 32) % 32]; n != R && (!tune.lift_bells || (s - int(tune.lift_lag)) % 8 == 0) {
-					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.lift_echo), 1
+					m.echo_f, m.echo_env, m.landing = semi(tune.root, n + shift + tune.lift_echo), 1, false
 				}
 			} else if b && tune.b_echo != 0 {
 				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
@@ -461,7 +471,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(NOTE_EDGE)
 		out += m.echo_y * m.echo_g * 0.12
-		m.echo_env *= 1 - dt / max(tune.lead_decay * (tune.lift_bells && m.lifted ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
+		m.echo_env *= 1 - dt / max(m.landing ? tune.lift_land : tune.lead_decay * (tune.lift_bells && m.lifted ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.ring_env > 0.001 {
 		// The lift's ringing note: the lead's wave, a touch softer, long.
