@@ -175,9 +175,9 @@ cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false, aim 
 }
 
 // A Flit hovering with its middle at (x, y) (local).
-cb_flit :: proc(c: ^Chunk_Builder, x, y: f32) {
+cb_flit :: proc(c: ^Chunk_Builder, x, y: f32, aim := false) {
 	p := cb_point(c, {x, y})
-	spawn_enemy(c.s, {pos = p, x0 = p.x, x1 = p.x, flit = true})
+	spawn_enemy(c.s, {pos = p, x0 = p.x, x1 = p.x, flit = true, aim = aim})
 }
 
 // Water (its top is the surface).
@@ -953,7 +953,8 @@ CHUNKS := [?]Chunk {
 		cb_ground(c, 25, 30, -SWITCH_UP)
 	}},
 	// [exam: Hang Tap dashes on enemies] A ledge under a low roof over a
-	// spiked pit; two Smoothies on posts, down and across. Hang Tap dash
+	// spiked pit; two Flits hovering down and across (they were Smoothies
+	// on posts: Mark, 2026-12-18). Hang Tap dash
 	// SE into the first (the pop gives the Hang Tap back), dash SE into
 	// the second, then Hang Tap up and over to the way on.
 	{name = "smoothie ladder", kind = .Lesson, zone = .Storm, w = 40, rise = -LADDER_UP, deep = LADDER_PIT, build = proc(c: ^Chunk_Builder) {
@@ -964,10 +965,8 @@ CHUNKS := [?]Chunk {
 		cb_slick(c, {10, -16, 1, 16 - DASH_ROOF})
 		cb_spikes(c, 8, int(LADDER_WALL) - 8, LADDER_PIT)
 		cb_ground(c, 8, LADDER_WALL, LADDER_PIT)
-		cb_solid(c, {LADDER_A.x, LADDER_A.y, 1, 1})
-		cb_enemy(c, LADDER_A.x + 0.5, LADDER_A.y, LADDER_A.x + 0.5, LADDER_A.x + 0.5, aim = true)
-		cb_solid(c, {LADDER_B.x, LADDER_B.y, 1, 1})
-		cb_enemy(c, LADDER_B.x + 0.5, LADDER_B.y, LADDER_B.x + 0.5, LADDER_B.x + 0.5, aim = true)
+		cb_flit(c, LADDER_A.x + 0.5, LADDER_A.y - 0.55, aim = true) // (where the Smoothies on their posts stood)
+		cb_flit(c, LADDER_B.x + 0.5, LADDER_B.y - 0.55, aim = true)
 		cb_slick(c, {LADDER_WALL, -LADDER_UP, 1, LADDER_UP + LADDER_PIT})
 		cb_ground(c, LADDER_WALL + 1, 40, -LADDER_UP)
 	}},
@@ -1052,10 +1051,10 @@ THUMP_UP :: 16 // u up the thump door's cliff (the spring's boost and a Hang Tap
 SWITCH_PIT :: 5 // u down the switch drop's plank to its pit
 SWITCH_UP :: 12 // u up from its entry to the way on (17 over the pit: past a critical jump and a double jump)
 LADDER_PIT :: 16 // u down to the smoothie ladder's spikes
-LADDER_A :: Vec2{12, 5} // its first Smoothie's post (top left)...
+LADDER_A :: Vec2{12, 5} // its first Flit's spot (top left; its middle 0.55 u over this)...
 LADDER_B :: Vec2{20, 8} // ...and its second's
 LADDER_WALL :: 28 // u in: its far wall (slick)...
-LADDER_UP :: 4.5 // ...and up from the entry to its top (12.5 over the second post: past a jump and a double jump from it)
+LADDER_UP :: 4.5 // ...and up from the entry to its top (12.5 over the second spot: past the first Flit's pop and a Hang Tap)
 WELL_X :: 10 // u in: the spike well's near lip (the ledge's face)...
 WELL_ROCK :: 6 // ...down to here
 WELL_W :: 6 // u across the well

@@ -625,8 +625,8 @@ find_enemy :: proc(s: ^State, dir: Vec2) -> int {
 	return best
 }
 
-// A Hang Tap dash's aim assist, for Saggy's pieces only (on Smoothies it
-// opened the smoothie ladder's lock): the nearest boss piece within
+// A Hang Tap dash's aim assist, for Saggy's pieces and Flits only (on
+// Smoothies it opened the smoothie ladder's lock): the nearest one within
 // kick.dash_aim degrees of the dash's line and kick.dash_aim_reach u bends
 // the dash straight onto it. Otherwise the dash's own direction.
 dash_aim :: proc(s: ^State, dir: Vec2) -> Vec2 {
@@ -647,5 +647,8 @@ dash_aim :: proc(s: ^State, dir: Vec2) -> Vec2 {
 	if s.boss.started && !s.boss.cleared {
 		for p in s.boss.pieces do if p.alive do consider(b, d, p.pos, kt.dash_aim_reach, cos_aim, &best, &best_dist)
 	}
+	// Flits too: they hang in the air with nothing under them (Mark's,
+	// 2026-12-18), so a near miss is a fall.
+	for e in s.enemies do if e.alive && e.flit do consider(b, d, e.pos, kt.dash_aim_reach, cos_aim, &best, &best_dist)
 	return best
 }

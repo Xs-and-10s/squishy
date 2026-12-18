@@ -354,7 +354,7 @@ Ball_Tuning :: struct {
 Kick_Tuning :: struct {
 	reach:          f32, // u from the ball's surface to a kickable surface
 	enemy_reach:    f32, // u from the ball's surface to an enemy's surface
-	dash_aim:       f32, // deg: a Hang Tap dash with a boss piece this close to its line bends onto it...
+	dash_aim:       f32, // deg: a Hang Tap dash with a boss piece or a Flit this close to its line bends onto it...
 	dash_aim_reach: f32, // ...within this many u (0 = off)
 	stomp_aim:      f32, // u: in the smoothie ladder, a near-miss fall onto a Smoothie (this far past its edge) is drawn onto it (0 = off)
 	cone:           f32, // deg: an enemy must lie within this of the (8-way) swipe

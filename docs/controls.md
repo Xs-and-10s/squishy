@@ -965,9 +965,10 @@ gate; the **switch drop** (S drop through a plank under a low roof into a
 slick pit; jump into the switch box and its red steps come; up them with
 jumps and double jumps: 17 u, past a critical jump and a double jump); the
 **smoothie ladder** (a ledge under a low roof over a spiked pit, two
-Smoothies on posts down and across: Hang Tap dash SE into the first, its
-pop onto the second (dash or stomp), then a jump off its post and Hang Tap
-N up to the way on, 12.5 u over it); the **storm post** (a checkpoint);
+Flits hovering down and across (they were Smoothies on posts): Hang Tap
+dash SE into the first, its pop onto the second, then Hang Tap N at the
+top of that pop up to the way on, 12.5 u over the second; a Hang Tap dash
+near a Flit bends onto it, `kick.dash_aim`, since a miss is a fall); the **storm post** (a checkpoint);
 the **thump door** (the lid now sits flush on the spring, and the cliff is
 slick and 16 u: thump the plate, then the spring's boost and a Hang Tap N;
 no jumping off the lid, no critical jump); the **spike well** (wall swing:

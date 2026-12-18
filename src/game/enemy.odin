@@ -405,7 +405,7 @@ stomp_magnet :: proc(s: ^State, dt: f32) {
 		if !e.alive || !e.aim || e.spiked || e.fish do continue
 		dy := e.pos.y - b.pos.y
 		if dy <= 0 || dy > 3 do continue
-		if abs(e.pos.x - b.pos.x) > ball_radius(s) + s.tuning.enemy.radius + reach do continue
+		if abs(e.pos.x - b.pos.x) > ball_radius(s) + enemy_radius(s, e) + reach do continue
 		if best == nil || abs(e.pos.x - b.pos.x) < abs(best.pos.x - b.pos.x) do best = &e
 	}
 	if best == nil do return
