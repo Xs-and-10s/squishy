@@ -628,7 +628,12 @@ CHUNKS := [?]Chunk {
 	// (slick walls both sides: nothing to climb). A jump bonks the roof, and
 	// from the post a jump and a double jump fall short. A Hang Tap dash SE
 	// into the Smoothie pops you up and gives the Hang Tap back: Hang Tap N
-	// (or NE) reaches the top.
+	// (or NE) reaches the top. Eased (Mark, 2026-12-18): the top is 1 u
+	// lower (12 over the post), so a Hang Tap N a little before the pop's
+	// top makes it too, and the spot has a ghost demo. (A full-speed roll
+	// off the lip that lands on the Smoothie, then Hang Tap N, also gets out:
+	// it uses the Smoothie. Lower still and a Hang Tap N off the lip alone
+	// would.)
 	{name = "smoothie drop", kind = .Lesson, zone = .Cliffs, w = 32, rise = -DROP_UP, deep = DROP_PIT, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 7, 0)
 		cb_slick(c, {7, 0, 1, DROP_PIT})
@@ -1032,7 +1037,7 @@ CANYON_LIP :: 3.0 // u of spikes down its far wall from the lip
 DROP_X :: 12 // u into the smoothie drop: its Smoothie's post...
 DROP_POST :: 5 // ...and how far down it is
 DROP_PIT :: 12 // u down to its spikes
-DROP_UP :: 13 - DROP_POST // u up to the way on (13 over the post: more than a jump and a double jump, or one Hang Tap)
+DROP_UP :: 12 - DROP_POST // u up to the way on (12 over the post: more than a jump and a double jump, or one Hang Tap; was 13, eased for Mark)
 BRIDGE_ROOF :: 3 // u over the ledge: the wind bridge's roof
 BRIDGE_FLOOR :: 4 // u under it: its floor
 BRIDGE_LEAD :: 4 // u into the ledge where the wind's disc-only breath starts

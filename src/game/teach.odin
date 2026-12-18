@@ -116,7 +116,10 @@ TEACH_SPOTS := [?]Teach_Spot{
 	 script = {{.Cap, 9, 0}, {.Past_Ground, 12, 0}, {.Swipe, 0, D_N}, {.Apex, 0, 0}, {.Hang, 0, 0}, {.Wait, 0.05, 0}, {.Swipe, 200, D_E}, {.Hold, 1, 0}}},
 	{chunk = "canyon glide", at = {3, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Spread}, deg = 0}},
 	 script = {{.Hold, 1, 0}, {.Past_Ground, 8, 0}, {.Swipe, 1000, D_N}, {.Falling, 0, 0}, {.Spin, 0, 0}, {.Hold, 1, 0}}},
-	{chunk = "smoothie drop", at = {13, 2}, mural = {{g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_SE}, {g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_N}}},
+	// (Hang Tap N at the pop's top: a Hang Tap move starts from your speed's
+	// top, so one too soon throws the rest of the pop's rise away.)
+	{chunk = "smoothie drop", at = {13, 2}, mural = {{g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_SE}, {g = {.Ball, .Touch, .Rings}}, {g = {.Arrow}, deg = D_N}},
+	 script = {{.Cap, 9, 0}, {.Past, 8.6, 0}, {.Hang, 0, 0}, {.Wait, 0.05, 0}, {.Swipe, 200, D_SE}, {.Wait, 0.4, 0}, {.Apex, 0, 0}, {.Hang, 0, 0}, {.Swipe, 1000, D_N}, {.Hold, 1, 0}}},
 	{chunk = "wind bridge", at = {3.5, -1}, mural = {{g = {.Ball, .Arrow}, deg = D_N}, {g = {.Spread}, deg = 45}},
 	 script = {{.Cap, 9, 0}, {.Past_Ground, 6, 0}, {.Swipe, 0, D_N}, {.Apex, 0, 0}, {.Spin, 0, 45}, {.Hold, 0, 0}, {.Past, 41, 0}, {.Spin, 0, 0}, {.Hover, 43, 0}, {.Above, -19.5, 0}, {.Hold, 1, 0}, {.Past, 45, 0}, {.Tap, 0, 0}}},
 	// Zone 3.

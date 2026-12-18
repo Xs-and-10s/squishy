@@ -221,7 +221,8 @@ drop_bot :: proc(s: ^game.State, x0, y0: f32, cap: f32, up: game.Vec2) -> bool {
 }
 
 // [12 down dash] The smoothie drop: the basic bot (it stomps the Smoothie
-// and double jumps) and one Hang Tap off the lip fall short; a dash SE
+// and double jumps) and one Hang Tap off the lip (unless it lands on the
+// Smoothie) fall short; a dash SE
 // into the Smoothie, then Hang Tap up, gets out.
 @(test)
 zone2_smoothie_drop :: proc(t: ^testing.T) {
@@ -231,10 +232,11 @@ zone2_smoothie_drop :: proc(t: ^testing.T) {
 	testing.expect(t, !basic_bot(s, x0, y0, 12), "the basic bot can't get out")
 	for cap in ([]f32{6, 9, 14}) do for ax in ([]f32{11, 11.5, 12, 13}) do for d in ([]game.Vec2{{0, -1}, {0.7071, -0.7071}, {1, 0}}) {
 		x0, y0 = teach_with(s, "smoothie drop")
-		ok, done := false, false
+		ok, done, used := false, false, false
 		for tt := f32(0); tt < 6 && !ok; tt += DT {
 			b := &s.ball
 			ok = past_chunk(s, x0, y0)
+			for &e in s.enemies do if e.hp < game.enemy_max_hp(s, &e) || !e.alive do used = true
 			s.key_move = b.vel.x < cap ? 1 : 0
 			if !done && b.pos.x > x0 + ax {
 				game.start_hang(s)
@@ -245,7 +247,9 @@ zone2_smoothie_drop :: proc(t: ^testing.T) {
 			game.tick(s, DT)
 		}
 		s.key_move = 0
-		testing.expectf(t, !ok, "one Hang Tap move (%v off at %v u/s, at %v) doesn't get out", d, cap, ax)
+		// (A full-speed roll off the lip can land on the Smoothie: a stomp,
+		// then Hang Tap N, gets out. It uses the Smoothie, so it counts.)
+		testing.expectf(t, !ok || used, "one Hang Tap move (%v off at %v u/s, at %v) doesn't get out without the Smoothie", d, cap, ax)
 	}
 	for cap in ([]f32{6, 9}) do for up in ([]game.Vec2{{0, -1}, {0.7071, -0.7071}}) {
 		x0, y0 = teach_with(s, "smoothie drop")
