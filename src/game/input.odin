@@ -6,7 +6,8 @@ Touches to actions.
 	       (gestures.is_move_finger) votes; a finger right on top of the ball
 	       doesn't.
 	Swipe  kick (kick.odin).
-	Spin   disc in the air, duck on the ground (physics.odin).
+	Spin   (the retired wiggle, gestures.spin_on) disc in the air, duck on
+	       the ground (physics.odin).
 	Spread two fingers spread apart (zoom in): the same as Spin, tilted
 	       along the line between them as they lift.
 	Drag   a held move thumb pulled down: duck on solid ground, drop through

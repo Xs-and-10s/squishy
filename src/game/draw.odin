@@ -136,6 +136,23 @@ ring :: proc(r: ^sdl.Renderer, ctr: Vec2, rad: f32, col: [4]f32) {
 	sdl.RenderLines(r, &pts[0], N + 1)
 }
 
+// The two-finger spread's sign (the disc): two strokes pushed apart from c
+// along `along` (unit, y down: the disc's tilt), each with an arrowhead.
+// size: half its length, px; grow (0 to 1) animates the spread.
+spread_sign :: proc(r: ^sdl.Renderer, c, along: Vec2, size, w: f32, col: [4]f32, grow: f32 = 1) {
+	inner := size * 0.18
+	outer := inner + (size - inner) * clamp(grow, 0, 1)
+	side := Vec2{-along.y, along.x}
+	head := size * 0.3
+	for sgn in ([2]f32{-1, 1}) {
+		d := along * sgn
+		tip := c + d * outer
+		thick_line(r, c + d * inner, tip, w, col)
+		thick_line(r, tip, tip - d * head + side * head * 0.8, w, col)
+		thick_line(r, tip, tip - d * head - side * head * 0.8, w, col)
+	}
+}
+
 thick_line :: proc(r: ^sdl.Renderer, a, b: Vec2, width: f32, col: [4]f32) {
 	d := linalg.normalize0(b - a)
 	n := Vec2{-d.y, d.x} * width * 0.5

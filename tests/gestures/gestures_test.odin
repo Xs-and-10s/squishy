@@ -14,6 +14,13 @@ new_rec :: proc() -> Rec {
 	return r
 }
 
+// The retired wiggle, turned back on (spin_on) to test how it works.
+wiggle_rec :: proc() -> Rec {
+	r := new_rec()
+	r.cfg.spin_on = true
+	return r
+}
+
 // A straight stroke from a to b over dur seconds, sampled at 120 Hz.
 stroke :: proc(r: ^Rec, id: u64, a, b: g.Vec2, t0, dur: f64, lift := true) -> f64 {
 	g.feed(r, {id = id, phase = .Down, pos = a, time = t0})
@@ -217,7 +224,7 @@ spin_angles :: proc(t: ^testing.T) {
 	}
 	cases := []Case{{0, 0}, {14, 0}, {20, 0}, {30, 45}, {44, 45}, {60, 45}, {75, 90}, {88, 90}, {120, 135}, {136, 135}, {160, 0}, {-12, 0}, {192, 0}}
 	for c in cases {
-		r := new_rec()
+		r := wiggle_rec()
 		wiggle(&r, 1, {200, 400}, c.angle, 30, 4, 0.07)
 		out := g.take(&r)
 		testing.expect_value(t, len(out), 1)
@@ -229,7 +236,7 @@ spin_angles :: proc(t: ^testing.T) {
 
 @(test)
 slow_wiggle_is_not_a_spin :: proc(t: ^testing.T) {
-	r := new_rec()
+	r := wiggle_rec()
 	wiggle(&r, 1, {200, 400}, 0, 30, 3, 2.0) // legs far slower than spin_window: too slow
 	for o in g.take(&r) do testing.expect(t, o.kind != .Spin, "no spin")
 }
@@ -343,7 +350,7 @@ slide_after_swipe_steers :: proc(t: ^testing.T) {
 // is nothing (not a swipe, not a spin).
 @(test)
 wiggle_off_the_band_is_nothing :: proc(t: ^testing.T) {
-	r := new_rec()
+	r := wiggle_rec()
 	wiggle(&r, 1, {200, 400}, 0, 30, 3, 0.07, band = false)
 	testing.expect_value(t, len(g.take(&r)), 0)
 }
@@ -352,7 +359,7 @@ wiggle_off_the_band_is_nothing :: proc(t: ^testing.T) {
 // finger rested on the column for half a second, is a disc.
 @(test)
 band_wiggle_after_a_rest :: proc(t: ^testing.T) {
-	r := new_rec()
+	r := wiggle_rec()
 	g.feed(&r, {id = 1, phase = .Down, pos = {200, 400}, time = 0})
 	g.set_charge(&r, 1)
 	tt := 0.5

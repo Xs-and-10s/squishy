@@ -102,7 +102,7 @@ Level :: struct {
 	pass_at: f64, // frame_time of the last one (its star burst)
 	fixed:   bool, // placed by hand (tests: one chunk between a start and a goal), not from the seed
 	disc_at: Vec2, // the disc pickup (0: none in this level)
-	has_disc: bool, // picked up: the wiggle makes the disc (until then, in a level, it doesn't)
+	has_disc: bool, // picked up: the spread makes the disc (until then, in a level, it doesn't)
 	disc_got_at: f64, // frame_time it was picked up (the banner)
 	show: Show, // the disc's show, after the pickup (show.odin)
 	// The Lollipops' race start (goal_sync): the turn's clock, synced to
@@ -575,8 +575,8 @@ CHUNKS := [?]Chunk {
 		c.s.level.disc_at = cb_point(c, {11, -1.3})
 		cb_wind(c, {8, -26, 6, 26}, {0, -11})
 	}},
-	// [16 duck] A tall wall: climb over it (wall jumps), or duck (a wiggle on
-	// the ground) and slide through the crawlway at its foot (0.7 u): the
+	// [16 duck] A tall wall: climb over it (wall jumps), or duck (pull the move
+	// thumb down, or spread on the ground) and slide through the crawlway at its foot (0.7 u): the
 	// shortcut.
 	{name = "crawl wall", kind = .Lesson, zone = .Cliffs, w = 28, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 28, 0)
@@ -1583,8 +1583,8 @@ disc_unlocked :: proc(s: ^State) -> bool {
 }
 
 // The pickup: Squishy's own disc form, floating over its stone, turning
-// like a coin, in his colours, with a soft glow. Its sign: a wiggle (the
-// gesture that makes it) traced under it.
+// like a coin, in his colours, with a soft glow. Its sign: the two-finger
+// spread (the gesture that makes it), pulsing under it.
 draw_disc_pickup :: proc(r: ^sdl.Renderer, s: ^State) {
 	lv := &s.level
 	if !lv.on || lv.disc_at == {} || lv.has_disc do return
@@ -1598,16 +1598,9 @@ draw_disc_pickup :: proc(r: ^sdl.Renderer, s: ^State) {
 	soft_ellipse(r, c, {1.3 * k, 0}, {0, 1.3 * k}, {0.6, 0.85, 1, 0.22}, {0.6, 0.85, 1, 0})
 	wx := max(abs(math.cos(t * 1.8)), 0.12)
 	soft_ellipse(r, c, {0.75 * k * wx, 0}, {0, 0.22 * k}, lt.color_rim, lt.color_core)
-	// The wiggle: a little zigzag under it, side to side.
-	N :: 6
-	prev: Vec2
-	for i in 0 ..= N {
-		x := (f32(i) / N - 0.5) * 1.2
-		y: f32 = 0.55 + (i % 2 == 0 ? -0.08 : 0.08)
-		p := world_to_px(s, lv.disc_at + {x, y})
-		if i > 0 do thick_line(r, prev, p, max(0.06 * k, thin_line(s)), {0.7, 0.9, 1, 0.55 + 0.25 * math.sin(t * 5)})
-		prev = p
-	}
+	// The spread: two arrows pushed apart under it, side to side, again and again.
+	grow := min(math.mod(t, 1.4) / 0.6, 1)
+	spread_sign(r, world_to_px(s, lv.disc_at + {0, 0.6}), {1, 0}, 0.65 * k, max(0.06 * k, thin_line(s)), {0.7, 0.9, 1, 0.55 + 0.25 * math.sin(t * 5)}, grow)
 }
 
 // The shrine: a ring of stone doorways (the checkpoint's, in a circle),

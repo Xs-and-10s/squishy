@@ -121,11 +121,11 @@ band on the overlay) doesn't move you. Touching it:
   (20, a full jump). Tap and lift
   first, or keep the finger down and swipe from it.
 - **from disc form**: the same hang tap, and Squishy stays a disc through
-  the slow motion; a wiggle re-tilts (and ends the hang), a swipe is the
-  hang move as a ball. During a hang a wiggle anywhere counts
-  (`disc.hang_any_wiggle`), not only from the column. Going disc (or re-tilting) inside a wind zone gives
+  the slow motion; a spread re-tilts (and ends the hang), a swipe is the
+  hang move as a ball. (The retired wiggle counted anywhere during a hang,
+  `disc.hang_any_wiggle`.) Going disc (or re-tilting) inside a wind zone gives
   the hang tap back (`disc.wind_refreshes_hang`), so flights chain there:
-  sail the sidewind disc\, hang tap over the updraft, wiggle disc-, ride
+  sail the sidewind disc\, hang tap over the updraft, spread disc-, ride
   up. Only in wind, or hang jump + disc would fly forever.
 - **on the ground: dash charge.** The same star grows while it charges (no
   slow motion), and the dash launches like a hang move: a burst at full
@@ -219,7 +219,42 @@ Details:
   jump and hang come back (`double_jump_attacks`).
 - Spiked enemies only take kicks (two); everything else bumps you off.
 
-## Disc: spin (the pizza-dough wiggle)
+## Disc: the two-finger spread
+
+Mark tried it on 2026-12-18 ("better than the wiggle") and it replaced the wiggle.
+
+Put two fingers down together (within `spread_window`, 0.25 s) and spread
+them apart, like zooming in, anywhere on the screen. Once their gap has grown
+`spread_start_pt` (12 pt), each finger moving at least `spread_each_pt`
+(3 pt) away from the other, they're a pair: from then on neither rolls the
+ball, kicks, jumps, wiggles, starts a hang tap or charges a dash. When the
+first of the two lifts, a gap grown by `spread_pt` (40 pt) or more makes the
+disc (a duck on the ground), tilted along the line between
+the two fingers right then, snapped to the same four tilts as the table
+below: level = disc-, upright = disc|, right finger lower = disc\, left
+finger lower = disc/. Turning the fingers while spreading is fine: only
+the end line counts. A pinch (zoom out) or too small a spread makes no disc.
+`spread_pt` 0 turns it off. The TUN panel's SPREAD page has the numbers.
+A held move thumb plus a swipe from the other thumb is never a spread: the
+thumbs didn't land together, or only one of them moved away. On desktop a
+right-drag spreads two fingers out from where it pressed.
+
+The line between the two fingers (or the retired wiggle's axis) locks the
+disc's tilt to the nearest of four, each owning a 45° sector (so anything
+within 22.5° of level is flat):
+
+| Fingers' line (within 22.5°) | Tilt               | Flies like                                   |
+|------------------------|--------------------|----------------------------------------------------|
+| level                  | flat               | floats, keeps its speed; sails up an updraft       |
+| diagonal down-right    | 45° down-right     | a fast dive along the slope, to the right          |
+| diagonal down-left     | 45° down-left      | the same, to the left                              |
+| vertical               | vertical (on edge) | drops like a knife, sideways drift killed          |
+
+### The wiggle (retired 2026-12-18)
+
+`gestures.spin_on` false turns it off. Its code is kept, and so are its tests, which turn it back on. With it off,
+a column swipe no longer waits (it fires at `swipe_early`, 40 pt, like any other,
+not at `band_swipe_early`, and not on the lift on the ground). Before it was retired:
 
 Put a finger on **Squishy's column** (the neutral band), then wiggle it
 quickly there and back, an ellipse that's almost a line: one reversal
@@ -236,34 +271,6 @@ as a wiggle on lift. A single flick
 from the band, with no wiggle back, stays a swipe (the hang moves, or the
 ground dash). So that a wiggle has room, a swipe from the band fires early
 only after `band_swipe_early` (70 pt), or on lift.
-
-The wiggle's angle locks the disc's tilt to the nearest of four, each
-owning a 45° sector (so anything within 22.5° of level is flat):
-
-| Wiggle along (within 22.5°) | Tilt               | Flies like                                   |
-|------------------------|--------------------|----------------------------------------------------|
-| level                  | flat               | floats, keeps its speed; sails up an updraft       |
-| diagonal down-right    | 45° down-right     | a fast dive along the slope, to the right          |
-| diagonal down-left     | 45° down-left      | the same, to the left                              |
-| vertical               | vertical (on edge) | drops like a knife, sideways drift killed          |
-
-### Or: the two-finger spread (trial, Mark 2026-12-18)
-
-Put two fingers down together (within `spread_window`, 0.25 s) and spread
-them apart, like zooming in, anywhere on the screen. Once their gap has grown
-`spread_start_pt` (12 pt), each finger moving at least `spread_each_pt`
-(3 pt) away from the other, they're a pair: from then on neither rolls the
-ball, kicks, jumps, wiggles, starts a hang tap or charges a dash. When the
-first of the two lifts, a gap grown by `spread_pt` (40 pt) or more makes the
-disc (a duck on the ground, like the wiggle), tilted along the line between
-the two fingers right then, snapped to the same four tilts as the table
-below: level = disc-, upright = disc|, right finger lower = disc\, left
-finger lower = disc/. Turning the fingers while spreading is fine: only
-the end line counts. A pinch (zoom out) or too small a spread makes no disc.
-`spread_pt` 0 turns it off. The TUN panel's SPREAD page has the numbers.
-A held move thumb plus a swipe from the other thumb is never a spread: the
-thumbs didn't land together, or only one of them moved away. On desktop a
-right-drag spreads two fingers out from where it pressed.
 
 The disc is a flat plate: air across its face is resisted hard
 (`disc.normal_drag`), along its edge barely (`disc.plane_drag`), and some of
@@ -1039,8 +1046,8 @@ and on the goal banner.
   stone doorways (the checkpoint's, in a circle) seen from the side. Roll
   in through the left doorway and out the right; the middle doorway faces
   you, and through it the disc floats over an altar, turning, with a
-  wiggle traced under it. In a level the
-  wiggle makes no disc in the air until you roll through it (a duck on
+  the two-finger spread pulsing under it. In a level the
+  spread makes no disc in the air until you roll through it (a duck on
   the ground still works); then DISC! / WIGGLE IN THE AIR shows. Each new
   run (and RESTART) takes it back. The sandbox, the title and a level with
   no shrine have it always. Cliffs chunks: ledge hop, spring tower (two
@@ -1171,6 +1178,6 @@ and on the goal banner.
 
 Two fallback teaching aids on the main run, to try out and then keep some, all or none of.
 
-- **Move murals.** A stone tablet in the background just before a teach spot, with pictograms and no words. A circle is Squishy, a dot is a touch, an arrow is a swipe (a doubled arrow is the double jump), a zigzag is a wiggle, rings are slow-mo (Hang Tap), a bolt is Shock, and a dot between panels means "then". There are 15 of them, from the plank room to the sealed grotto. The shrine well has none, because its disc show already teaches the disc.
+- **Move murals.** A stone tablet in the background just before a teach spot, with pictograms and no words. A circle is Squishy, a dot is a touch, an arrow is a swipe (a doubled arrow is the double jump), two arrows pushed apart is the spread (the disc), rings are slow-mo (Hang Tap), a bolt is Shock, and a dot between panels means "then". There are 15 of them, from the plank room to the sealed grotto. The shrine well has none, because its disc show already teaches the disc.
 - **Ghost demo.** After `logic.ghost_fails` (3) splats at a teach spot, or `logic.ghost_idle` (10) s spent at one, a see-through Squishy acts out the move from the spot's start, with a touch ripple where the finger goes. It loops while you're at that spot. It's recorded by running the real game on a copy of the state, so it always shows a solve that works. The smoothie drop and the sealed grotto have murals only, with no ghost.
 - **TCH** (debug row, right of ZON) cycles through: both on, murals only, ghost only, and none. The toggles are `logic.murals` and `logic.ghost`.

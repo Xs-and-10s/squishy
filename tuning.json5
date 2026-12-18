@@ -92,7 +92,10 @@
     spent_slides: true,   // after a swipe fires, keep the finger down and slide it sideways:
                           // it's a move finger again (steer a jump in the air)
     chain_pt: 40,         // pt: in water a swipe that keeps going strokes again every this far
-    // Disc = the pizza-dough wiggle, starting on Squishy's column (neutral band).
+    // The pizza-dough wiggle, starting on Squishy's column (neutral band). RETIRED
+    // (Mark, 2026-12-18): the two-finger spread below makes the disc instead.
+    spin_on: false,       // true brings the wiggle back (and the longer/held column swipes
+                          // that left room for it: band_swipe_early, kick.ground_band_waits)
     spin_leg_min: 12,     // pt: each back-and-forth leg of the wiggle
     spin_reversals: 1,    // 1 = there and back is enough (2 = there, back, there)
     spin_window: 0.8,     // s: the whole wiggle within this

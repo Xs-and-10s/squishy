@@ -531,7 +531,7 @@ set_form :: proc(s: ^State, f: Form) {
 	b.form = f
 }
 
-// Spin gesture: in the air, become a disc at the snapped tilt (again: retilt).
+// Spread (or the retired wiggle): in the air, become a disc at the snapped tilt (again: retilt).
 // On the ground, duck. finger is the wiggling touch (0: unknown).
 spin :: proc(s: ^State, angle: f32, finger: u64 = 0) {
 	b := &s.ball
@@ -540,7 +540,7 @@ spin :: proc(s: ^State, angle: f32, finger: u64 = 0) {
 	if b.grounded && b.form != .Disc {
 		if s.tuning.disc.duck_on_ground do set_form(s, .Duck)
 	} else if !disc_unlocked(s) {
-		note_input(s, "wiggle: no disc yet")
+		note_input(s, "disc: not picked up yet")
 		return
 	} else {
 		// A wiggle during a hang ends it (normal time). If the wiggle's own

@@ -19,7 +19,7 @@ import "../gestures"
 Demo_Act :: enum {
 	Swipe,  // a swipe toward deg (y down: 0 E, 90 S, 270 N), len pt (1000 = a full one)
 	Hang,   // a Hang Tap
-	Spin,   // the wiggle, along deg (duck on the ground, disc in the air)
+	Spin,   // the disc gesture (the spread), along deg (duck on the ground, disc in the air)
 	Tap,    // back to a ball
 	Charge, // a finger held on Squishy's column (the dash charge)
 	Lift,   // ...and lifted

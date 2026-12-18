@@ -59,3 +59,10 @@ spread_off_to_one_side_and_on_the_ground :: proc(t: ^testing.T) {
 	testing.expect_value(t, g.ball.form, game.Form.Duck) // like the wiggle: a duck on the ground
 	testing.expect(t, g.ball.charge_finger == 0, "no dash charge left from the column finger")
 }
+
+// The wiggle is retired (gestures.spin_on false); tests of how it worked
+// turn it back on.
+wiggle_on :: proc(s: ^game.State) {
+	s.tuning.gestures.spin_on = true
+	s.recognizer.cfg.spin_on = true
+}
