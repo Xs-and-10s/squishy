@@ -40,6 +40,7 @@ Tuning :: struct {
 	camera_recenter:  f32, // at rest on a floor, it centers the ball again this fast (1/s)
 	camera_catchup:   f32, // the follow is this much faster per u the camera is off its target (1/s/u)
 	camera_follow_y:  f32, // how quickly the camera catches up (1/s), up and down
+	camera_accel_y:   f32, // u/s/s: the most its up-down speed changes (0 = no limit)
 	camera_ground_y:  f32, // on a floor or a wall the ball sits this far down the screen (0 top, 1 bottom)
 	camera_window_top: f32, // in the air the camera holds its height while the ball stays below this...
 	camera_window_bottom: f32, // ...and above this
@@ -516,6 +517,7 @@ DEFAULT_TUNING :: Tuning {
 	camera_recenter  = 2,
 	camera_catchup   = 1.5,
 	camera_follow_y  = 5,
+	camera_accel_y   = 200,
 	camera_ground_y  = 0.6,
 	camera_window_top = 0.3,
 	camera_window_bottom = 0.65,

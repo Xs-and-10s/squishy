@@ -23,6 +23,7 @@ Camera :: struct {
 	has_floor: bool,
 	floor_frac: f32, // how far down the screen the ball sat on that floor (0..1)
 	floor_ball: f32, // the ball's y on that floor (a fall is measured from it)
+	vy:        f32, // u/s: the camera's up-down speed (its changes are capped: camera_accel_y)
 }
 
 camera_reset :: proc(s: ^State, at: Vec2) {
@@ -141,7 +142,17 @@ camera_tick :: proc(s: ^State, dt: f32) {
 	// (The held floor height already allows for the room and the guard:
 	// don't let the room's clamp pull a jump's view up.)
 	ty := max(room(s, view, 1, want), min(want, c.floor_y), lowest)
+	y0 := s.camera.y
 	camera_ease(&s.camera.y, ty, 0, t.camera_follow_y, t.camera_catchup, dt)
+	// The ease's speed jumps when its target does (a landing sets a new
+	// floor, a drop-through or a thump starts a fall): in one frame the view
+	// went from still to 0.4..1.4 u a refresh, a lurch (Mark's hitch report,
+	// 2026-12-18). Its speed eases in and out instead.
+	if a := t.camera_accel_y; a > 0 && dt > 0 {
+		v := (s.camera.y - y0) / dt
+		c.vy += clamp(v - c.vy, -a * dt, a * dt)
+		s.camera.y = y0 + c.vy * dt
+	}
 
 	if s.screen.x <= 0 do return
 	// Last-resort guards. Keep the ball off either side, so the move zone
@@ -152,5 +163,8 @@ camera_tick :: proc(s: ^State, dt: f32) {
 		s.camera.x = clamp(s.camera.x, b.pos.x - reach, b.pos.x + reach)
 	}
 	// ...and off the bottom.
-	s.camera.y = max(s.camera.y, lowest)
+	if s.camera.y < lowest {
+		c.vy = max(c.vy, (lowest - y0) / max(dt, 1e-4))
+		s.camera.y = lowest
+	}
 }

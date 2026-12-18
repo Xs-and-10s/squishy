@@ -18,6 +18,7 @@
   camera_recenter: 2,     // at rest on a floor, it centers the ball again this fast
   camera_catchup: 1.5,    // the follow gets this much faster per u the camera is behind (bursts)
   camera_follow_y: 5,     // how fast the camera catches up up and down
+  camera_accel_y: 200,    // u/s/s: the most its up-down speed changes (eases into moves; no lurch on landings)
   camera_ground_y: 0.6,   // on a floor or a wall the ball sits this far down the screen
   camera_window_top: 0.3, // in the air the camera holds its height (jumps don't bob the screen)
   camera_window_bottom: 0.65, // while the ball stays between these; landing eases to the new floor

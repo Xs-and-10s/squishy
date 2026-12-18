@@ -158,3 +158,39 @@ ghost_recording_budget :: proc(t: ^testing.T) {
 	// aren't optimized; the old pace, 24 steps a tick, cost many times this.)
 	testing.expectf(t, worst < 30, "a frame's recording keeps near its budget (worst %.1f ms)", worst)
 }
+
+// The camera eases into up-and-down moves: a bot jumping through the
+// Meadow (landings, ledges, drops) makes no camera lurch (Mark's report,
+// 2026-12-18: 0.4..1.4 u a refresh at once; camera_accel_y).
+@(test)
+camera_no_lurches :: proc(t: ^testing.T) {
+	s := setup({20, 29.5})
+	defer free(s)
+	s.screen, s.px_per_pt = {1179, 2556}, 3
+	game.start_level(s, game.MAIN_RUN)
+	s.display_hz = 60
+	jt := 0.0
+	for _ in 0 ..< 60 * 30 {
+		s.key_move = 1
+		jt += 1.0 / 60
+		if s.ball.grounded && jt > 0.7 {
+			game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+			jt = 0
+		}
+		hitch_step(s, 1.0 / 60)
+	}
+	testing.expectf(t, s.hitch.counts[.Cam] == 0, "no camera lurches (%v)", s.hitch.counts[.Cam])
+	s.tuning.camera_accel_y = 0 // (the check: without the cap it lurches)
+	game.start_level(s, game.MAIN_RUN)
+	s.hitch = {}
+	for _ in 0 ..< 60 * 30 {
+		s.key_move = 1
+		jt += 1.0 / 60
+		if s.ball.grounded && jt > 0.7 {
+			game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
+			jt = 0
+		}
+		hitch_step(s, 1.0 / 60)
+	}
+	testing.expectf(t, s.hitch.counts[.Cam] > 0, "uncapped, the old lurches (%v)", s.hitch.counts[.Cam])
+}
