@@ -116,6 +116,9 @@
                           // no more rolling, kicks or wiggles from either
     spread_each_pt: 3,    // pt: ...each finger moving at least this far away from the other
     spread_window: 0.25,  // s: the two fingers land within this of each other
+    spread_flat_deg: 35,  // a spread within this many degrees of level is disc- (Mark: the
+                          // most forgiving, near-flat is awkward for a hand); disc| keeps
+                          // 22.5 either side of upright, disc\ and disc/ get what's between
   },
 
   ball: {

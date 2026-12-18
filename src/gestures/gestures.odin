@@ -89,6 +89,7 @@ Config :: struct {
 	spread_start_pt: f32, // pt: grown this much (each finger moving away) they're a pair
 	spread_each_pt:  f32, // pt: ...each finger moving at least this far away from the other
 	spread_window:   f32, // s: the two fingers land within this of each other
+	spread_flat_deg: f32, // a spread within this many degrees of level is disc- (snap_spread; the wiggle's was 22.5)
 }
 
 DEFAULT_CONFIG :: Config {
@@ -119,6 +120,7 @@ DEFAULT_CONFIG :: Config {
 	spread_start_pt = 12,
 	spread_each_pt = 3,
 	spread_window  = 0.25,
+	spread_flat_deg = 35,
 }
 
 Kind :: enum u8 {
@@ -315,6 +317,18 @@ snap_tilt :: proc(angle: f32) -> f32 {
 		}
 	}
 	return best
+}
+
+// Snaps a spread's line (degrees, y down) to a disc tilt like snap_tilt,
+// but flat owns flat_deg either side of level: a near-flat spread is the
+// awkward one for a hand, so it's the most forgiving (Mark, 2026-12-18).
+// Vertical keeps its 22.5° either side; the diagonals get what's between.
+snap_spread :: proc(angle, flat_deg: f32) -> f32 {
+	a := math.mod(angle, 180)
+	if a < 0 do a += 180
+	if min(a, 180 - a) <= flat_deg do return 0
+	if abs(a - 90) <= 22.5 do return 90
+	return a < 90 ? 45 : 135
 }
 
 @(private)

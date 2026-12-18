@@ -429,14 +429,15 @@ only_kind :: proc(t: ^testing.T, out: []g.Gesture, kind: g.Kind, loc := #caller_
 @(test)
 spread_each_tilt :: proc(t: ^testing.T) {
 	// The four tilts, from each finger lifting first, and near the sector edges.
-	cases := [][2]f32{{0, 0}, {45, 45}, {90, 90}, {135, 135}, {180, 0}, {225, 45}, {20, 0}, {30, 45}, {115, 135}, {170, 0}, {300, 135}}
+	cases := [][2]f32{{0, 0}, {45, 45}, {90, 90}, {135, 135}, {180, 0}, {225, 45}, {20, 0}, {33, 0}, {148, 0}, {212, 0}, {40, 45}, {115, 135}, {170, 0}, {300, 135}}
 	for c in cases {
 		for lift in 1 ..= 2 {
 			r := new_rec()
 			spread(&r, {200, 300}, c[0], 30, 110, 0.18, lift)
 			gs, ok := only_kind(t, g.take(&r), .Spread)
 			if !ok do continue
-			testing.expectf(t, g.snap_tilt(gs.angle) == c[1], "spread at %v -> %v (angle %v), want %v", c[0], g.snap_tilt(gs.angle), gs.angle, c[1])
+			got := g.snap_spread(gs.angle, g.DEFAULT_CONFIG.spread_flat_deg)
+			testing.expectf(t, got == c[1], "spread at %v -> %v (angle %v), want %v", c[0], got, gs.angle, c[1])
 			testing.expect(t, gs.finger == u64(lift) && gs.finger2 == u64(3 - lift))
 		}
 	}
@@ -448,7 +449,7 @@ spread_angle_is_the_end_line :: proc(t: ^testing.T) {
 	r := new_rec()
 	spread(&r, {200, 300}, 0, 30, 110, 0.25, 1, 45)
 	gs, ok := only_kind(t, g.take(&r), .Spread)
-	if ok do testing.expect_value(t, g.snap_tilt(gs.angle), f32(45))
+	if ok do testing.expect_value(t, g.snap_spread(gs.angle, 35), f32(45))
 }
 
 @(test)
@@ -524,4 +525,14 @@ two_finger_pan_is_not_a_spread :: proc(t: ^testing.T) {
 		g.feed(&r, {id = 2, phase = .Move, pos = {160 + 80 * k, 300}, time = 0.01 + 0.15 * f64(k)})
 	}
 	for &f in r.fingers do if f.active do testing.expect(t, f.role != .Pair)
+}
+
+@(test)
+spread_flat_is_widest :: proc(t: ^testing.T) {
+	F :: 35
+	for c in ([][2]f32{{0, 0}, {34, 0}, {146, 0}, {-30, 0}, {36, 45}, {67, 45}, {68, 90}, {112, 90}, {113, 135}, {144, 135}}) {
+		testing.expectf(t, g.snap_spread(c[0], F) == c[1], "%v -> %v, want %v", c[0], g.snap_spread(c[0], F), c[1])
+	}
+	// flat_deg 22.5 is the wiggle's even split.
+	for a in 0 ..< 180 do testing.expect_value(t, g.snap_spread(f32(a) + 0.3, 22.5), g.snap_tilt(f32(a) + 0.3))
 }

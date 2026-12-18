@@ -81,7 +81,7 @@ tune_pages :: proc() -> []Tune_Page {
 	@(static) other: [10]Tune_Param
 	@(static) juice: [35]Tune_Param
 	@(static) duck: [7]Tune_Param
-	@(static) spread: [4]Tune_Param
+	@(static) spread: [5]Tune_Param
 	run = {
 		B("roll_accel", 1), B("roll_max", 0.5), B("run_accel", 0.25), B("run_max", 0.5),
 		B("critical_speed", 0.5), B("brake", 5), B("skid", 0.1), B("ground_friction", 2),
@@ -116,7 +116,7 @@ tune_pages :: proc() -> []Tune_Page {
 		D("max_speed", 1), D("air_control", 0.5),
 	}
 	spread = {
-		G("spread_pt", 2, 0), G("spread_start_pt", 1, 2), G("spread_each_pt", 1, 0), G("spread_window", 0.02, 0.02),
+		G("spread_pt", 2, 0), G("spread_start_pt", 1, 2), G("spread_each_pt", 1, 0), G("spread_window", 0.02, 0.02), G("spread_flat_deg", 2.5, 0),
 	}
 	juice = {
 		J("stop", 0.01), J("stop_kill", 0.01), J("stop_hurt", 0.01), J("slow", 0.02), J("slow_scale", 0.05, 0.05),

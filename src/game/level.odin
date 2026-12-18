@@ -1683,7 +1683,8 @@ draw_disc_banner :: proc(r: ^sdl.Renderer, s: ^State) {
 	ts := text_scale(s) * 8
 	y := s.screen.y * 0.28
 	text_mid(r, s, s.screen.x * 0.5, y, "DISC!", 3, {0.75, 0.9, 1, a})
-	text_mid(r, s, s.screen.x * 0.5, y + ts * 3.6, "WIGGLE IN THE AIR", 1.2, {1, 1, 1, a * 0.9})
+	text_mid(r, s, s.screen.x * 0.5, y + ts * 3.6, "STRETCH TWO FINGERS", 1.2, {1, 1, 1, a * 0.9})
+	text_mid(r, s, s.screen.x * 0.5, y + ts * 5.2, "APART IN THE AIR", 1.2, {1, 1, 1, a * 0.9})
 }
 
 // Through the ring: a burst of the Hang Tap's star from Squishy.

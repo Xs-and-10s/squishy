@@ -195,9 +195,10 @@ handle_gesture :: proc(s: ^State, g: gestures.Gesture) {
 		spin(s, g.angle, g.finger)
 	case .Spread:
 		log_event(s, g.kind)
-		note_input(s, "spread %.0f: %s", g.angle, tilt_name(gestures.snap_tilt(g.angle)))
+		tilt := gestures.snap_spread(g.angle, s.tuning.gestures.spread_flat_deg)
+		note_input(s, "spread %.0f: %s", g.angle, tilt_name(tilt))
 		// (If either finger began a hang, the hang is given back, as for a wiggle.)
-		spin(s, g.angle, g.finger2 == s.ball.hang_finger ? g.finger2 : g.finger)
+		spin(s, tilt, g.finger2 == s.ball.hang_finger ? g.finger2 : g.finger)
 	case .Drag:
 		drag_gesture(s, g.dir)
 	case .Tap:
