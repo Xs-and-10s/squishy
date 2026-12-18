@@ -59,6 +59,7 @@ Remains :: struct {
 }
 
 enemy_color :: proc(e: Enemy) -> [4]f32 {
+	if e.flit do return {0.35, 0.85, 0.3, 1}
 	return e.spiked ? [4]f32{0.85, 0.25, 0.3, 1} : [4]f32{0.95, 0.6, 0.2, 1}
 }
 
@@ -82,7 +83,7 @@ hit_bits :: proc(s: ^State, e: Enemy, dir: Vec2) {
 	if d == {} do d = {0, -1}
 	base := math.atan2(d.y, d.x)
 	col := enemy_color(e)
-	rad := s.tuning.enemy.radius
+	rad := enemy_radius(s, e)
 	for i in 0 ..< n {
 		a := base + (spark_rand(i * 7 + int(s.tick)) - 0.5) * 1.6
 		v := Vec2{math.cos(a), math.sin(a)}
@@ -98,7 +99,8 @@ enemy_pop :: proc(s: ^State, e: Enemy, dir: Vec2) {
 	jt := &s.tuning.juice
 	if !jt.on do return
 	buzz(s, .Fruit_Pop)
-	rad := s.tuning.enemy.radius
+	rad := enemy_radius(s, e)
+	juice := e.flit ? [4]f32{0.55, 1, 0.45, 0.9} : juice_color(e.spiked)
 	d := linalg.normalize0(dir)
 	n := int(jt.pop_bits)
 	for i in 0 ..< n {
@@ -106,9 +108,9 @@ enemy_pop :: proc(s: ^State, e: Enemy, dir: Vec2) {
 		v := Vec2{math.cos(a), math.sin(a)}
 		sp := 4 + 5 * spark_rand(i * 13 + int(s.tick) + 1)
 		vel := v * sp + d * 3 + Vec2{0, -4}
-		add_bit(s, {kind = .Juice, pos = e.pos + v * rad * 0.6, vel = vel, life = 0.5 + 0.3 * spark_rand(i * 3 + int(s.tick)), size = 0.07 + 0.07 * spark_rand(i + 17), col = juice_color(e.spiked)})
+		add_bit(s, {kind = .Juice, pos = e.pos + v * rad * 0.6, vel = vel, life = 0.5 + 0.3 * spark_rand(i * 3 + int(s.tick)), size = 0.07 + 0.07 * spark_rand(i + 17), col = juice})
 	}
-	if !jt.corpses do return
+	if !jt.corpses || e.flit do return // (a Flit just bursts: no skin left)
 	rm := &s.remains
 	rm.corpses[rm.corpse_next] = {on = true, spiked = e.spiked, pos = e.pos, vel = e.vel * 0.6 + Vec2{0, -2}, facing = e.facing}
 	rm.corpse_next = (rm.corpse_next + 1) % CORPSE_N

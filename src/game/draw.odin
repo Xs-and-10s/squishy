@@ -314,6 +314,10 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 			draw_fish(r, s, e, p, rad)
 			continue
 		}
+		if e.flit {
+			draw_flit(r, s, e, p, s.tuning.enemy.flit_radius * k)
+			continue
+		}
 		col := enemy_color(e)
 		if e.flash > 0 do col = {1, 1, 1, 1}
 		if e.spiked {
@@ -341,6 +345,53 @@ draw_enemies :: proc(r: ^sdl.Renderer, s: ^State) {
 			disc_fill(r, p + {(f32(i) - f32(e.hp - 1) * 0.5) * rad * 0.5, -rad * 1.7}, rad * 0.12, {1, 1, 1, 0.6})
 		}
 	}
+}
+
+// The Flit: a green dot on four see-through dragonfly wings, two a side,
+// a blur of beats (the front and back pairs out of step), with one big
+// compound eye watching you.
+draw_flit :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
+	t := f32(s.world_time)
+	col := enemy_color(e)
+	if e.flash > 0 do col = {1, 1, 1, 1}
+	wing := [4]f32{0.9, 1, 1, 0.6}
+	vein := [4]f32{0.55, 0.8, 0.75, 0.8}
+	root := p + {0, -rad * 0.35}
+	for pair in 0 ..< 2 {
+		// Front pair (0) longer and higher; back pair lower. They beat out
+		// of step, a quarter beat apart.
+		beat := math.sin(t * 34 + f32(pair) * math.PI * 0.5) * 0.35
+		for side in ([2]f32{-1, 1}) {
+			a := f32(pair == 0 ? 0.75 : -0.1) + beat // up from level: an X of four wings
+			dir := Vec2{side * math.cos(a), -math.sin(a)}
+			ln := rad * (pair == 0 ? 2.6 : 2.2)
+			mid := root + dir * ln * 0.5
+			ellipse_fill(r, mid, ln * 0.5, rad * 0.36, dir, wing)
+			thick_line(r, root, root + dir * ln * 0.92, max(rad * 0.07, thin_line(s)), vein)
+		}
+	}
+	disc_fill(r, p, rad, col)
+	disc_fill(r, p + {-e.facing * rad * 0.25, rad * 0.3}, rad * 0.45, {col.r * 0.8, col.g * 0.8, col.b * 0.8, 1}) // its belly shade
+	eye := p + {e.facing * rad * 0.4, -rad * 0.1}
+	disc_fill(r, eye, rad * 0.38, {0.1, 0.2, 0.15, 1})
+	disc_fill(r, eye + {-rad * 0.1, -rad * 0.12}, rad * 0.12, {0.9, 1, 0.9, 0.9})
+}
+
+// A filled ellipse: half-lengths a along dir, b across.
+ellipse_fill :: proc(r: ^sdl.Renderer, c: Vec2, a, b: f32, dir: Vec2, col: [4]f32) {
+	N :: 14
+	fc := sdl.FColor{col.r, col.g, col.b, col.a}
+	across := Vec2{-dir.y, dir.x}
+	verts: [N + 1]sdl.Vertex
+	idx: [N * 3]i32
+	verts[0] = {position = {c.x, c.y}, color = fc}
+	for i in 0 ..< N {
+		th := f32(i) / N * math.TAU
+		q := c + dir * math.cos(th) * a + across * math.sin(th) * b
+		verts[i + 1] = {position = {q.x, q.y}, color = fc}
+		idx[i * 3], idx[i * 3 + 1], idx[i * 3 + 2] = 0, i32(i + 1), i32((i + 1) % N + 1)
+	}
+	sdl.RenderGeometry(r, nil, &verts[0], N + 1, &idx[0], N * 3)
 }
 
 // Nibbly, the Lake fish: a lime teardrop (it reads against the blue water and the

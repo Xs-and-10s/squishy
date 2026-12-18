@@ -933,9 +933,12 @@ roll-off-and-double-jump skip); a post; the **canyon
 glide** (60 u over, 12 down: only the flat disc's glide); a post; the
 **dash wall** (the dash pit again, walled with breakables: the dash flies
 across and plows through); the **smoothie drop** (under a low roof, a
-Smoothie on a post down a spiked pit, the way on 13 u over it: a Hang Tap
-dash SE into it pops you up and gives the Hang Tap back, then Hang Tap N
-or NE; a jump and a double jump, or one Hang Tap, fall short); a post;
+Flit hovering down a spiked pit (it was a Smoothie on a post), the way on
+12 u over it (13 was too hard): a Hang Tap dash SE into it pops you up and gives the Hang Tap
+back, then Hang Tap N or NE at the top of the pop (one too soon throws
+the pop's rise away; the spot's ghost shows the timing); a jump and a
+double jump, or one Hang Tap, fall short, unless a full-speed roll off
+the lip lands on the Flit); a post;
 the **wind bridge** (a spiked corridor with a sidewind through it: only
 the ride, disc 45 with its downwind side down, crosses; its roof's first
 tile has no spikes, so you can jump off the ledge into the ride or drop
@@ -962,9 +965,10 @@ gate; the **switch drop** (S drop through a plank under a low roof into a
 slick pit; jump into the switch box and its red steps come; up them with
 jumps and double jumps: 17 u, past a critical jump and a double jump); the
 **smoothie ladder** (a ledge under a low roof over a spiked pit, two
-Smoothies on posts down and across: Hang Tap dash SE into the first, its
-pop onto the second (dash or stomp), then a jump off its post and Hang Tap
-N up to the way on, 12.5 u over it); the **storm post** (a checkpoint);
+Flits hovering down and across (they were Smoothies on posts): Hang Tap
+dash SE into the first, its pop onto the second, then Hang Tap N at the
+top of that pop up to the way on, 12.5 u over the second; a Hang Tap dash
+near a Flit bends onto it, `kick.dash_aim`, since a miss is a fall); the **storm post** (a checkpoint);
 the **thump door** (the lid now sits flush on the spring, and the cliff is
 slick and 16 u: thump the plate, then the spring's boost and a Hang Tap N;
 no jumping off the lid, no critical jump); the **spike well** (wall swing:
@@ -1179,5 +1183,5 @@ and on the goal banner.
 Two fallback teaching aids on the main run, to try out and then keep some, all or none of.
 
 - **Move murals.** A stone tablet in the background just before a teach spot, with pictograms and no words. A circle is Squishy, a dot is a touch, an arrow is a swipe (a doubled arrow is the double jump), two arrows pushed apart is the spread (the disc), rings are slow-mo (Hang Tap), a bolt is Shock, and a dot between panels means "then". There are 15 of them, from the plank room to the sealed grotto. The shrine well has none, because its disc show already teaches the disc.
-- **Ghost demo.** After `logic.ghost_fails` (3) splats at a teach spot, or `logic.ghost_idle` (10) s spent at one, a see-through Squishy acts out the move from the spot's start, with a touch ripple where the finger goes. It loops while you're at that spot. It's recorded by running the real game on a copy of the state, so it always shows a solve that works. The smoothie drop and the sealed grotto have murals only, with no ghost.
+- **Ghost demo.** After `logic.ghost_fails` (3) splats at a teach spot, or `logic.ghost_idle` (10) s spent at one, a see-through Squishy acts out the move from the spot's start, with a touch ripple where the finger goes. It loops while you're at that spot. It's recorded by running the real game on a copy of the state, so it always shows a solve that works. The sealed grotto has a mural only, with no ghost.
 - **TCH** (debug row, right of ZON) cycles through: both on, murals only, ghost only, and none. The toggles are `logic.murals` and `logic.ghost`.

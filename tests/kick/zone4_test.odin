@@ -79,12 +79,11 @@ zone4_switch_drop :: proc(t: ^testing.T) {
 	testing.expectf(t, route_bot(s, x0, y0, steps, 20), "up the red steps: on (at %v)", s.ball.pos - {x0, y0})
 }
 
-// The smoothie ladder's route: off the ledge at cap; each Smoothie in
-// turn, a Hang Tap dash SE into it; then (from a pop, or a jump off the
-// post it stood on) Hang Tap up (dir) and over.
-ladder_bot :: proc(s: ^game.State, x0, y0: f32, cap: f32, up: game.Vec2, post := game.LADDER_B, trace := false, secs := f32(12)) -> bool {
+// The smoothie ladder's route: off the ledge at cap; each Flit in turn, a
+// Hang Tap dash SE into it; then, at the top of the last pop, Hang Tap up
+// (dir) and over.
+ladder_bot :: proc(s: ^game.State, x0, y0: f32, cap: f32, up: game.Vec2, trace := false, secs := f32(12)) -> bool {
 	defer s.key_move = 0
-	on_post := false
 	for t := f32(0); t < secs; t += DT {
 		b := &s.ball
 		if past_chunk(s, x0, y0) do return true
@@ -105,15 +104,7 @@ ladder_bot :: proc(s: ^game.State, x0, y0: f32, cap: f32, up: game.Vec2, post :=
 			} else if b.hang_t > 0 && ((abs(ang - 45) < 25 && dist < 4.3) || b.hang_t < 0.1) {
 				game.swipe(s, {0.7071, 0.7071})
 			}
-		} else if !on_post {
-			// Down onto the last one's post.
-			dx := x0 + post.x + 0.5 - b.pos.x
-			s.key_move = abs(dx) > 0.15 ? math.sign(dx) : 0
-			on_post = b.grounded && abs(dx) < 0.3 // (in the middle: a jump off its edge is short)
-		} else if b.grounded {
-			s.key_move = 0
-			game.handle_gesture(s, {kind = .Swipe, dir = {0, -1}, len = 1000})
-		} else {
+		} else if !b.grounded {
 			s.key_move = 1 // (over the top)
 			if b.burst_t <= 0 && b.vel.y > -1 && !b.used_hang {
 				game.start_hang(s)
@@ -127,9 +118,9 @@ ladder_bot :: proc(s: ^game.State, x0, y0: f32, cap: f32, up: game.Vec2, post :=
 }
 
 // [exam: Hang Tap dashes on enemies] The smoothie ladder: the basic bot,
-// and a dash into the first Smoothie alone, don't get there; a dash into
-// the first, its pop onto the second (a dash or a stomp), then a jump off
-// its post and Hang Tap up, do.
+// and a dash into the first Flit alone, don't get there; a dash into the
+// first, its pop onto the second (a dash or a stomp), then Hang Tap up at
+// the top of that pop, do.
 @(test)
 zone4_smoothie_ladder :: proc(t: ^testing.T) {
 	s := setup({20, 29.5})
@@ -141,11 +132,11 @@ zone4_smoothie_ladder :: proc(t: ^testing.T) {
 		testing.expectf(t, ladder_bot(s, x0, y0, cap, {0, -1}, secs = 15), // (at 4 u/s the walk in is slow)
 			 "dash SE into the first, onto the second, Hang Tap N: across (off at %v u/s; at %v)", cap, s.ball.pos - {x0, y0})
 	}
-	// Only the first Smoothie: from its post, a jump and a Hang Tap don't reach.
+	// Only the first Flit: its pop and a Hang Tap don't reach.
 	for cap in ([]f32{6, 9}) do for up in ([]game.Vec2{{0, -1}, {0.7071, -0.7071}, {1, 0}}) {
 		x0, y0 = teach_with(s, "smoothie ladder")
 		for &e in s.enemies do if e.alive && e.pos.x > x0 + game.LADDER_B.x - 1 do e.home, e.alive = {}, false
-		testing.expectf(t, !ladder_bot(s, x0, y0, cap, up, game.LADDER_A), "the first Smoothie only, then Hang Tap %v: short (off at %v u/s)", up, cap)
+		testing.expectf(t, !ladder_bot(s, x0, y0, cap, up), "the first Flit only, then Hang Tap %v: short (off at %v u/s)", up, cap)
 	}
 }
 

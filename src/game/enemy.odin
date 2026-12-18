@@ -29,6 +29,7 @@ Enemy :: struct {
 	saw:        int, // the seesaw it's standing on (+1; 0 none)
 	ground:     bool, // standing on something (a knocked one skids only then)
 	fish:       bool, // a Lake fish (fish_tick): swims after you, can't be hurt
+	flit:       bool, // a Flit (flit_tick): hovers in one spot on dragonfly wings
 	roll:       f32,  // a frozen fish rolls belly-up: 0 upright → 1 belly-up (deaths.odin; drawing)
 	aim:        bool, // a stomp aim spot (the smoothie ladder): a near-miss fall is drawn onto it (kick.stomp_aim)
 	popped:     bool, // slid under and popped up (kick.slide_pop): the next hit before it lands does 1 extra HP
@@ -66,6 +67,10 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 		e.contact_cd = max(e.contact_cd - dt, 0)
 		if e.fish {
 			fish_tick(s, &e, dt)
+			continue
+		}
+		if e.flit {
+			flit_tick(s, &e, dt)
 			continue
 		}
 
@@ -109,6 +114,26 @@ enemies_tick :: proc(s: ^State, dt: f32) {
 	}
 }
 
+// An enemy's body: a Flit's is smaller than the walkers'.
+enemy_radius :: proc(s: ^State, e: Enemy) -> f32 {
+	return e.flit ? s.tuning.enemy.flit_radius : s.tuning.enemy.radius
+}
+
+// The Flit (Mark's, 2026-12-18): a green dot on four dragonfly wings,
+// slightly smaller than Squishy, hovering in one spot (no gravity, no
+// pacing; later ones may fly a pattern). It takes hits like a Smoothie and
+// gives the same pops (a stomp, a down dash, a kick); touching it
+// otherwise hurts. Knocked by a hit that doesn't finish it, it eases back.
+flit_tick :: proc(s: ^State, e: ^Enemy, dt: f32) {
+	et := &s.tuning.enemy
+	want := e.home + {0, math.sin(f32(s.world_time) * 2.6 + e.home.x) * et.flit_bob}
+	e.vel *= 1 - min(4 * dt, 1)
+	e.pos += e.vel * dt
+	e.pos += (want - e.pos) * min(et.flit_home * dt, 1)
+	if s.ball.pos.x != e.pos.x do e.facing = math.sign(s.ball.pos.x - e.pos.x) // (it watches you)
+	touch_enemy(s, e)
+}
+
 enemy_max_hp :: proc(s: ^State, e: ^Enemy) -> int {
 	return max(e.spiked ? s.tuning.enemy.hp_spiked : s.tuning.enemy.hp_plain, 1)
 }
@@ -140,7 +165,7 @@ touch_enemy :: proc(s: ^State, e: ^Enemy) {
 	bt := &s.tuning.ball
 	v := b.pos - e.pos
 	d := linalg.length(v)
-	if d >= ball_radius(s) + s.tuning.enemy.radius || d < 1e-5 do return
+	if d >= ball_radius(s) + enemy_radius(s, e^) || d < 1e-5 do return
 	n := v / d
 	if e.contact_cd > 0 do return
 	if e.fish && e.stun > 0 do return // frozen: swim past it
@@ -380,7 +405,7 @@ stomp_magnet :: proc(s: ^State, dt: f32) {
 		if !e.alive || !e.aim || e.spiked || e.fish do continue
 		dy := e.pos.y - b.pos.y
 		if dy <= 0 || dy > 3 do continue
-		if abs(e.pos.x - b.pos.x) > ball_radius(s) + s.tuning.enemy.radius + reach do continue
+		if abs(e.pos.x - b.pos.x) > ball_radius(s) + enemy_radius(s, e) + reach do continue
 		if best == nil || abs(e.pos.x - b.pos.x) < abs(best.pos.x - b.pos.x) do best = &e
 	}
 	if best == nil do return

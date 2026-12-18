@@ -163,7 +163,7 @@
   kick: {
     reach: 0.6,           // u from the ball's surface to a wall/floor/ceiling ("touching")
     enemy_reach: 1.3,     // u from the ball's surface to an enemy's
-    dash_aim: 30,         // deg: a Hang Tap dash (E/W/SE/SW) with a boss piece this close to its line bends onto it (0 = off)...
+    dash_aim: 30,         // deg: a Hang Tap dash (E/W/SE/SW) with a boss piece or a Flit this close to its line bends onto it (0 = off)...
     dash_aim_reach: 6,    // ...within this many u (0 = off)
     stomp_aim: 0.8,       // u: in the smoothie ladder, a near-miss fall onto a Smoothie (this far past its edge) is drawn onto it (0 = off)
     cone: 50,             // deg: an enemy this far off the swipe still gets kicked
@@ -346,6 +346,12 @@
     fish_turn: 2.5,       // 1/s: how quickly it turns toward you (low: it overshoots)
     fish_home: 1.5,       // u/s it drifts home once you're out of its water
     fish_stun: 7,         // s the Shock freezes it
+    // The Flit (green): a dot on four dragonfly wings, hovering in one spot.
+    // Kick it, stomp it or dash into it: it pops like a Smoothie. Touching
+    // it otherwise hurts.
+    flit_radius: 0.4,     // u (Squishy is 0.45)
+    flit_bob: 0.12,       // u it bobs as it hovers
+    flit_home: 6,         // 1/s: a knocked one eases back to its spot this fast
   },
 
   // The goo (src/game/metaball.odin). Colours are [r, g, b, a], 0 to 1.
