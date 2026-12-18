@@ -62,6 +62,10 @@ Sound_Bed :: struct {
 	shock:    f32, // 0..1: the shock charging (a rising electric buzz)
 	crystal:  f32, // 0..1: shock crystals nearby humming with it (a glassy ring)
 	vortex:   f32, // 0..1: a vortex close by (a churning swirl; 1 caught in its eye)
+	hatch:    f32, // 0..1: a hatch close by (its hum: voo-voo-voom, pushing with its leaves)...
+	hatch_rate: f32, // ...its cycles a s (as the world runs: slow in a Hang Tap)...
+	hatch_frac: f32, // ...where it is in its cycle now...
+	hatch_on:   f32, // ...and how much of it it's shut
 	music:    f32, // 0..1: the music's level (it fades slowly: music.odin)...
 	tune:     f32, // ...and which tune (an id: tune_song; changes only once faded out)
 	tempo:    f32, // the music's speed, times (0: 1; the hurry-up)
@@ -83,6 +87,7 @@ Synth :: struct {
 	shock_ph, shock_am, shock_y, shock_hp, shock_sz: f32,
 	crystal_ph, crystal_ph2, crystal_beat: f32,
 	vortex_ph, vortex_y, vortex_y2: f32,
+	hatch_ph, hatch_env, hatch_s1, hatch_s2, hatch_y, hatch_arc, hatch_hp: f32,
 	rain_y, rain_y2, drop_env, drop_f, drop_ph: f32,
 	music:    Music,
 	// Master.
@@ -198,6 +203,7 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 		n.shock += (b.shock - n.shock) * min(ease * 4, 1) // (snappy: it stops when you let go)
 		n.crystal += (b.crystal - n.crystal) * ease
 		n.vortex += (b.vortex - n.vortex) * ease
+		n.hatch += (b.hatch - n.hatch) * ease
 		// The music fades over ~1.5 s, and to silence first when the tune changes.
 		want_music := int(b.tune) == sy.music.playing ? b.music : 0
 		if b.music_fade > 0 {
@@ -309,6 +315,42 @@ synth_render :: proc(sy: ^Synth, out: []f32) {
 			sy.vortex_y += lp_k(220 + 260 * n.vortex + 120 * w) * (noise(sy) - sy.vortex_y)
 			sy.vortex_y2 += lp_k(90) * (sy.vortex_y - sy.vortex_y2)
 			mix += ((sy.vortex_y - sy.vortex_y2) * 1.6 * (0.55 + 0.45 * w) + sy.vortex_y2 * 0.8) * n.vortex * 0.5
+		}
+
+		// A hatch: a deep hum that swells with each push of its leaves and
+		// drops away while it's open (voo-voo-voo-voom), the voice opening up
+		// as it pushes, and an electric crackle at each push's peak. It
+		// runs on the hatch's own clock: a fast thrum in real time, one
+		// slow voom per opening in a Hang Tap.
+		if n.hatch > 0.001 {
+			was := sy.hatch_ph
+			sy.hatch_ph += b.hatch_rate * dt
+			d := b.hatch_frac - sy.hatch_ph
+			d -= math.floor(d + 0.5)
+			sy.hatch_ph += d * lp_k(6) // (kept on the game's clock)
+			sy.hatch_ph -= math.floor(sy.hatch_ph)
+			on := max(b.hatch_on, 0.01)
+			e: f32 = 0
+			if sy.hatch_ph < on {
+				q := math.sin(math.PI * sy.hatch_ph / on)
+				e = q * q
+			}
+			sy.hatch_env += (e - sy.hatch_env) * lp_k(40)
+			env := sy.hatch_env
+			f0 := 52 * (1 + 0.12 * env)
+			sy.hatch_s1 += f0 * dt
+			sy.hatch_s1 -= math.floor(sy.hatch_s1)
+			sy.hatch_s2 += f0 * 1.5 * dt
+			sy.hatch_s2 -= math.floor(sy.hatch_s2)
+			raw := (2 * sy.hatch_s1 - 1) + 0.6 * (2 * sy.hatch_s2 - 1)
+			sy.hatch_y += lp_k(160 + 640 * env) * (raw - sy.hatch_y)
+			mix += sy.hatch_y * (0.12 + 0.88 * env) * 0.4 * n.hatch
+			if was < on * 0.5 && sy.hatch_ph >= on * 0.5 do sy.hatch_arc = 1
+			sy.hatch_arc *= 1 - lp_k(18)
+			z := noise(sy)
+			sy.hatch_hp += lp_k(2500) * (z - sy.hatch_hp)
+			gate: f32 = abs(noise(sy)) > 0.75 ? 1 : 0.15
+			mix += (z - sy.hatch_hp) * sy.hatch_arc * gate * 0.2 * n.hatch
 		}
 
 		// A gate on the move: a low grinding rumble.

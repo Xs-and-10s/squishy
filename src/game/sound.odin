@@ -79,6 +79,17 @@ sound_tick :: proc(s: ^State) {
 		}
 		if b.vortex > 0 do bed.vortex = 1
 	}
+	// A hatch's hum: loudest under it.
+	for k in s.room.blocks[:s.room.block_n] {
+		if !is_hatch(k) do continue
+		d := linalg.length(closest_point(k.rect, b.pos) - b.pos)
+		lv := clamp(1 - d / HATCH_HEAR, 0, 1)
+		if lv <= bed.hatch do continue
+		bed.hatch = lv
+		bed.hatch_rate = world_scale(s) / max(k.mover.period, 0.1)
+		bed.hatch_frac = ghost_frac(k, f32(s.world_time))
+		bed.hatch_on = k.on_frac
+	}
 	// Rain: loudest in it, fading out with distance (from where you are).
 	for k in s.room.blocks[:s.room.block_n] {
 		if k.kind != .Storm || k.t <= 0 do continue
@@ -101,6 +112,7 @@ sound_tick :: proc(s: ^State) {
 	}
 }
 
+HATCH_HEAR :: 12 // u: a hatch's hum carries this far
 CRYSTAL_HEAR :: 14 // u: shock crystals this near hum along with a charging Shock
 
 // An event's sound: a few voices.
@@ -365,6 +377,11 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 		v(sy, {wave = .Sine, f0 = 420, f1 = 1100, dur = 0.09, gain = 0.3, attack = 0.002})
 		v(sy, {wave = .Triangle, f0 = 1320, f1 = 1250, dur = 0.07, gain = 0.12, delay = 0.03})
 		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.04, gain = 0.2, lp = 3000, attack = 0.001})
+	case .Hatch_Bonk:
+		// thwup: a soft, springy slap, the air shoved back down.
+		v(sy, {wave = .Sine, f0 = 190, f1 = 70, dur = 0.12, gain = 0.3 + 0.25 * k, attack = 0.002})
+		v(sy, {wave = .Saw, f0 = 140, f1 = 60, dur = 0.1, gain = 0.15, lp = 700})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.12, gain = 0.25, lp = 900, attack = 0.004, curve = 2})
 	case .Vortex_Caught:
 		// Swallowed: a deep gulp sliding down and a rush of churning water.
 		v(sy, {wave = .Sine, f0 = 300, f1 = 70, dur = 0.3, gain = 0.4, wobble = 0.15, wobble_hz = 9})
