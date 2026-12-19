@@ -41,6 +41,7 @@ Song :: struct {
 	calypso:    bool, // bongos, conga and a shaker (CALYPSO) instead of the hat
 	melody:     [32]i8, // semitones from the root, a sixteenth each (R: rest)
 	bass_line:  [32]i8,
+	b_bass:     [32]i8, // parts B, B' and B'': a bass line of their own (if set; a variation as the song builds)
 	harmony:    [32]i8, // part B's second voice (a soft sine; a pan's ring if the lead's a pan)
 	form:       [6]Form_Part, // (all zero: plain A, looped)
 	b_shift:    i8,  // part B: the tune and bass up this many semitones (a key change)
@@ -565,7 +566,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// bass line's passing G# held there sounded major, Mark).
 				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := closing ? tune.close_bass[s] : e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
+			} else if n := closing ? tune.close_bass[s] : e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : (part == .B || part == .Bp || part == .Bpp) && tune.b_bass != {} ? tune.b_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
