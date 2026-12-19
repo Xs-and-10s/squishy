@@ -326,6 +326,13 @@ main :: proc() {
 			for p in strings.split(a, ",") do game.TUNES[z].clank_off += {p == "A" ? .A : p == "B" ? .B : p == "P" ? .Bp : .E}
 		}
 		if os.get_env("GRIT", context.temp_allocator) != "" do game.TUNES[z].bass_grit = true
+		for name in ([]string{"C_BASS", "C_BASS2"}) {
+			// (trials: the quiet part's four half-bar bass notes, "a,b,c,d"; C_BASS2: C''s)
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			line := name == "C_BASS" ? &game.TUNES[z].c_bass : &game.TUNES[z].c_bass2
+			for f, i in strings.split(a, ",") { v, _ := strconv.parse_int(strings.trim_space(f)); line[i] = i8(v) }
+		}
 		if v, ok := strconv.parse_f32(os.get_env("LEAD_DECAY", context.temp_allocator)); ok do game.TUNES[z].lead_decay = v
 		if v, ok := strconv.parse_f32(os.get_env("LEAD_LP", context.temp_allocator)); ok do game.TUNES[z].lead_lp = v
 		if v, ok := strconv.parse_f32(os.get_env("LEAD_LVL", context.temp_allocator)); ok do game.TUNES[z].lead_lvl = v

@@ -62,6 +62,7 @@ Song :: struct {
 	c_resolve:  i8,     // the answers' last word: this note on the echo voice on the downbeat after C (the tune's restart), ringing lift_land (0: none)
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
 	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
+	c_bass2:    [4]i8, // part C'': its own half-bar bass notes, if set (else c_bass)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
 	alt_melody: [32]i8, // parts A, B, B' and B'': the tune's answer, on every second loop (if set), so the 2-bar hook becomes a 4-bar tune
 	bp_melody:  [32]i8, // part B': a bridge tune of its own (in B''s key), if set; else the tune's
@@ -574,7 +575,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
 				// bass line's passing G# held there sounded major, Mark).
-				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
+				n := part == .Cpp && tune.c_bass2 != {} ? tune.c_bass2[s / 8] : tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			} else if n := closing ? tune.close_bass[s] : e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : (part == .B || part == .Bp || part == .Bpp) && tune.b_bass != {} ? tune.b_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
