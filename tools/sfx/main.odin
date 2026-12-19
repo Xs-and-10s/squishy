@@ -244,6 +244,7 @@ main :: proc() {
 		if v, ok := strconv.parse_int(os.get_env("B_SHIFT", context.temp_allocator)); ok do game.TUNES[z].b_shift = i8(v)
 		if os.get_env("KICK", context.temp_allocator) != "" do game.TUNES[z].kick = true
 		if os.get_env("STOP", context.temp_allocator) != "" do game.TUNES[z].stop = true
+		if v, ok := strconv.parse_f32(os.get_env("E_ECHO", context.temp_allocator)); ok do game.TUNES[z].e_echo = v
 		for name in ([]string{"E_MELODY", "E_BASS", "E_HARM", "E_MELODY2", "E_BASS2", "E_HARM2"}) {
 			// (trials: a bridge, part E, in the root's key)
 			a := os.get_env(name, context.temp_allocator)

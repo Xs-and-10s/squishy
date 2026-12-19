@@ -82,6 +82,7 @@ Song :: struct {
 	e_bass:     [32]i8,
 	e_harm:     [32]i8,
 	e_comp:     [4][3]i8,
+	e_echo:     f32,    // part E: the echo voice's level (of its usual; 0: as usual), so the counter-line stays under the bridge's tune
 	e_melody2:  [32]i8, // part E from its second loop on: a tune, bass and harmony of its own (if set), heading into the next part
 	e_bass2:    [32]i8,
 	e_harm2:    [32]i8,
@@ -313,6 +314,7 @@ Music :: struct {
 	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
 	// line, then eases there over HURRY_RAMP bars.
 	lifted:     bool, // the echo's on (lift_echo)
+	echo_dim:   f32,  // the echo's level in the bridge (Song.e_echo; 1 elsewhere)
 	stopped:    bool, // in the stop before the hook (Song.stop)
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
@@ -412,6 +414,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			lift := (part == .B && m.loop >= int(tune.b_lift)) || part == .Bp || part == .Bpp || part == .E
 			ep := part == .E
 			e2 := ep && m.loop >= 1 && tune.e_melody2 != {} // (the bridge's second half)
+			m.echo_dim = ep && tune.e_echo > 0 ? tune.e_echo : 1
 			cc := part == .C || part == .Cp || part == .Cpp
 			{
 				// The stop: the form's last beat, before it comes round to the hook.
@@ -601,7 +604,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_ph -= math.floor(m.echo_ph)
 		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(NOTE_EDGE)
-		out += m.echo_y * m.echo_g * 0.12 * (m.echo_lvl > 0 ? m.echo_lvl : 1)
+		out += m.echo_y * m.echo_g * 0.12 * (m.echo_lvl > 0 ? m.echo_lvl : 1) * (m.echo_dim > 0 ? m.echo_dim : 1)
 		m.echo_env *= 1 - dt / max(m.landing ? tune.lift_land : tune.lead_decay * ((tune.lift_bells && m.lifted) || (m.echo_lvl > 0 && m.echo_lvl != 1) ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.ring_env > 0.001 {
