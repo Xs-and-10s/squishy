@@ -223,7 +223,7 @@ main :: proc() {
 		if os.args[5] != "-" {
 			game.TUNES[z].form = {}
 			for part, i in strings.split(os.args[5], ",") {
-				p: game.Part = part[0] == 'B' ? .B : part[0] == 'P' ? .Bp : part[0] == 'C' ? .C : part[0] == 'D' ? .D : .A // (P: B'; D: the mode turn)
+				p: game.Part = part[0] == 'B' ? .B : part[0] == 'P' ? .Bp : part[0] == 'Q' ? .Bpp : part[0] == 'E' ? .E : part[0] == 'C' ? .C : part[0] == 'D' ? .D : .A // (P: B'; Q: B''; E: the bridge; D: the mode turn)
 				n, _ := strconv.parse_int(part[1:])
 				game.TUNES[z].form[i] = {p, u8(n)}
 			}
@@ -269,6 +269,23 @@ main :: proc() {
 		if os.get_env("LIFT_BELLS", context.temp_allocator) != "" do game.TUNES[z].lift_bells = true
 		if v, ok := strconv.parse_f32(os.get_env("LIFT_LAND", context.temp_allocator)); ok do game.TUNES[z].lift_land = v
 		if os.get_env("LAND_EARLY", context.temp_allocator) != "" do game.TUNES[z].land_early = true // (the last bell itself rings out)
+		if os.get_env("COMP", context.temp_allocator) != "" do game.TUNES[z].comp = {{-9, -5, -2}, {-7, -4, 0}, {-9, -5, -2}, {-10, -7, -2}} // (trial: Cm7 Fm Cm7 Bb/D strums)
+		if os.get_env("B_KICK", context.temp_allocator) != "" do game.TUNES[z].b_kick = true
+		if v, ok := strconv.parse_int(os.get_env("B_LIFT", context.temp_allocator)); ok do game.TUNES[z].b_lift = u8(v) // (the strums/kick/counter from this loop of B)
+		if os.get_env("COUNTER", context.temp_allocator) != "" {
+			// (trial: a tenor pan's rolled counter-melody, G Ab G Eb D F)
+			R :: game.R
+			game.TUNES[z].counter = {19, R, R, R, R, R, R, R, 20, R, R, R, R, R, 19, R, 15, R, R, R, R, R, R, R, 14, R, R, R, 17, R, R, R}
+		}
+		if os.get_env("BRIDGE", context.temp_allocator) != "" {
+			// (trial: an Eb major bridge, Eb Ab | Bb Eb)
+			R :: game.R
+			tu := &game.TUNES[z]
+			tu.e_melody = {7, R, R, 10, R, 12, 10, R, 8, R, 12, 10, R, 8, R, 7, 5, R, R, 10, R, 14, R, 12, 10, R, R, 7, R, R, 3, R}
+			tu.e_bass = {-21, R, -9, R, R, -21, R, -17, -28, R, -16, R, R, -28, R, -26, -26, R, -14, R, R, -26, R, -24, -21, R, -9, R, -17, R, -14, R}
+			for i in 0 ..< 32 do tu.e_harm[i] = R
+			tu.e_comp = {{-5, -2, 3}, {-4, 0, 3}, {-7, -2, 2}, {-5, -2, 3}}
+		}
 		secs, _ := strconv.parse_int(os.args[6])
 		sec := make([]f32, game.SYNTH_RATE)
 		sy.bed = {tune = f32(z), music = 1}
