@@ -239,16 +239,17 @@ main :: proc() {
 			tu.turn_harm[30] = i8(v)
 		}
 		if v, ok := strconv.parse_int(os.get_env("TURN_BASS28", context.temp_allocator)); ok do game.TUNES[z].turn_bass[28] = i8(v) // (part D's bass, sixteenth 28)
-		if os.get_env("C_ARP", context.temp_allocator) != "" {
-			// (trial: an arpeggio and high answers in the quiet C)
-			R :: game.R
+		if a := os.get_env("C_ANSWER2", context.temp_allocator); a != "" {
+			// (trial: the quiet C's second-half answers, "s:n s:n ..." sixteenth:note)
 			tu := &game.TUNES[z]
-			tu.c_arp = {-12, R, -5, R, -1, R, 2, R, -1, R, -5, R, -8, R, -5, R, -10, R, -3, R, 0, R, 4, R, 0, R, -3, R, -6, R, -3, R}
-			tu.c_harm = 0.6
-			if v, ok := strconv.parse_f32(os.get_env("C_ARP_LVL", context.temp_allocator)); ok do tu.c_harm = v
-			tu.c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 18, R, 14, R, R, R, R, R, R, R, 21, R, 19, R, 16, R, R, R}
-			tu.c_answer_lvl = 0.6
-			if v, ok := strconv.parse_int(os.get_env("C_ANSWER_FROM", context.temp_allocator)); ok do tu.c_answer_from = u8(v)
+			for i in 0 ..< 32 do tu.c_answer2[i] = game.R
+			for pair in strings.fields(a) {
+				kv := strings.split(pair, ":")
+				k, _ := strconv.parse_int(kv[0])
+				v, _ := strconv.parse_int(kv[1])
+				tu.c_answer2[k] = i8(v)
+			}
+			tu.c_answer2_from = 2
 		}
 		if v, ok := strconv.parse_f32(os.get_env("RING", context.temp_allocator)); ok do game.TUNES[z].lift_ring, game.TUNES[z].lift_ring_s = 6, v // (the F# after the lift rings v s)
 		if v, ok := strconv.parse_int(os.get_env("LIFT_ECHO", context.temp_allocator)); ok do game.TUNES[z].lift_echo = i8(v)

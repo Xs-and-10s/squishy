@@ -52,6 +52,8 @@ Song :: struct {
 	c_answer:   [32]i8, // part C: high notes on the echo voice answering the tune, ringing...
 	c_answer_lvl: f32,  // ...this loud (of the echo's usual)
 	c_answer_from: u8,  // ...from this loop of C on
+	c_answer2:  [32]i8, // part C: from loop c_answer2_from on, these answers instead (if set)
+	c_answer2_from: u8,
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
 	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
@@ -98,6 +100,11 @@ TUNES := [Zone]Song {
 		// it; and the bass steps down to Bb there, up into C (bVII - i).
 		turn_harm = {-3, R, 0, R, 2, R, 3, R, 7, R, R, 5, 3, R, R, R, 0, R, 2, R, 3, R, 5, R, 3, R, R, R, -2, R, 0, R},
 		turn_bass = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -19, R, R, R, -12, R, R, R, -19, R, R, R, -26, R, R, R},
+		// The quiet C (Mark's pick 2026-12-19): an arpeggio on the harmony's
+		// sine (Cmaj9 shapes, then D7), and high, quiet answers that come in
+		// as the tune's phrases end and overlap them (G F# D, then A G E).
+		c_arp = {-12, R, -5, R, -1, R, 2, R, -1, R, -5, R, -8, R, -5, R, -10, R, -3, R, 0, R, 4, R, 0, R, -3, R, -6, R, -3, R}, c_harm = 0.6,
+		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 18, R, 14, R, R, R, R, R, R, R, 21, R, 19, R, 16, R, R, R}, c_answer_lvl = 0.6,
 		end_chord = {12, 7, 4, -24}}, // (quit to the title: C major)
 	// Dorian, a little heroic, a pulse lead.
 	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
@@ -390,9 +397,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
-			if part == .C && tune.c_answer != {} && m.loop >= int(tune.c_answer_from) && tune.c_answer[s] != R {
+			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
+			if part == .C && ans^ != {} && m.loop >= int(tune.c_answer_from) && ans[s] != R {
 				// The answers: high, quiet, overlapping the tune's phrase ends.
-				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, tune.c_answer[s] + shift), 1, false, tune.c_answer_lvl
+				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, ans[s] + shift), 1, false, tune.c_answer_lvl
 			} else if land {
 				// The landing: the tune's downbeat an octave up, as the quiet
 				// part starts, left to die away slowly.
