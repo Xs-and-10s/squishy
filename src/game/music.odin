@@ -18,7 +18,7 @@ R :: 99 // a rest
 // A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
 // loops each, round and round. A: the tune. B: with its harmony. C: the
 // tune much quieter, alone (a breather before A comes back).
-Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, D} // (D: the tune turned into another mode on the same root (turn), with B's harmony, for part of its run (turn_from .. turn_to)); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
+Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, D, E} // (D: the tune turned into another mode on the same root (turn), with B's harmony, for part of its run (turn_from .. turn_to)); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
 
 Form_Part :: struct {
 	part:  Part,
@@ -77,6 +77,12 @@ Song :: struct {
 	roll:       u8,     // pan rolls: a note held this many sixteenths or more (to the next) rolls on in 32nds (0: none)
 	comp:       [4][3]i8, // parts B and C: offbeat strummed chords (a cuatro), one a half bar (all 0: none)
 	b_kick:     bool,   // parts B: a soca kick on every beat
+	b_lift:     u8,     // part B: the strums, kick and counter come in from this loop of it (B' and B'' and E: all along)
+	counter:    [32]i8, // a tenor pan's counter-melody over the lifted B parts, rolled (all 0: none)
+	e_melody:   [32]i8, // part E: a bridge, its own tune, bass, harmony and strums (in the root's key)
+	e_bass:     [32]i8,
+	e_harm:     [32]i8,
+	e_comp:     [4][3]i8,
 	bubbles:    bool,   // water bubbles in the tune's long gap
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -308,6 +314,9 @@ Music :: struct {
 	comp_ph:    [3]f32,
 	comp_env, comp_g, comp_y, comp_lvl: f32,
 	bub_f, bub_ph, bub_env, bub_g: f32,
+	ctr_f, ctr_ph, ctr_env, ctr_g: f32,
+	ctr_roll:   int,
+	ctr_out:    f32, // 32nds of roll left on the counter's note
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -387,7 +396,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			m.step = s
 			defer m.step_count += 1
 			part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
-			b := part == .B || part == .Bp || part == .Bpp
+			b := part == .B || part == .Bp || part == .Bpp || part == .E
+			lift := (part == .B && m.loop >= int(tune.b_lift)) || part == .Bp || part == .Bpp || part == .E
+			ep := part == .E
 			cc := part == .C || part == .Cp || part == .Cpp
 			turned := false
 			m.lifted = false
@@ -415,10 +426,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
 			if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			} else if n := ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
+			if ep do mel = &tune.e_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
 			// (the part before this one, round the form: before A, its last)
@@ -463,13 +475,20 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					}
 				}
 			}
-			if tune.comp != {} && (b || cc) {
+			if tune.comp != {} && lift {
 				if s % 4 == 2 || s % 8 == 7 {
-					for n, i in tune.comp[s / 8] do m.comp_f[i] = semi(tune.root, n + shift)
+					for n, i in (ep ? tune.e_comp : tune.comp)[s / 8] do m.comp_f[i] = semi(tune.root, n + shift)
 					m.comp_env = s % 4 == 2 ? 1 : 0.5
 					m.comp_lvl = cc ? 0.6 : 1
 				}
 			}
+			if tune.counter != {} && lift && !ep && tune.counter[s] != R {
+				m.ctr_f, m.ctr_env = semi(tune.root, tune.counter[s] + shift), 1
+				d := 1
+				for d < 32 && tune.counter[(s + d) % 32] == R do d += 1
+				m.ctr_roll = 2 * d - 1
+				m.sub = int(m.clock / (step_len / 2)) % 64
+			} else if !lift do m.ctr_roll = 0
 			if tune.bubbles && (s == 25 || s == 27 || s == 28) {
 				m.bub_f = s == 25 ? 500 : s == 27 ? 650 : 820
 				if m.loop % 2 == 1 do m.bub_f *= 1.2
@@ -481,11 +500,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// bass line's passing G# held there sounded major, Mark).
 				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half {
+			} else if n := ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
-			if (tune.kick || (tune.b_kick && b && part != .D)) && s % 4 == 0 && !(cc && tune.c_half) {
+			if (tune.kick || (tune.b_kick && lift)) && s % 4 == 0 && !(cc && tune.c_half) {
 				m.kick_env = 1
 				if m.kick_g < 0.05 do m.kick_ph = 0 // (from the sine's zero)
 			}
@@ -501,16 +520,30 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 		}
 	}
-	if tune.roll > 0 && !m.ending {
+	if (tune.roll > 0 || tune.counter != {}) && !m.ending {
 		if sub := int(m.clock / (step_len / 2)) % 64; sub != m.sub {
 			m.sub = sub
 			if m.roll_left > 0 {
 				m.roll_left -= 1
 				m.lead_env = max(m.lead_env, 0.55)
 			}
+			if m.ctr_roll > 0 {
+				// The tenor pan rolls its long notes the whole way.
+				m.ctr_roll -= 1
+				m.ctr_env = max(m.ctr_env, 0.7)
+			}
 		}
 	}
-	out: f32
+	if m.ctr_env > 0.001 {
+		m.ctr_ph += m.ctr_f * dt
+		m.ctr_ph -= math.floor(m.ctr_ph)
+		m.ctr_g += (m.ctr_env - m.ctr_g) * lp_k(NOTE_EDGE)
+		e := m.ctr_env
+		x := math.sin(math.TAU * m.ctr_ph) + 0.4 * math.sin(math.TAU * m.ctr_ph * 2) * e * e
+		m.ctr_out = x * m.ctr_g * 0.12
+		m.ctr_env *= 1 - 25 * dt
+	} else do m.ctr_out = 0
+	out: f32 = m.ctr_out
 	if m.comp_env > 0.001 {
 		// The cuatro: three plucked triangles, dulled, quick.
 		x: f32
