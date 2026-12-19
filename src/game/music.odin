@@ -48,6 +48,15 @@ Song :: struct {
 	bpp_shift:  i8,  // part B'' (and C'): this many up from B
 	c_lead:     f32, // part C: the lead's level (0: out)
 	c_harm:     f32,  // part C: the harmony's level (0: out)
+	c_arp:      [32]i8, // part C: the harmony voice plays this (an arpeggio) instead, at c_harm
+	c_answer:   [32]i8, // part C: high notes on the echo voice answering the tune, ringing...
+	c_answer_lvl: f32,  // ...this loud (of the echo's usual)
+	c_answer_from: u8,  // ...from this loop of C on
+	c_answer2:  [32]i8, // part C: from loop c_answer2_from on, these answers instead (if set)
+	c_answer2_from: u8,
+	c_answer3:  [32]i8, // part C: from loop c_answer3_from on, these instead (if set)
+	c_answer3_from: u8,
+	c_resolve:  i8,     // the answers' last word: this note on the echo voice on the downbeat after C (the tune's restart), ringing lift_land (0: none)
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
 	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
@@ -55,6 +64,7 @@ Song :: struct {
 	kick:       bool, // a soft kick on the beats (none in a half-time C)
 	turn:       [12]i8, // part D: each pitch class (from the root) moved this many semitones (lydian to dorian: the 3rd, #4th and 7th down one)
 	turn_bass:  [32]i8, // part D: the bass line while turned (else the bass line's)
+	turn_harm:  [32]i8, // part D: the harmony while turned, as written (else the harmony's, turned)
 	turn_from:  u8,     // part D: turned from this sixteenth of the part (counting through its loops)...
 	turn_to:    u8,     // ...up to this one (0: to its end); outside it, D plays like B
 	lift_ring:  i8,     // part D: the first note of this pitch class (from the root) after the lift rings on its own voice...
@@ -78,17 +88,33 @@ TUNES := [Zone]Song {
 		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -22, R, R, R, -15, R, R, R, -22, R, R, R, -15, R, R, R},
 		// Diatonic thirds under the tune (C lydian), the last one let ring.
 		harmony = {-3, R, 0, R, 2, R, 4, R, 7, R, R, 6, 4, R, R, R, 0, R, 2, R, 4, R, 6, R, 4, R, R, R, -1, R, 2, R},
-		// Mark's form (2026-12-18, "3i"): A2 B2 D2 B2 C2. D: B's second bar
+		// Mark's form (2026-12-18, "3i"; C doubled 2026-12-19): A2 B2 D2 B2 C4. D: B's second bar
 		// drops into C dorian (the same tune with E, F# and B down a half
 		// step: Eb, F, Bb) over C minor - F major (dorian's i - IV), then
 		// lifts back into lydian for the last bar, the same notes raised; the
 		// first F# back rings on. From the lift, octave-up bells on the
 		// half-bar notes, through the next B; the last (a G) rings out over
 		// the quiet C.
-		form = {{.A, 2}, {.B, 2}, {.D, 2}, {.B, 2}, {.C, 2}, {}}, c_lead = 0.3,
+		form = {{.A, 2}, {.B, 2}, {.D, 2}, {.B, 2}, {.C, 4}, {}}, c_lead = 0.3,
 		turn = {4 = -1, 6 = -1, 11 = -1}, turn_from = 16, turn_to = 48,
 		lift_ring = 6, lift_ring_s = 2, lift_echo = 12, lift_bells = true, lift_land = 4, land_early = true,
-		turn_bass = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -19, R, R, R, -12, R, R, R, -19, R, R, R, -12, R, R, R},
+		// The dip's harmony (Mark's pick 2026-12-19): the turned thirds, but
+		// C (not D) under the bar's last Eb, which ground a half step against
+		// it; and the bass steps down to Bb there, up into C (bVII - i).
+		turn_harm = {-3, R, 0, R, 2, R, 3, R, 7, R, R, 5, 3, R, R, R, 0, R, 2, R, 3, R, 5, R, 3, R, R, R, -2, R, 0, R},
+		turn_bass = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -19, R, R, R, -12, R, R, R, -19, R, R, R, -26, R, R, R},
+		// The quiet C (Mark's pick 2026-12-19): an arpeggio on the harmony's
+		// sine (Cmaj9 shapes, then D7), and high, quiet answers that come in
+		// as the tune's phrases end and overlap them (G F# D, then A G E).
+		c_arp = {-12, R, -5, R, -1, R, 2, R, -1, R, -5, R, -8, R, -5, R, -10, R, -3, R, 0, R, 4, R, 0, R, -3, R, -6, R, -3, R}, c_harm = 0.6,
+		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 18, R, 14, R, R, R, R, R, R, R, 21, R, 19, R, 16, R, R, R}, c_answer_lvl = 0.6,
+		// The quiet C doubled (Mark, 2026-12-19): its third loop's answers
+		// quote the tune (a quick C E F# G, then B A G, high); its fourth's
+		// are long, held (B, A, G), and the answers end on a high E as the
+		// tune starts again (its next note, a third over its C).
+		c_answer2 = {R, R, R, R, R, R, R, R, R, R, R, R, 12, 16, 18, 19, R, R, R, R, R, R, R, R, 23, R, 21, R, 19, R, R, R}, c_answer2_from = 2,
+		c_answer3 = {R, R, R, R, R, R, R, R, R, R, R, R, 23, R, R, R, R, R, R, R, R, R, R, R, 21, R, R, R, 19, R, R, R}, c_answer3_from = 3,
+		c_resolve = 16,
 		end_chord = {12, 7, 4, -24}}, // (quit to the title: C major)
 	// Dorian, a little heroic, a pulse lead.
 	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
@@ -264,6 +290,8 @@ Music :: struct {
 	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
 	// line, then eases there over HURRY_RAMP bars.
 	lifted:     bool, // the echo's on (lift_echo)
+	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
+	echo_lvl:   f32, // the echo voice's level now (0: 1)
 	landing:    bool, // the echo voice is ringing the landing (lift_land)
 	rang:       bool, // the lift's ring has played (lift_ring), this pass
 	ring_f, ring_ph, ring_env, ring_g: f32,
@@ -347,6 +375,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				}
 			}
 			m.step = s
+			defer m.step_count += 1
 			part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
 			b := part == .B || part == .Bp || part == .Bpp
 			cc := part == .C || part == .Cp || part == .Cpp
@@ -374,18 +403,32 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if part == .Bp do shift += tune.bp_shift
 			if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
 			if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
-			if n := tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			if part == .C && tune.c_arp != {} {
+				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
+			} else if n := turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
-			if land {
+			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
+			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
+			// (the part before this one, round the form: before A, its last)
+			prev := m.part - 1
+			if prev < 0 do for f, i in tune.form do if f.loops > 0 do prev = i
+			after_c := tune.c_resolve != 0 && s == 0 && m.loop == 0 && m.step_count > 0 && part != .C && tune.form[prev].part == .C
+			if after_c {
+				// The answers resolve as the tune starts again: one note, left to ring.
+				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, tune.c_resolve + shift), 1, true, tune.c_answer_lvl
+			} else			if part == .C && ans^ != {} && m.loop >= int(tune.c_answer_from) && ans[s] != R {
+				// The answers: high, quiet, overlapping the tune's phrase ends.
+				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, ans[s] + shift), 1, false, tune.c_answer_lvl
+			} else if land {
 				// The landing: the tune's downbeat an octave up, as the quiet
 				// part starts, left to die away slowly.
-				if n := tune.melody[0]; n != R do m.echo_f, m.echo_env, m.landing = semi(tune.root, n + shift + tune.lift_echo), 1, true
+				if n := tune.melody[0]; n != R do m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, n + shift + tune.lift_echo), 1, true, 1
 			} else if m.lifted {
 				if n := mel[(s - int(tune.lift_lag) + 32) % 32]; n != R && (!tune.lift_bells || (s - int(tune.lift_lag)) % 8 == 0) {
 					last := tune.land_early && tune.lift_land > 0 && part == .B && m.loop == int(tune.form[m.part].loops) - 1 && s >= 24
-					m.echo_f, m.echo_env, m.landing = semi(tune.root, n + shift + tune.lift_echo), 1, last
+					m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, n + shift + tune.lift_echo), 1, last, 1
 				}
 			} else if b && tune.b_echo != 0 {
 				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
@@ -470,8 +513,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_ph -= math.floor(m.echo_ph)
 		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(NOTE_EDGE)
-		out += m.echo_y * m.echo_g * 0.12
-		m.echo_env *= 1 - dt / max(m.landing ? tune.lift_land : tune.lead_decay * (tune.lift_bells && m.lifted ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
+		out += m.echo_y * m.echo_g * 0.12 * (m.echo_lvl > 0 ? m.echo_lvl : 1)
+		m.echo_env *= 1 - dt / max(m.landing ? tune.lift_land : tune.lead_decay * ((tune.lift_bells && m.lifted) || (m.echo_lvl > 0 && m.echo_lvl != 1) ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.ring_env > 0.001 {
 		// The lift's ringing note: the lead's wave, a touch softer, long.
