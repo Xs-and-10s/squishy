@@ -245,6 +245,21 @@ main :: proc() {
 		if os.get_env("KICK", context.temp_allocator) != "" do game.TUNES[z].kick = true
 		if os.get_env("STOP", context.temp_allocator) != "" do game.TUNES[z].stop = true
 		if os.get_env("CLAP", context.temp_allocator) != "" do game.TUNES[z].clap = true
+		if os.get_env("BP_BRIGHT", context.temp_allocator) != "" do game.TUNES[z].bp_bright = true
+		if v, ok := strconv.parse_f32(os.get_env("C_LEAD", context.temp_allocator)); ok do game.TUNES[z].c_lead = v
+		if v, ok := strconv.parse_f32(os.get_env("C_HARM", context.temp_allocator)); ok do game.TUNES[z].c_harm = v
+		if a := os.get_env("CLOSE_IN", context.temp_allocator); a != "" {
+			for p in strings.split(a, ",") do game.TUNES[z].close_in += {p == "A" ? .A : p == "B" ? .B : .Bp}
+		}
+		if a := os.get_env("C_ARP", context.temp_allocator); a != "" {
+			tu := &game.TUNES[z]
+			for f, i in strings.split(a, ",") {
+				t := strings.trim_space(f)
+				if t == "R" { tu.c_arp[i] = game.R; continue }
+				v, _ := strconv.parse_int(t)
+				tu.c_arp[i] = i8(v)
+			}
+		}
 		if v, ok := strconv.parse_f32(os.get_env("FILL_LVL", context.temp_allocator)); ok do game.TUNES[z].fill_lvl = v
 		for name in ([]string{"CLOSE_MELODY", "CLOSE_BASS", "CLOSE_HARM", "FILL"}) {
 			a := os.get_env(name, context.temp_allocator)

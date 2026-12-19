@@ -88,10 +88,12 @@ Song :: struct {
 	e_harm2:    [32]i8,
 	close_melody: [32]i8, // a second ending: the last loop of A, B and B' plays this tune, bass and harmony instead (if set), so the hook closes the second time round
 	close_bass:   [32]i8,
+	close_in:     bit_set[Part], // the parts that take the second ending (empty: A, B and B')
 	close_harm:   [32]i8,
 	fill:       [32]i8, // part A: a short answering riff in the tune's gaps, on the ring voice (the lead's wave, unfiltered)...
 	fill_lvl:   f32,    // ...this loud (of the ring's usual)
-	clap:       bool,   // a clap on beats 2 and 4 (a backbeat)
+	clap:       bool,
+	bp_bright:  bool,   // part B': the lead thins to a 25% pulse and its filter opens (the peak)   // a clap on beats 2 and 4 (a backbeat)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -341,7 +343,8 @@ Music :: struct {
 	echo_dim:   f32,  // the echo's level in the bridge (Song.e_echo; 1 elsewhere)
 	stopped:    bool,
 	ring_lvl:   f32,  // the ring voice's level (0: full)
-	clap_env, clap_y, clap_z: f32, // in the stop before the hook (Song.stop)
+	clap_env, clap_y, clap_z: f32,
+	bright:     bool, // the lead's thin and open (Song.bp_bright, in B') // in the stop before the hook (Song.stop)
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
 	landing:    bool, // the echo voice is ringing the landing (lift_land)
@@ -443,12 +446,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			m.echo_dim = ep && tune.e_echo > 0 ? tune.e_echo : 1
 			cc := part == .C || part == .Cp || part == .Cpp
 			closing := false
+			m.bright = tune.bp_bright && part == .Bp
 			{
 				// The stop: the form's last beat, before it comes round to the hook.
 				fp := tune.form[m.part]
 				last := fp.loops == 0 || (m.loop == int(fp.loops) - 1 && (m.part + 1 >= len(tune.form) || tune.form[m.part + 1].loops == 0))
 				m.stopped = tune.stop && last && s >= 28
-				closing = tune.close_melody != {} && (part == .A || part == .B || part == .Bp) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
+				closing = tune.close_melody != {} && (tune.close_in != {} ? part in tune.close_in : (part == .A || part == .B || part == .Bp)) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
 			}
 			turned := false
 			m.lifted = false
@@ -601,13 +605,14 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.lead_ph += m.lead_f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
 		x := osc(tune.lead, m.lead_ph, sy)
+		if m.bright do x = m.lead_ph < 0.25 ? 1 : -1
 		if tune.pan {
 			// Steel pan: the 2nd and 3rd partials ring bright, then fade first.
 			e := m.lead_env
 			x += 0.5 * math.sin(math.TAU * m.lead_ph * 2) * e * e + 0.3 * math.sin(math.TAU * m.lead_ph * 3) * e * e * e
 		}
 		if tune.lead_lp > 0 {
-			m.lead_y += lp_k(tune.lead_lp) * (x - m.lead_y)
+			m.lead_y += lp_k(m.bright ? 4500 : tune.lead_lp) * (x - m.lead_y)
 			x = m.lead_y
 		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(NOTE_EDGE)
