@@ -153,8 +153,15 @@ TUNES := [Zone]Song {
 		// climbs (F G A, Bb A G), holds an A over D major (B''s V), then
 		// slides G# G and runs F# E D C# into B'. B': up a fourth more (G
 		// dorian). C: the lead drops out, bass and drums carry it, then the
-		// stop: one beat of only the F G pickup, and the hook's back.
-		form = {{.A, 2}, {.B, 2}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3, bp_shift = 3, stop = true,
+		// stop: one beat of only the F G pickup, and the hook's back. (Mark,
+		// round 8: C cut to one loop; B' brighter, the lead a thin open
+		// pulse, the peak; B and B' close the second time round, bar 2
+		// landing on D over Dm, not E over Am.)
+		form = {{.A, 2}, {.B, 2}, {.E, 2}, {.Bp, 2}, {.C, 1}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3, bp_shift = 3, stop = true, bp_bright = true,
+		close_in = {.B, .Bp},
+		close_melody = {7, R, R, 5, 7, R, 9, R, 10, R, R, R, 9, R, 7, R, 5, R, R, 3, 5, R, 7, R, 0, R, R, R, R, R, 3, 5},
+		close_bass = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -19, R, -7, R, -19, R, -7, R, -24, R, -12, R, -24, R, -12, R},
+		close_harm = {3, R, R, 2, 3, R, 5, R, 7, R, R, R, 5, R, 3, R, 2, R, R, 0, 2, R, 3, R, -5, R, R, R, R, R, 0, 2},
 		e_melody = {15, R, R, R, 14, R, 12, R, 14, R, R, R, 10, R, R, R, 15, R, R, R, 17, R, 19, R, 14, R, R, R, R, R, 11, R},
 		e_bass = {-16, R, -4, R, -16, R, -4, R, -14, R, -2, R, -14, R, -2, R, -21, R, -9, R, -21, R, -9, R, -17, R, -5, R, -17, R, -5, R},
 		e_harm = {12, R, R, R, 10, R, 8, R, 10, R, R, R, 5, R, R, R, 12, R, R, R, 14, R, 15, R, 11, R, R, R, R, R, 7, R},
