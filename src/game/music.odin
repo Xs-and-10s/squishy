@@ -63,6 +63,7 @@ Song :: struct {
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
 	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
+	alt_melody: [32]i8, // parts A, B, B' and B'': the tune's answer, on every second loop (if set), so the 2-bar hook becomes a 4-bar tune
 	bp_melody:  [32]i8, // part B': a bridge tune of its own (in B''s key), if set; else the tune's
 	kick:       bool, // a soft kick on the beats (none in a half-time C)
 	turn:       [12]i8, // part D: each pitch class (from the root) moved this many semitones (lydian to dorian: the 3rd, #4th and 7th down one)
@@ -504,6 +505,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 			if ep do mel = e2 ? &tune.e_melody2 : &tune.e_melody
+			if tune.alt_melody != {} && (part == .A || part == .B || part == .Bp || part == .Bpp) && m.loop % 2 == 1 do mel = &tune.alt_melody
 			if closing do mel = &tune.close_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3

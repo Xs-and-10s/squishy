@@ -229,11 +229,11 @@ main :: proc() {
 			}
 		}
 		// (trials: MELODY / BASS / HARMONY = 32 sixteenths, comma separated, R = rest; B_SHIFT, BPM)
-		for name in ([]string{"MELODY", "BASS", "HARMONY", "B_BASS"}) {
+		for name in ([]string{"MELODY", "BASS", "HARMONY", "B_BASS", "ALT_MELODY", "BP_MELODY"}) {
 			a := os.get_env(name, context.temp_allocator)
 			if a == "" do continue
 			tu := &game.TUNES[z]
-			line := name == "MELODY" ? &tu.melody : name == "BASS" ? &tu.bass_line : name == "B_BASS" ? &tu.b_bass : &tu.harmony
+			line := name == "MELODY" ? &tu.melody : name == "BASS" ? &tu.bass_line : name == "B_BASS" ? &tu.b_bass : name == "ALT_MELODY" ? &tu.alt_melody : name == "BP_MELODY" ? &tu.bp_melody : &tu.harmony
 			for f, i in strings.split(a, ",") {
 				t := strings.trim_space(f)
 				if t == "R" { line[i] = game.R; continue }
