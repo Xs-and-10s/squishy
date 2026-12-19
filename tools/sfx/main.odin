@@ -228,6 +228,86 @@ main :: proc() {
 				game.TUNES[z].form[i] = {p, u8(n)}
 			}
 		}
+		// (trials: MELODY / BASS / HARMONY = 32 sixteenths, comma separated, R = rest; B_SHIFT, BPM)
+		for name in ([]string{"MELODY", "BASS", "HARMONY"}) {
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			tu := &game.TUNES[z]
+			line := name == "MELODY" ? &tu.melody : name == "BASS" ? &tu.bass_line : &tu.harmony
+			for f, i in strings.split(a, ",") {
+				t := strings.trim_space(f)
+				if t == "R" { line[i] = game.R; continue }
+				v, _ := strconv.parse_int(t)
+				line[i] = i8(v)
+			}
+		}
+		if v, ok := strconv.parse_int(os.get_env("B_SHIFT", context.temp_allocator)); ok do game.TUNES[z].b_shift = i8(v)
+		if os.get_env("KICK", context.temp_allocator) != "" do game.TUNES[z].kick = true
+		if os.get_env("STOP", context.temp_allocator) != "" do game.TUNES[z].stop = true
+		if os.get_env("CLAP", context.temp_allocator) != "" do game.TUNES[z].clap = true
+		for name in ([]string{"KICK_PAT_IN", "KICK_OFF", "CLAP_IN"}) {
+			// (trials: parts, "A,B,E,P,C")
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			ps: bit_set[game.Part]
+			for p in strings.split(a, ",") do ps += {p == "A" ? .A : p == "B" ? .B : p == "E" ? .E : p == "P" ? .Bp : .C}
+			tu := &game.TUNES[z]
+			switch name {
+			case "KICK_PAT_IN": tu.kick_pat_in = ps
+			case "KICK_OFF":    tu.kick_off = ps
+			case:               tu.clap_in = ps
+			}
+		}
+		if a := os.get_env("KICK_AT", context.temp_allocator); a != "" {
+			// (trial: the kick on these sixteenths of the bar, "0,6,8,14")
+			for f in strings.split(a, ",") {
+				v, _ := strconv.parse_int(f)
+				game.TUNES[z].kick_pat |= 1 << u16(v)
+			}
+		}
+		if os.get_env("BP_BRIGHT", context.temp_allocator) != "" do game.TUNES[z].bp_bright = true
+		if v, ok := strconv.parse_f32(os.get_env("C_LEAD", context.temp_allocator)); ok do game.TUNES[z].c_lead = v
+		if v, ok := strconv.parse_f32(os.get_env("C_HARM", context.temp_allocator)); ok do game.TUNES[z].c_harm = v
+		if a := os.get_env("CLOSE_IN", context.temp_allocator); a != "" {
+			for p in strings.split(a, ",") do game.TUNES[z].close_in += {p == "A" ? .A : p == "B" ? .B : .Bp}
+		}
+		if a := os.get_env("C_ARP", context.temp_allocator); a != "" {
+			tu := &game.TUNES[z]
+			for f, i in strings.split(a, ",") {
+				t := strings.trim_space(f)
+				if t == "R" { tu.c_arp[i] = game.R; continue }
+				v, _ := strconv.parse_int(t)
+				tu.c_arp[i] = i8(v)
+			}
+		}
+		if v, ok := strconv.parse_f32(os.get_env("FILL_LVL", context.temp_allocator)); ok do game.TUNES[z].fill_lvl = v
+		for name in ([]string{"CLOSE_MELODY", "CLOSE_BASS", "CLOSE_HARM", "FILL"}) {
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			tu := &game.TUNES[z]
+			line := name == "CLOSE_MELODY" ? &tu.close_melody : name == "CLOSE_BASS" ? &tu.close_bass : name == "CLOSE_HARM" ? &tu.close_harm : &tu.fill
+			for f, i in strings.split(a, ",") {
+				t := strings.trim_space(f)
+				if t == "R" { line[i] = game.R; continue }
+				v, _ := strconv.parse_int(t)
+				line[i] = i8(v)
+			}
+		}
+		if v, ok := strconv.parse_f32(os.get_env("E_ECHO", context.temp_allocator)); ok do game.TUNES[z].e_echo = v
+		for name in ([]string{"E_MELODY", "E_BASS", "E_HARM", "E_MELODY2", "E_BASS2", "E_HARM2"}) {
+			// (trials: a bridge, part E, in the root's key)
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			tu := &game.TUNES[z]
+			line := name == "E_MELODY" ? &tu.e_melody : name == "E_BASS" ? &tu.e_bass : name == "E_HARM" ? &tu.e_harm : name == "E_MELODY2" ? &tu.e_melody2 : name == "E_BASS2" ? &tu.e_bass2 : &tu.e_harm2
+			for f, i in strings.split(a, ",") {
+				t := strings.trim_space(f)
+				if t == "R" { line[i] = game.R; continue }
+				v, _ := strconv.parse_int(t)
+				line[i] = i8(v)
+			}
+		}
+		if v, ok := strconv.parse_f32(os.get_env("BPM", context.temp_allocator)); ok do game.TUNES[z].bpm = v
 		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bp_shift = i8(v) // (B''s key change)
 		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)
 		if v, ok := strconv.parse_int(os.get_env("TURN_FROM", context.temp_allocator)); ok do game.TUNES[z].turn_from = u8(v) // (part D's turn, in sixteenths)

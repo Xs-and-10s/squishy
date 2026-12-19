@@ -82,6 +82,23 @@ Song :: struct {
 	e_bass:     [32]i8,
 	e_harm:     [32]i8,
 	e_comp:     [4][3]i8,
+	e_echo:     f32,    // part E: the echo voice's level (of its usual; 0: as usual), so the counter-line stays under the bridge's tune
+	e_melody2:  [32]i8, // part E from its second loop on: a tune, bass and harmony of its own (if set), heading into the next part
+	e_bass2:    [32]i8,
+	e_harm2:    [32]i8,
+	close_melody: [32]i8, // a second ending: the last loop of A, B and B' plays this tune, bass and harmony instead (if set), so the hook closes the second time round
+	close_bass:   [32]i8,
+	close_in:     bit_set[Part], // the parts that take the second ending (empty: A, B and B')
+	close_harm:   [32]i8,
+	fill:       [32]i8, // part A: a short answering riff in the tune's gaps, on the ring voice (the lead's wave, unfiltered)...
+	fill_lvl:   f32,    // ...this loud (of the ring's usual)
+	clap:       bool,
+	kick_pat:   u16,    // the kick on these sixteenths of each bar (bit n: sixteenth n; 0: on the beats)...
+	kick_pat_in: bit_set[Part], // ...in these parts (empty: all); the rest keep it on the beats
+	kick_off:   bit_set[Part], // no kick in these parts
+	clap_in:    bit_set[Part], // the clap only in these parts (empty: all)
+	bp_bright:  bool,   // part B': the lead thins to a 25% pulse and its filter opens (the peak)   // a clap on beats 2 and 4 (a backbeat)
+	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -124,13 +141,42 @@ TUNES := [Zone]Song {
 		c_answer3 = {R, R, R, R, R, R, R, R, R, R, R, R, 23, R, R, R, R, R, R, R, R, R, R, R, 21, R, R, R, 19, R, R, R}, c_answer3_from = 3,
 		c_resolve = 16,
 		end_chord = {12, 7, 4, -24}}, // (quit to the title: C major)
-	// Dorian, a little heroic, a pulse lead.
-	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
-		melody = {0, R, 3, 5, 7, R, 5, 3, 0, R, R, -2, 0, R, 3, R, 5, R, 7, R, 10, R, 7, 5, 3, R, 5, R, 0, R, R, R},
-		bass_line = {-12, R, -12, R, -9, R, -9, R, -7, R, -7, R, -5, R, -7, R, -12, R, -12, R, -14, R, -14, R, -10, R, -10, R, -7, R, -5, R},
-		// B: up a whole step (climbing), an echo an octave up a dotted
-		// eighth late. C: the lead drops out, bass and hat carry it back.
-		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3,
+	// Dorian, a little heroic, a pulse lead. Mark's rework (2026-12-19, to
+	// stick in the ear): a singable sequence hook (A G A B C B A, then the
+	// same a step down, G F G A E, with an F G pickup) over Dm C | G Am in
+	// octave-bounce bass, a kick on the beats.
+	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true, kick = true,
+		melody = {7, R, R, 5, 7, R, 9, R, 10, R, R, R, 9, R, 7, R, 5, R, R, 3, 5, R, 7, R, 2, R, R, R, R, R, 3, 5},
+		bass_line = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -19, R, -7, R, -19, R, -7, R, -17, R, -5, R, -17, R, -5, R},
+		// B: diatonic thirds under the tune.
+		harmony = {3, R, R, 2, 3, R, 5, R, 7, R, R, R, 5, R, 3, R, 2, R, R, 0, 2, R, 3, R, -2, R, R, R, R, R, 0, 2},
+		// Mark's form (2026-12-19, "5" + "6b"): A2 B2 E2 B'2 C2. B: up a
+		// whole step, an echo an octave up a dotted eighth late. E: an F
+		// major bridge (Bb C | F A), its echo at 70% so it takes over in the
+		// tune's gaps and steps back when the tune comes in; its second half
+		// climbs (F G A, Bb A G), holds an A over D major (B''s V), then
+		// slides G# G and runs F# E D C# into B'. B': up a fourth more (G
+		// dorian). C: the lead drops out, bass and drums carry it, then the
+		// stop: one beat of only the F G pickup, and the hook's back. (Mark,
+		// round 8: C cut to one loop; B' brighter, the lead a thin open
+		// pulse, the peak; B and B' close the second time round, bar 2
+		// landing on D over Dm, not E over Am.)
+		form = {{.A, 2}, {.B, 2}, {.E, 2}, {.Bp, 2}, {.C, 1}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3, bp_shift = 3, stop = true, bp_bright = true,
+		close_in = {.B, .Bp},
+		// The kick (Mark, round 10): on the beats where the tune needs room
+		// (A, the bridge), on 1, the and of 2, 3 and the and of 4 where the
+		// song climbs (B, B'), none in the quiet C.
+		kick_pat = 1 << 0 | 1 << 6 | 1 << 8 | 1 << 14, kick_pat_in = {.B, .Bp}, kick_off = {.C},
+		close_melody = {7, R, R, 5, 7, R, 9, R, 10, R, R, R, 9, R, 7, R, 5, R, R, 3, 5, R, 7, R, 0, R, R, R, R, R, 3, 5},
+		close_bass = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -19, R, -7, R, -19, R, -7, R, -24, R, -12, R, -24, R, -12, R},
+		close_harm = {3, R, R, 2, 3, R, 5, R, 7, R, R, R, 5, R, 3, R, 2, R, R, 0, 2, R, 3, R, -5, R, R, R, R, R, 0, 2},
+		e_melody = {15, R, R, R, 14, R, 12, R, 14, R, R, R, 10, R, R, R, 15, R, R, R, 17, R, 19, R, 14, R, R, R, R, R, 11, R},
+		e_bass = {-16, R, -4, R, -16, R, -4, R, -14, R, -2, R, -14, R, -2, R, -21, R, -9, R, -21, R, -9, R, -17, R, -5, R, -17, R, -5, R},
+		e_harm = {12, R, R, R, 10, R, 8, R, 10, R, R, R, 5, R, R, R, 12, R, R, R, 14, R, 15, R, 11, R, R, R, R, R, 7, R},
+		e_echo = 0.7,
+		e_melody2 = {15, R, R, R, 17, R, 19, R, 20, R, R, R, 19, R, 17, R, 19, R, R, R, R, R, R, R, 18, R, 17, R, 16, 14, 12, 11},
+		e_bass2 = {-16, R, -4, R, -16, R, -4, R, -14, R, -2, R, -14, R, -2, R, -24, R, -12, R, -24, R, -12, R, -24, R, -12, R, -24, R, -12, R},
+		e_harm2 = {12, R, R, R, 14, R, 15, R, 17, R, R, R, 15, R, 14, R, 16, R, R, R, R, R, R, R, R, R, R, R, 12, R, R, 7},
 		end_chord = {12, 7, 3, -24}}, // (D minor)
 	// "Goo groove" as calypso: minor pentatonic, syncopated, a steel-pan
 	// lead over a bouncing octave bass, bongos, conga and a shaker.
@@ -309,6 +355,11 @@ Music :: struct {
 	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
 	// line, then eases there over HURRY_RAMP bars.
 	lifted:     bool, // the echo's on (lift_echo)
+	echo_dim:   f32,  // the echo's level in the bridge (Song.e_echo; 1 elsewhere)
+	stopped:    bool,
+	ring_lvl:   f32,  // the ring voice's level (0: full)
+	clap_env, clap_y, clap_z, clap_t: f32,
+	bright:     bool, // the lead's thin and open (Song.bp_bright, in B') // in the stop before the hook (Song.stop)
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
 	landing:    bool, // the echo voice is ringing the landing (lift_land)
@@ -406,7 +457,18 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			b := part == .B || part == .Bp || part == .Bpp || part == .E
 			lift := (part == .B && m.loop >= int(tune.b_lift)) || part == .Bp || part == .Bpp || part == .E
 			ep := part == .E
+			e2 := ep && m.loop >= 1 && tune.e_melody2 != {} // (the bridge's second half)
+			m.echo_dim = ep && tune.e_echo > 0 ? tune.e_echo : 1
 			cc := part == .C || part == .Cp || part == .Cpp
+			closing := false
+			m.bright = tune.bp_bright && part == .Bp
+			{
+				// The stop: the form's last beat, before it comes round to the hook.
+				fp := tune.form[m.part]
+				last := fp.loops == 0 || (m.loop == int(fp.loops) - 1 && (m.part + 1 >= len(tune.form) || tune.form[m.part + 1].loops == 0))
+				m.stopped = tune.stop && last && s >= 28
+				closing = tune.close_melody != {} && (tune.close_in != {} ? part in tune.close_in : (part == .A || part == .B || part == .Bp)) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
+			}
 			turned := false
 			m.lifted = false
 			if part == .D {
@@ -427,17 +489,19 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				if !on || n == R do return n
 				return n + tune.turn[((int(n) % 12) + 12) % 12]
 			}
-			shift: i8 = b ? tune.b_shift : 0
+			shift: i8 = b && !ep ? tune.b_shift : 0 // (the bridge is written in the root's key)
 			if part == .Bp do shift += tune.bp_shift
 			if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
 			if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
-			if part == .C && tune.c_arp != {} {
+			if m.stopped {
+			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
-			if ep do mel = &tune.e_melody
+			if ep do mel = e2 ? &tune.e_melody2 : &tune.e_melody
+			if closing do mel = &tune.close_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
 			// (the part before this one, round the form: before A, its last)
@@ -469,12 +533,17 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					// The lift's note, let ring on its own voice (the lead
 					// moves on over it).
 					m.rang = true
-					m.ring_f, m.ring_env = semi(tune.root, n + shift), 1
+					m.ring_f, m.ring_env, m.ring_lvl = semi(tune.root, n + shift), 1, 1
 					m.lead_env = 0
 				} else {
 					m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
 				}
 			}
+			if part == .A && tune.fill != {} && tune.fill[s] != R && !m.stopped {
+				// The fill: an answer in the hook's gaps.
+				m.ring_f, m.ring_env, m.ring_lvl = semi(tune.root, tune.fill[s] + shift), 1, tune.fill_lvl
+			}
+			if tune.clap && (tune.clap_in == {} || part in tune.clap_in) && s % 8 == 4 && !m.stopped do m.clap_env, m.clap_t = 1, 0
 			if tune.comp != {} && lift {
 				if s % 4 == 2 || s % 8 == 7 {
 					for n, i in (ep ? tune.e_comp : tune.comp)[s / 8] do m.comp_f[i] = semi(tune.root, n + shift)
@@ -494,15 +563,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// bass line's passing G# held there sounded major, Mark).
 				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half {
+			} else if n := closing ? tune.close_bass[s] : e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
-			if (tune.kick || (tune.b_kick && lift)) && s % 4 == 0 && !(cc && tune.c_half) {
+			if (tune.kick || (tune.b_kick && lift)) && (tune.kick_pat != 0 && (tune.kick_pat_in == {} || part in tune.kick_pat_in) ? tune.kick_pat & (1 << u16(s % 16)) != 0 : s % 4 == 0) && part not_in tune.kick_off && !(cc && tune.c_half) && !m.stopped {
 				m.kick_env = 1
 				if m.kick_g < 0.05 do m.kick_ph = 0 // (from the sine's zero)
 			}
-			if tune.hat && s % 2 == 0 do m.hat_env = s % 4 == 2 ? 1 : 0.5
+			if tune.hat && s % 2 == 0 && !m.stopped do m.hat_env = s % 4 == 2 ? 1 : 0.5
 			if tune.calypso {
 				switch CALYPSO[s] {
 				case 1: m.drum_f, m.drum_env = 520, 1
@@ -551,19 +620,21 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.lead_ph += m.lead_f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
 		x := osc(tune.lead, m.lead_ph, sy)
+		if m.bright do x = m.lead_ph < 0.25 ? 1 : -1
 		if tune.pan {
 			// Steel pan: the 2nd and 3rd partials ring bright, then fade first.
 			e := m.lead_env
 			x += 0.5 * math.sin(math.TAU * m.lead_ph * 2) * e * e + 0.3 * math.sin(math.TAU * m.lead_ph * 3) * e * e * e
 		}
 		if tune.lead_lp > 0 {
-			m.lead_y += lp_k(tune.lead_lp) * (x - m.lead_y)
+			m.lead_y += lp_k(m.bright ? 4500 : tune.lead_lp) * (x - m.lead_y)
 			x = m.lead_y
 		}
 		m.lead_g += (m.lead_env - m.lead_g) * lp_k(NOTE_EDGE)
 		lvl: f32 = 1
 		end_decay: f32 = m.ending ? END_RING : 0
 		if !m.ending && tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp || tune.form[m.part].part == .Cpp) do lvl = tune.c_lead
+		if m.stopped do lvl = 1
 		out += x * m.lead_g * 0.22 * lvl
 		m.lead_env *= 1 - dt / max(tune.lead_decay, end_decay, 0.01) * 2.5
 	}
@@ -587,7 +658,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_ph -= math.floor(m.echo_ph)
 		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(NOTE_EDGE)
-		out += m.echo_y * m.echo_g * 0.12 * (m.echo_lvl > 0 ? m.echo_lvl : 1)
+		out += m.echo_y * m.echo_g * 0.12 * (m.echo_lvl > 0 ? m.echo_lvl : 1) * (m.echo_dim > 0 ? m.echo_dim : 1)
 		m.echo_env *= 1 - dt / max(m.landing ? tune.lift_land : tune.lead_decay * ((tune.lift_bells && m.lifted) || (m.echo_lvl > 0 && m.echo_lvl != 1) ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.ring_env > 0.001 {
@@ -595,8 +666,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.ring_ph += m.ring_f * dt
 		m.ring_ph -= math.floor(m.ring_ph)
 		m.ring_g += (m.ring_env - m.ring_g) * lp_k(NOTE_EDGE)
-		out += osc(tune.lead, m.ring_ph, sy) * m.ring_g * 0.19
-		m.ring_env *= 1 - dt / max(tune.lift_ring_s, 0.01) * 2.5
+		out += osc(tune.lead, m.ring_ph, sy) * m.ring_g * 0.19 * (m.ring_lvl > 0 ? m.ring_lvl : 1)
+		m.ring_env *= 1 - dt / max(tune.lift_ring_s > 0 ? tune.lift_ring_s : tune.lead_decay, 0.01) * 2.5
 	}
 	if m.boom_env > 0.001 {
 		// Far thunder: a low sine that sinks as it fades.
@@ -622,6 +693,18 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bass_g += (m.bass_env - m.bass_g) * lp_k(NOTE_EDGE)
 		out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
+	}
+	if m.clap_env > 0.001 {
+		// A hand clap: a band of noise (~1 to 2.5 kHz), three quick snaps
+		// (hands don't meet all at once), then a short tail.
+		x := noise(sy)
+		m.clap_y += lp_k(2500) * (x - m.clap_y)
+		m.clap_z += lp_k(1000) * (m.clap_y - m.clap_z)
+		m.clap_t += dt
+		e := m.clap_env
+		if m.clap_t < 0.03 do e = math.exp(-400 * math.mod(m.clap_t, 0.01))
+		else do m.clap_env *= 1 - 18 * dt
+		out += (m.clap_y - m.clap_z) * e * 0.3
 	}
 	if m.hat_env > 0.001 {
 		x := noise(sy)
