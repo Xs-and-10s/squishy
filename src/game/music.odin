@@ -82,6 +82,9 @@ Song :: struct {
 	e_bass:     [32]i8,
 	e_harm:     [32]i8,
 	e_comp:     [4][3]i8,
+	e_melody2:  [32]i8, // part E from its second loop on: a tune, bass and harmony of its own (if set), heading into the next part
+	e_bass2:    [32]i8,
+	e_harm2:    [32]i8,
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -408,6 +411,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			b := part == .B || part == .Bp || part == .Bpp || part == .E
 			lift := (part == .B && m.loop >= int(tune.b_lift)) || part == .Bp || part == .Bpp || part == .E
 			ep := part == .E
+			e2 := ep && m.loop >= 1 && tune.e_melody2 != {} // (the bridge's second half)
 			cc := part == .C || part == .Cp || part == .Cpp
 			{
 				// The stop: the form's last beat, before it comes round to the hook.
@@ -442,11 +446,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if m.stopped {
 			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			} else if n := e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
-			if ep do mel = &tune.e_melody
+			if ep do mel = e2 ? &tune.e_melody2 : &tune.e_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
 			// (the part before this one, round the form: before A, its last)
@@ -503,7 +507,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// bass line's passing G# held there sounded major, Mark).
 				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
+			} else if n := e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1

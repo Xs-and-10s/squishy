@@ -244,12 +244,12 @@ main :: proc() {
 		if v, ok := strconv.parse_int(os.get_env("B_SHIFT", context.temp_allocator)); ok do game.TUNES[z].b_shift = i8(v)
 		if os.get_env("KICK", context.temp_allocator) != "" do game.TUNES[z].kick = true
 		if os.get_env("STOP", context.temp_allocator) != "" do game.TUNES[z].stop = true
-		for name in ([]string{"E_MELODY", "E_BASS", "E_HARM"}) {
+		for name in ([]string{"E_MELODY", "E_BASS", "E_HARM", "E_MELODY2", "E_BASS2", "E_HARM2"}) {
 			// (trials: a bridge, part E, in the root's key)
 			a := os.get_env(name, context.temp_allocator)
 			if a == "" do continue
 			tu := &game.TUNES[z]
-			line := name == "E_MELODY" ? &tu.e_melody : name == "E_BASS" ? &tu.e_bass : &tu.e_harm
+			line := name == "E_MELODY" ? &tu.e_melody : name == "E_BASS" ? &tu.e_bass : name == "E_HARM" ? &tu.e_harm : name == "E_MELODY2" ? &tu.e_melody2 : name == "E_BASS2" ? &tu.e_bass2 : &tu.e_harm2
 			for f, i in strings.split(a, ",") {
 				t := strings.trim_space(f)
 				if t == "R" { line[i] = game.R; continue }
