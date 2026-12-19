@@ -209,21 +209,29 @@ TUNES := [Zone]Song {
 		e_harm = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R},
 		e_comp = {{-5, -2, 3}, {-4, 0, 3}, {-7, -2, 2}, {-5, -2, 3}},
 		end_chord = {12, 7, 3, -24}}, // (C minor)
-	// Phrygian, driving eighths, a dark saw.
-	.Storm = Song{bpm = 144, root = 329.63, lead = .Saw, lead_decay = 0.15, lead_lp = 1500, bass = .Square, bass_decay = 0.12, hat = true,
-		melody = {0, 0, R, 1, R, 0, R, R, 3, R, 1, R, 0, R, -2, R, 0, 0, R, 1, R, 3, R, 5, 7, R, 5, R, 3, R, 1, R},
-		bass_line = {-24, R, -24, R, -24, R, -23, R, -24, R, -24, R, -21, R, -23, R, -24, R, -24, R, -24, R, -23, R, -20, R, -21, R, -23, R, -23, R},
-		// B: the lead doubled an octave down, and an arpeggio rising under
-		// it (tension). C: half time, the bass on the half bar and a low
-		// thunder drum.
+	// Phrygian. Mark's Storm pass (2026-12-19): a softer saw that sings long
+	// notes over a driving bass; the hook answers itself every second loop (a
+	// 4-bar tune), B' asks a fifth higher; a pushed 3+3+2 bass in A, a walk
+	// down (E | D | C B | G# F) in B; from B on, the works: a struck pipe on
+	// 2 and 4, steam on the offbeats, a grinding motor bass. The quiet part
+	// keeps its arpeggio, its bass falling one long scale over both loops.
+	.Storm = Song{bpm = 144, root = 329.63, lead = .Saw, lead_decay = 0.6, lead_lp = 1100, lead_lvl = 0.85, harm_decay = 0.21, bass = .Square, bass_decay = 0.12, hat = true,
+		melody = {0, R, R, 0, R, R, 1, R, 0, R, R, R, -2, R, R, R, 0, R, R, 0, R, R, 1, R, 7, R, R, R, 5, R, 3, R},
+		alt_melody = {0, R, R, 0, R, R, 1, R, 0, R, R, R, -2, R, R, R, 0, R, R, 0, R, R, 1, R, -2, R, R, R, -4, R, R, R},
+		bp_melody = {7, R, R, 7, R, R, 8, R, 7, R, R, R, 5, R, R, R, 7, R, R, 7, R, R, 5, R, 12, R, R, R, 10, R, 8, R},
+		bass_line = {-24, R, R, -12, R, R, -24, R, -24, R, R, -12, R, R, -26, R, -24, R, R, -12, R, R, -23, R, -20, R, R, -21, R, R, -23, R},
+		b_bass = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -28, R, -16, R, -29, R, -17, R, -20, R, -8, R, -23, R, -11, R},
+		// B: an arpeggio rising under the tune (tension). C: half time, the
+		// bass on the half bar and a low thunder drum.
 		harmony = {-12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -11, -7, -4, 1, -9, -5, 0, 3, -7, -4, 1, 5, -5, 0, 3, 7},
-		// Mark's form (2026-12-13): A2 B2 B'2 B2 C2, B' a half step up (the
-		// phrygian's own half step, lifted).
 		// Mark's form (2026-12-13): A2 B4 B'2 C'1 C''1. B' a half step up,
-		// C' the half-time breakdown a whole step up (B'''s key) with the
+		// C' the half-time breakdown a whole step up (B''s key) with the
 		// arpeggio, C'' the same but its last two arpeggios step down a half
 		// step each (+2, +1, home): a chromatic slide back into A.
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.Cp, 1}, {.Cpp, 1}, {}}, bp_shift = 1, bpp_shift = 2, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.Cp, 1}, {.Cpp, 1}, {}}, bp_shift = 1, bpp_shift = 2, c_half = true, c_boom = true,
+		// (the fall: F#3 E3 D3 C#3 | B2 A2 G2 F#2, then E2 as A comes round; C''s last note is written a step low for its slide)
+		c_bass = {-12, -14, -16, -17}, c_bass2 = {-19, -21, -23, -23},
+		clank = 1 << 4 | 1 << 12, clank_ghost = 1 << 10, piston = 1 << 2 | 1 << 6 | 1 << 10 | 1 << 14, clank_off = {.A}, bass_grit = true,
 		end_chord = {12, 7, 4, -24}}, // (E major: the phrygian's dark turned bright, a way out)
 }
 
