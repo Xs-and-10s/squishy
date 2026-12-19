@@ -86,6 +86,12 @@ Song :: struct {
 	e_melody2:  [32]i8, // part E from its second loop on: a tune, bass and harmony of its own (if set), heading into the next part
 	e_bass2:    [32]i8,
 	e_harm2:    [32]i8,
+	close_melody: [32]i8, // a second ending: the last loop of A, B and B' plays this tune, bass and harmony instead (if set), so the hook closes the second time round
+	close_bass:   [32]i8,
+	close_harm:   [32]i8,
+	fill:       [32]i8, // part A: a short answering riff in the tune's gaps, on the ring voice (the lead's wave, unfiltered)...
+	fill_lvl:   f32,    // ...this loud (of the ring's usual)
+	clap:       bool,   // a clap on beats 2 and 4 (a backbeat)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -333,7 +339,9 @@ Music :: struct {
 	// line, then eases there over HURRY_RAMP bars.
 	lifted:     bool, // the echo's on (lift_echo)
 	echo_dim:   f32,  // the echo's level in the bridge (Song.e_echo; 1 elsewhere)
-	stopped:    bool, // in the stop before the hook (Song.stop)
+	stopped:    bool,
+	ring_lvl:   f32,  // the ring voice's level (0: full)
+	clap_env, clap_y, clap_z: f32, // in the stop before the hook (Song.stop)
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
 	landing:    bool, // the echo voice is ringing the landing (lift_land)
@@ -434,11 +442,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			e2 := ep && m.loop >= 1 && tune.e_melody2 != {} // (the bridge's second half)
 			m.echo_dim = ep && tune.e_echo > 0 ? tune.e_echo : 1
 			cc := part == .C || part == .Cp || part == .Cpp
+			closing := false
 			{
 				// The stop: the form's last beat, before it comes round to the hook.
 				fp := tune.form[m.part]
 				last := fp.loops == 0 || (m.loop == int(fp.loops) - 1 && (m.part + 1 >= len(tune.form) || tune.form[m.part + 1].loops == 0))
 				m.stopped = tune.stop && last && s >= 28
+				closing = tune.close_melody != {} && (part == .A || part == .B || part == .Bp) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
 			}
 			turned := false
 			m.lifted = false
@@ -467,11 +477,12 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if m.stopped {
 			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 			if ep do mel = e2 ? &tune.e_melody2 : &tune.e_melody
+			if closing do mel = &tune.close_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
 			// (the part before this one, round the form: before A, its last)
@@ -503,12 +514,17 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					// The lift's note, let ring on its own voice (the lead
 					// moves on over it).
 					m.rang = true
-					m.ring_f, m.ring_env = semi(tune.root, n + shift), 1
+					m.ring_f, m.ring_env, m.ring_lvl = semi(tune.root, n + shift), 1, 1
 					m.lead_env = 0
 				} else {
 					m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
 				}
 			}
+			if part == .A && tune.fill != {} && tune.fill[s] != R && !m.stopped {
+				// The fill: an answer in the hook's gaps.
+				m.ring_f, m.ring_env, m.ring_lvl = semi(tune.root, tune.fill[s] + shift), 1, tune.fill_lvl
+			}
+			if tune.clap && s % 8 == 4 && !m.stopped do m.clap_env = 1
 			if tune.comp != {} && lift {
 				if s % 4 == 2 || s % 8 == 7 {
 					for n, i in (ep ? tune.e_comp : tune.comp)[s / 8] do m.comp_f[i] = semi(tune.root, n + shift)
@@ -528,7 +544,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// bass line's passing G# held there sounded major, Mark).
 				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
+			} else if n := closing ? tune.close_bass[s] : e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
@@ -630,8 +646,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.ring_ph += m.ring_f * dt
 		m.ring_ph -= math.floor(m.ring_ph)
 		m.ring_g += (m.ring_env - m.ring_g) * lp_k(NOTE_EDGE)
-		out += osc(tune.lead, m.ring_ph, sy) * m.ring_g * 0.19
-		m.ring_env *= 1 - dt / max(tune.lift_ring_s, 0.01) * 2.5
+		out += osc(tune.lead, m.ring_ph, sy) * m.ring_g * 0.19 * (m.ring_lvl > 0 ? m.ring_lvl : 1)
+		m.ring_env *= 1 - dt / max(tune.lift_ring_s > 0 ? tune.lift_ring_s : tune.lead_decay, 0.01) * 2.5
 	}
 	if m.boom_env > 0.001 {
 		// Far thunder: a low sine that sinks as it fades.
@@ -657,6 +673,14 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bass_g += (m.bass_env - m.bass_g) * lp_k(NOTE_EDGE)
 		out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
+	}
+	if m.clap_env > 0.001 {
+		// The clap: a band of noise (~800 Hz to 3 kHz), a quick snap.
+		x := noise(sy)
+		m.clap_y += lp_k(3000) * (x - m.clap_y)
+		m.clap_z += lp_k(800) * (m.clap_y - m.clap_z)
+		out += (m.clap_y - m.clap_z) * m.clap_env * 0.22
+		m.clap_env *= 1 - 22 * dt
 	}
 	if m.hat_env > 0.001 {
 		x := noise(sy)

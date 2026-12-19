@@ -244,6 +244,20 @@ main :: proc() {
 		if v, ok := strconv.parse_int(os.get_env("B_SHIFT", context.temp_allocator)); ok do game.TUNES[z].b_shift = i8(v)
 		if os.get_env("KICK", context.temp_allocator) != "" do game.TUNES[z].kick = true
 		if os.get_env("STOP", context.temp_allocator) != "" do game.TUNES[z].stop = true
+		if os.get_env("CLAP", context.temp_allocator) != "" do game.TUNES[z].clap = true
+		if v, ok := strconv.parse_f32(os.get_env("FILL_LVL", context.temp_allocator)); ok do game.TUNES[z].fill_lvl = v
+		for name in ([]string{"CLOSE_MELODY", "CLOSE_BASS", "CLOSE_HARM", "FILL"}) {
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			tu := &game.TUNES[z]
+			line := name == "CLOSE_MELODY" ? &tu.close_melody : name == "CLOSE_BASS" ? &tu.close_bass : name == "CLOSE_HARM" ? &tu.close_harm : &tu.fill
+			for f, i in strings.split(a, ",") {
+				t := strings.trim_space(f)
+				if t == "R" { line[i] = game.R; continue }
+				v, _ := strconv.parse_int(t)
+				line[i] = i8(v)
+			}
+		}
 		if v, ok := strconv.parse_f32(os.get_env("E_ECHO", context.temp_allocator)); ok do game.TUNES[z].e_echo = v
 		for name in ([]string{"E_MELODY", "E_BASS", "E_HARM", "E_MELODY2", "E_BASS2", "E_HARM2"}) {
 			// (trials: a bridge, part E, in the root's key)
