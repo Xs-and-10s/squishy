@@ -308,6 +308,13 @@ main :: proc() {
 			}
 		}
 		if v, ok := strconv.parse_f32(os.get_env("BPM", context.temp_allocator)); ok do game.TUNES[z].bpm = v
+		// (trials: the lead's voice; HARM_DECAY keeps the harmony as it was when LEAD_DECAY moves; B_ECHO/B_ECHO_LAG: B's echo voice, "0" for none)
+		if v, ok := strconv.parse_f32(os.get_env("LEAD_DECAY", context.temp_allocator)); ok do game.TUNES[z].lead_decay = v
+		if v, ok := strconv.parse_f32(os.get_env("LEAD_LP", context.temp_allocator)); ok do game.TUNES[z].lead_lp = v
+		if v, ok := strconv.parse_f32(os.get_env("LEAD_LVL", context.temp_allocator)); ok do game.TUNES[z].lead_lvl = v
+		if v, ok := strconv.parse_f32(os.get_env("HARM_DECAY", context.temp_allocator)); ok do game.TUNES[z].harm_decay = v
+		if v, ok := strconv.parse_int(os.get_env("B_ECHO", context.temp_allocator)); ok do game.TUNES[z].b_echo = i8(v)
+		if v, ok := strconv.parse_int(os.get_env("B_ECHO_LAG", context.temp_allocator)); ok do game.TUNES[z].b_echo_lag = i8(v)
 		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bp_shift = i8(v) // (B''s key change)
 		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)
 		if v, ok := strconv.parse_int(os.get_env("TURN_FROM", context.temp_allocator)); ok do game.TUNES[z].turn_from = u8(v) // (part D's turn, in sixteenths)

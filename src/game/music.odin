@@ -32,6 +32,8 @@ Song :: struct {
 	lead:       Wave,
 	lead_decay: f32, // s a lead note takes to fade
 	lead_lp:    f32, // Hz (0: none)
+	lead_lvl:   f32, // the lead's level (0: as usual)
+	harm_decay: f32, // s a harmony note takes to fade (0: lead_decay * 1.4)
 	pan:        bool, // the lead rings like a steel pan (bright overtones that fade first)
 	bass:       Wave,
 	bass_decay: f32,
@@ -635,7 +637,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		end_decay: f32 = m.ending ? END_RING : 0
 		if !m.ending && tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp || tune.form[m.part].part == .Cpp) do lvl = tune.c_lead
 		if m.stopped do lvl = 1
-		out += x * m.lead_g * 0.22 * lvl
+		out += x * m.lead_g * 0.22 * lvl * (tune.lead_lvl > 0 && !m.stopped ? tune.lead_lvl : 1)
 		m.lead_env *= 1 - dt / max(tune.lead_decay, end_decay, 0.01) * 2.5
 	}
 	if m.harm_env > 0.001 {
@@ -650,7 +652,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		hl: f32 = 1
 		if !m.ending && tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do hl = tune.c_harm
 		out += x * m.harm_g * 0.16 * hl
-		m.harm_env *= 1 - dt / max(tune.lead_decay * 1.4, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
+		m.harm_env *= 1 - dt / max(tune.harm_decay > 0 ? tune.harm_decay : tune.lead_decay * 1.4, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.echo_env > 0.001 {
 		// The echo: the lead's own wave, softer and duller.
