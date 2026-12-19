@@ -245,6 +245,13 @@ main :: proc() {
 		if os.get_env("KICK", context.temp_allocator) != "" do game.TUNES[z].kick = true
 		if os.get_env("STOP", context.temp_allocator) != "" do game.TUNES[z].stop = true
 		if os.get_env("CLAP", context.temp_allocator) != "" do game.TUNES[z].clap = true
+		if a := os.get_env("KICK_AT", context.temp_allocator); a != "" {
+			// (trial: the kick on these sixteenths of the bar, "0,6,8,14")
+			for f in strings.split(a, ",") {
+				v, _ := strconv.parse_int(f)
+				game.TUNES[z].kick_pat |= 1 << u16(v)
+			}
+		}
 		if os.get_env("BP_BRIGHT", context.temp_allocator) != "" do game.TUNES[z].bp_bright = true
 		if v, ok := strconv.parse_f32(os.get_env("C_LEAD", context.temp_allocator)); ok do game.TUNES[z].c_lead = v
 		if v, ok := strconv.parse_f32(os.get_env("C_HARM", context.temp_allocator)); ok do game.TUNES[z].c_harm = v

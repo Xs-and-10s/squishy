@@ -93,6 +93,7 @@ Song :: struct {
 	fill:       [32]i8, // part A: a short answering riff in the tune's gaps, on the ring voice (the lead's wave, unfiltered)...
 	fill_lvl:   f32,    // ...this loud (of the ring's usual)
 	clap:       bool,
+	kick_pat:   u16,    // the kick on these sixteenths of each bar (bit n: sixteenth n; 0: on the beats)
 	bp_bright:  bool,   // part B': the lead thins to a 25% pulse and its filter opens (the peak)   // a clap on beats 2 and 4 (a backbeat)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -559,7 +560,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
-			if (tune.kick || (tune.b_kick && lift)) && s % 4 == 0 && !(cc && tune.c_half) && !m.stopped {
+			if (tune.kick || (tune.b_kick && lift)) && (tune.kick_pat != 0 ? tune.kick_pat & (1 << u16(s % 16)) != 0 : s % 4 == 0) && !(cc && tune.c_half) && !m.stopped {
 				m.kick_env = 1
 				if m.kick_g < 0.05 do m.kick_ph = 0 // (from the sine's zero)
 			}
