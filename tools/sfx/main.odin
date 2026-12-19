@@ -309,6 +309,23 @@ main :: proc() {
 		}
 		if v, ok := strconv.parse_f32(os.get_env("BPM", context.temp_allocator)); ok do game.TUNES[z].bpm = v
 		// (trials: the lead's voice; HARM_DECAY keeps the harmony as it was when LEAD_DECAY moves; B_ECHO/B_ECHO_LAG: B's echo voice, "0" for none)
+		// (trials: industrial: CLANK / CLANK_GHOST / PISTON = sixteenths of the bar "4,12"; CLANK_OFF parts "A"; GRIT=1)
+		for name in ([]string{"CLANK", "CLANK_GHOST", "PISTON"}) {
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			bits: u16
+			for f in strings.split(a, ",") { v, _ := strconv.parse_int(f); bits |= 1 << u16(v) }
+			tu := &game.TUNES[z]
+			switch name {
+			case "CLANK":       tu.clank = bits
+			case "CLANK_GHOST": tu.clank_ghost = bits
+			case:               tu.piston = bits
+			}
+		}
+		if a := os.get_env("CLANK_OFF", context.temp_allocator); a != "" {
+			for p in strings.split(a, ",") do game.TUNES[z].clank_off += {p == "A" ? .A : p == "B" ? .B : p == "P" ? .Bp : .E}
+		}
+		if os.get_env("GRIT", context.temp_allocator) != "" do game.TUNES[z].bass_grit = true
 		if v, ok := strconv.parse_f32(os.get_env("LEAD_DECAY", context.temp_allocator)); ok do game.TUNES[z].lead_decay = v
 		if v, ok := strconv.parse_f32(os.get_env("LEAD_LP", context.temp_allocator)); ok do game.TUNES[z].lead_lp = v
 		if v, ok := strconv.parse_f32(os.get_env("LEAD_LVL", context.temp_allocator)); ok do game.TUNES[z].lead_lvl = v
