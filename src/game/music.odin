@@ -74,6 +74,10 @@ Song :: struct {
 	lift_bells: bool,   // ...on the half-bar notes only, ringing long
 	lift_land:  f32,    // the echo's last note: on the downbeat of the part after the lifted B (the resolution), ringing out this long (s; 0: none)...
 	land_early: bool,   // ...or, instead, the lifted B's own last bell rings out that long (no note after it)
+	roll:       u8,     // pan rolls: a note held this many sixteenths or more (to the next) rolls on in 32nds (0: none)
+	comp:       [4][3]i8, // parts B and C: offbeat strummed chords (a cuatro), one a half bar (all 0: none)
+	b_kick:     bool,   // parts B: a soca kick on every beat
+	bubbles:    bool,   // water bubbles in the tune's long gap
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -298,6 +302,12 @@ Music :: struct {
 	tempo:      f32, // now (0: 1)
 	ramping:    bool, // under way (from a bar line)...
 	ramp_rate:  f32,  // ...this much a second of tune time
+	sub:        int,  // the 32nd now (roll)
+	roll_left:  int,  // 32nds of roll left on the held note
+	comp_f:     [3]f32,
+	comp_ph:    [3]f32,
+	comp_env, comp_g, comp_y, comp_lvl: f32,
+	bub_f, bub_ph, bub_env, bub_g: f32,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -444,7 +454,26 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.lead_env = 0
 				} else {
 					m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
+					m.roll_left = 0
+					if tune.roll > 0 {
+						d := 1
+						for d < 32 && mel[(s + d) % 32] == R do d += 1
+						if d >= int(tune.roll) do m.roll_left = 2 * d - 2
+						m.sub = int(m.clock / (step_len / 2)) % 64 // (the note's own 32nd: no roll hit on it)
+					}
 				}
+			}
+			if tune.comp != {} && (b || cc) {
+				if s % 4 == 2 || s % 8 == 7 {
+					for n, i in tune.comp[s / 8] do m.comp_f[i] = semi(tune.root, n + shift)
+					m.comp_env = s % 4 == 2 ? 1 : 0.5
+					m.comp_lvl = cc ? 0.6 : 1
+				}
+			}
+			if tune.bubbles && (s == 25 || s == 27 || s == 28) {
+				m.bub_f = s == 25 ? 500 : s == 27 ? 650 : 820
+				if m.loop % 2 == 1 do m.bub_f *= 1.2
+				m.bub_env, m.bub_ph = 1, 0
 			}
 			half := cc && tune.c_half
 			if half && s % 8 == 0 {
@@ -456,7 +485,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
-			if tune.kick && s % 4 == 0 && !(cc && tune.c_half) {
+			if (tune.kick || (tune.b_kick && b && part != .D)) && s % 4 == 0 && !(cc && tune.c_half) {
 				m.kick_env = 1
 				if m.kick_g < 0.05 do m.kick_ph = 0 // (from the sine's zero)
 			}
@@ -472,7 +501,37 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 		}
 	}
+	if tune.roll > 0 && !m.ending {
+		if sub := int(m.clock / (step_len / 2)) % 64; sub != m.sub {
+			m.sub = sub
+			if m.roll_left > 0 {
+				m.roll_left -= 1
+				m.lead_env = max(m.lead_env, 0.55)
+			}
+		}
+	}
 	out: f32
+	if m.comp_env > 0.001 {
+		// The cuatro: three plucked triangles, dulled, quick.
+		x: f32
+		for i in 0 ..< 3 {
+			m.comp_ph[i] += m.comp_f[i] * dt
+			m.comp_ph[i] -= math.floor(m.comp_ph[i])
+			x += 4 * abs(m.comp_ph[i] - 0.5) - 1
+		}
+		m.comp_y += lp_k(2400) * (x - m.comp_y)
+		m.comp_g += (m.comp_env - m.comp_g) * lp_k(NOTE_EDGE)
+		out += m.comp_y * m.comp_g * 0.13 * m.comp_lvl
+		m.comp_env *= 1 - 22 * dt
+	}
+	if m.bub_env > 0.001 {
+		// A bubble: a sine that rises as it fades (a bloop).
+		m.bub_ph += m.bub_f * (1 + 1.6 * (1 - m.bub_env)) * dt
+		m.bub_ph -= math.floor(m.bub_ph)
+		m.bub_g += (m.bub_env - m.bub_g) * lp_k(NOTE_EDGE)
+		out += math.sin(math.TAU * m.bub_ph) * m.bub_g * 0.25
+		m.bub_env *= 1 - 22 * dt
+	}
 	if m.lead_env > 0.001 {
 		m.lead_ph += m.lead_f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
