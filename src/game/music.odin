@@ -54,6 +54,9 @@ Song :: struct {
 	c_answer_from: u8,  // ...from this loop of C on
 	c_answer2:  [32]i8, // part C: from loop c_answer2_from on, these answers instead (if set)
 	c_answer2_from: u8,
+	c_answer3:  [32]i8, // part C: from loop c_answer3_from on, these instead (if set)
+	c_answer3_from: u8,
+	c_resolve:  i8,     // the answers' last word: this note on the echo voice on the downbeat after C (the tune's restart), ringing lift_land (0: none)
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
 	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
@@ -280,6 +283,7 @@ Music :: struct {
 	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
 	// line, then eases there over HURRY_RAMP bars.
 	lifted:     bool, // the echo's on (lift_echo)
+	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
 	landing:    bool, // the echo voice is ringing the landing (lift_land)
 	rang:       bool, // the lift's ring has played (lift_ring), this pass
@@ -364,6 +368,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				}
 			}
 			m.step = s
+			defer m.step_count += 1
 			part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
 			b := part == .B || part == .Bp || part == .Bpp
 			cc := part == .C || part == .Cp || part == .Cpp
@@ -398,7 +403,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
-			if part == .C && ans^ != {} && m.loop >= int(tune.c_answer_from) && ans[s] != R {
+			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
+			// (the part before this one, round the form: before A, its last)
+			prev := m.part - 1
+			if prev < 0 do for f, i in tune.form do if f.loops > 0 do prev = i
+			after_c := tune.c_resolve != 0 && s == 0 && m.loop == 0 && m.step_count > 0 && part != .C && tune.form[prev].part == .C
+			if after_c {
+				// The answers resolve as the tune starts again: one note, left to ring.
+				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, tune.c_resolve + shift), 1, true, tune.c_answer_lvl
+			} else			if part == .C && ans^ != {} && m.loop >= int(tune.c_answer_from) && ans[s] != R {
 				// The answers: high, quiet, overlapping the tune's phrase ends.
 				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, ans[s] + shift), 1, false, tune.c_answer_lvl
 			} else if land {

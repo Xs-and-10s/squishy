@@ -251,6 +251,18 @@ main :: proc() {
 			}
 			tu.c_answer2_from = 2
 		}
+		if a := os.get_env("C_ANSWER3", context.temp_allocator); a != "" {
+			tu := &game.TUNES[z]
+			for i in 0 ..< 32 do tu.c_answer3[i] = game.R
+			for pair in strings.fields(a) {
+				kv := strings.split(pair, ":")
+				k, _ := strconv.parse_int(kv[0])
+				v, _ := strconv.parse_int(kv[1])
+				tu.c_answer3[k] = i8(v)
+			}
+			tu.c_answer3_from = 3
+		}
+		if v, ok := strconv.parse_int(os.get_env("C_RESOLVE", context.temp_allocator)); ok do game.TUNES[z].c_resolve = i8(v)
 		if v, ok := strconv.parse_f32(os.get_env("RING", context.temp_allocator)); ok do game.TUNES[z].lift_ring, game.TUNES[z].lift_ring_s = 6, v // (the F# after the lift rings v s)
 		if v, ok := strconv.parse_int(os.get_env("LIFT_ECHO", context.temp_allocator)); ok do game.TUNES[z].lift_echo = i8(v)
 		if v, ok := strconv.parse_int(os.get_env("LIFT_LAG", context.temp_allocator)); ok do game.TUNES[z].lift_lag = i8(v)
