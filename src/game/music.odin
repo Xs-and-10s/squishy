@@ -93,7 +93,10 @@ Song :: struct {
 	fill:       [32]i8, // part A: a short answering riff in the tune's gaps, on the ring voice (the lead's wave, unfiltered)...
 	fill_lvl:   f32,    // ...this loud (of the ring's usual)
 	clap:       bool,
-	kick_pat:   u16,    // the kick on these sixteenths of each bar (bit n: sixteenth n; 0: on the beats)
+	kick_pat:   u16,    // the kick on these sixteenths of each bar (bit n: sixteenth n; 0: on the beats)...
+	kick_pat_in: bit_set[Part], // ...in these parts (empty: all); the rest keep it on the beats
+	kick_off:   bit_set[Part], // no kick in these parts
+	clap_in:    bit_set[Part], // the clap only in these parts (empty: all)
 	bp_bright:  bool,   // part B': the lead thins to a 25% pulse and its filter opens (the peak)   // a clap on beats 2 and 4 (a backbeat)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -351,7 +354,7 @@ Music :: struct {
 	echo_dim:   f32,  // the echo's level in the bridge (Song.e_echo; 1 elsewhere)
 	stopped:    bool,
 	ring_lvl:   f32,  // the ring voice's level (0: full)
-	clap_env, clap_y, clap_z: f32,
+	clap_env, clap_y, clap_z, clap_t: f32,
 	bright:     bool, // the lead's thin and open (Song.bp_bright, in B') // in the stop before the hook (Song.stop)
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
@@ -536,7 +539,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// The fill: an answer in the hook's gaps.
 				m.ring_f, m.ring_env, m.ring_lvl = semi(tune.root, tune.fill[s] + shift), 1, tune.fill_lvl
 			}
-			if tune.clap && s % 8 == 4 && !m.stopped do m.clap_env = 1
+			if tune.clap && (tune.clap_in == {} || part in tune.clap_in) && s % 8 == 4 && !m.stopped do m.clap_env, m.clap_t = 1, 0
 			if tune.comp != {} && lift {
 				if s % 4 == 2 || s % 8 == 7 {
 					for n, i in (ep ? tune.e_comp : tune.comp)[s / 8] do m.comp_f[i] = semi(tune.root, n + shift)
@@ -560,7 +563,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
-			if (tune.kick || (tune.b_kick && lift)) && (tune.kick_pat != 0 ? tune.kick_pat & (1 << u16(s % 16)) != 0 : s % 4 == 0) && !(cc && tune.c_half) && !m.stopped {
+			if (tune.kick || (tune.b_kick && lift)) && (tune.kick_pat != 0 && (tune.kick_pat_in == {} || part in tune.kick_pat_in) ? tune.kick_pat & (1 << u16(s % 16)) != 0 : s % 4 == 0) && part not_in tune.kick_off && !(cc && tune.c_half) && !m.stopped {
 				m.kick_env = 1
 				if m.kick_g < 0.05 do m.kick_ph = 0 // (from the sine's zero)
 			}
@@ -688,12 +691,16 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.clap_env > 0.001 {
-		// The clap: a band of noise (~800 Hz to 3 kHz), a quick snap.
+		// A hand clap: a band of noise (~1 to 2.5 kHz), three quick snaps
+		// (hands don't meet all at once), then a short tail.
 		x := noise(sy)
-		m.clap_y += lp_k(3000) * (x - m.clap_y)
-		m.clap_z += lp_k(800) * (m.clap_y - m.clap_z)
-		out += (m.clap_y - m.clap_z) * m.clap_env * 0.22
-		m.clap_env *= 1 - 22 * dt
+		m.clap_y += lp_k(2500) * (x - m.clap_y)
+		m.clap_z += lp_k(1000) * (m.clap_y - m.clap_z)
+		m.clap_t += dt
+		e := m.clap_env
+		if m.clap_t < 0.03 do e = math.exp(-400 * math.mod(m.clap_t, 0.01))
+		else do m.clap_env *= 1 - 18 * dt
+		out += (m.clap_y - m.clap_z) * e * 0.3
 	}
 	if m.hat_env > 0.001 {
 		x := noise(sy)

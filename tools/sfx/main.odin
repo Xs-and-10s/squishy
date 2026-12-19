@@ -245,6 +245,19 @@ main :: proc() {
 		if os.get_env("KICK", context.temp_allocator) != "" do game.TUNES[z].kick = true
 		if os.get_env("STOP", context.temp_allocator) != "" do game.TUNES[z].stop = true
 		if os.get_env("CLAP", context.temp_allocator) != "" do game.TUNES[z].clap = true
+		for name in ([]string{"KICK_PAT_IN", "KICK_OFF", "CLAP_IN"}) {
+			// (trials: parts, "A,B,E,P,C")
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			ps: bit_set[game.Part]
+			for p in strings.split(a, ",") do ps += {p == "A" ? .A : p == "B" ? .B : p == "E" ? .E : p == "P" ? .Bp : .C}
+			tu := &game.TUNES[z]
+			switch name {
+			case "KICK_PAT_IN": tu.kick_pat_in = ps
+			case "KICK_OFF":    tu.kick_off = ps
+			case:               tu.clap_in = ps
+			}
+		}
 		if a := os.get_env("KICK_AT", context.temp_allocator); a != "" {
 			// (trial: the kick on these sixteenths of the bar, "0,6,8,14")
 			for f in strings.split(a, ",") {
