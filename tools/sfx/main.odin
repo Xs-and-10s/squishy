@@ -228,6 +228,21 @@ main :: proc() {
 				game.TUNES[z].form[i] = {p, u8(n)}
 			}
 		}
+		// (trials: MELODY / BASS / HARMONY = 32 sixteenths, comma separated, R = rest; B_SHIFT, BPM)
+		for name in ([]string{"MELODY", "BASS", "HARMONY"}) {
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			tu := &game.TUNES[z]
+			line := name == "MELODY" ? &tu.melody : name == "BASS" ? &tu.bass_line : &tu.harmony
+			for f, i in strings.split(a, ",") {
+				t := strings.trim_space(f)
+				if t == "R" { line[i] = game.R; continue }
+				v, _ := strconv.parse_int(t)
+				line[i] = i8(v)
+			}
+		}
+		if v, ok := strconv.parse_int(os.get_env("B_SHIFT", context.temp_allocator)); ok do game.TUNES[z].b_shift = i8(v)
+		if v, ok := strconv.parse_f32(os.get_env("BPM", context.temp_allocator)); ok do game.TUNES[z].bpm = v
 		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bp_shift = i8(v) // (B''s key change)
 		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)
 		if v, ok := strconv.parse_int(os.get_env("TURN_FROM", context.temp_allocator)); ok do game.TUNES[z].turn_from = u8(v) // (part D's turn, in sixteenths)
