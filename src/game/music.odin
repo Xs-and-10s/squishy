@@ -129,13 +129,31 @@ TUNES := [Zone]Song {
 		c_answer3 = {R, R, R, R, R, R, R, R, R, R, R, R, 23, R, R, R, R, R, R, R, R, R, R, R, 21, R, R, R, 19, R, R, R}, c_answer3_from = 3,
 		c_resolve = 16,
 		end_chord = {12, 7, 4, -24}}, // (quit to the title: C major)
-	// Dorian, a little heroic, a pulse lead.
-	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
-		melody = {0, R, 3, 5, 7, R, 5, 3, 0, R, R, -2, 0, R, 3, R, 5, R, 7, R, 10, R, 7, 5, 3, R, 5, R, 0, R, R, R},
-		bass_line = {-12, R, -12, R, -9, R, -9, R, -7, R, -7, R, -5, R, -7, R, -12, R, -12, R, -14, R, -14, R, -10, R, -10, R, -7, R, -5, R},
-		// B: up a whole step (climbing), an echo an octave up a dotted
-		// eighth late. C: the lead drops out, bass and hat carry it back.
-		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3,
+	// Dorian, a little heroic, a pulse lead. Mark's rework (2026-12-19, to
+	// stick in the ear): a singable sequence hook (A G A B C B A, then the
+	// same a step down, G F G A E, with an F G pickup) over Dm C | G Am in
+	// octave-bounce bass, a kick on the beats.
+	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true, kick = true,
+		melody = {7, R, R, 5, 7, R, 9, R, 10, R, R, R, 9, R, 7, R, 5, R, R, 3, 5, R, 7, R, 2, R, R, R, R, R, 3, 5},
+		bass_line = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -19, R, -7, R, -19, R, -7, R, -17, R, -5, R, -17, R, -5, R},
+		// B: diatonic thirds under the tune.
+		harmony = {3, R, R, 2, 3, R, 5, R, 7, R, R, R, 5, R, 3, R, 2, R, R, 0, 2, R, 3, R, -2, R, R, R, R, R, 0, 2},
+		// Mark's form (2026-12-19, "5" + "6b"): A2 B2 E2 B'2 C2. B: up a
+		// whole step, an echo an octave up a dotted eighth late. E: an F
+		// major bridge (Bb C | F A), its echo at 70% so it takes over in the
+		// tune's gaps and steps back when the tune comes in; its second half
+		// climbs (F G A, Bb A G), holds an A over D major (B''s V), then
+		// slides G# G and runs F# E D C# into B'. B': up a fourth more (G
+		// dorian). C: the lead drops out, bass and drums carry it, then the
+		// stop: one beat of only the F G pickup, and the hook's back.
+		form = {{.A, 2}, {.B, 2}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3, bp_shift = 3, stop = true,
+		e_melody = {15, R, R, R, 14, R, 12, R, 14, R, R, R, 10, R, R, R, 15, R, R, R, 17, R, 19, R, 14, R, R, R, R, R, 11, R},
+		e_bass = {-16, R, -4, R, -16, R, -4, R, -14, R, -2, R, -14, R, -2, R, -21, R, -9, R, -21, R, -9, R, -17, R, -5, R, -17, R, -5, R},
+		e_harm = {12, R, R, R, 10, R, 8, R, 10, R, R, R, 5, R, R, R, 12, R, R, R, 14, R, 15, R, 11, R, R, R, R, R, 7, R},
+		e_echo = 0.7,
+		e_melody2 = {15, R, R, R, 17, R, 19, R, 20, R, R, R, 19, R, 17, R, 19, R, R, R, R, R, R, R, 18, R, 17, R, 16, 14, 12, 11},
+		e_bass2 = {-16, R, -4, R, -16, R, -4, R, -14, R, -2, R, -14, R, -2, R, -24, R, -12, R, -24, R, -12, R, -24, R, -12, R, -24, R, -12, R},
+		e_harm2 = {12, R, R, R, 14, R, 15, R, 17, R, R, R, 15, R, 14, R, 16, R, R, R, R, R, R, R, R, R, R, R, 12, R, R, 7},
 		end_chord = {12, 7, 3, -24}}, // (D minor)
 	// "Goo groove" as calypso: minor pentatonic, syncopated, a steel-pan
 	// lead over a bouncing octave bass, bongos, conga and a shaker.
