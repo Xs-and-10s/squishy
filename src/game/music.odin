@@ -32,6 +32,8 @@ Song :: struct {
 	lead:       Wave,
 	lead_decay: f32, // s a lead note takes to fade
 	lead_lp:    f32, // Hz (0: none)
+	lead_lvl:   f32, // the lead's level (0: as usual)
+	harm_decay: f32, // s a harmony note takes to fade (0: lead_decay * 1.4)
 	pan:        bool, // the lead rings like a steel pan (bright overtones that fade first)
 	bass:       Wave,
 	bass_decay: f32,
@@ -39,6 +41,7 @@ Song :: struct {
 	calypso:    bool, // bongos, conga and a shaker (CALYPSO) instead of the hat
 	melody:     [32]i8, // semitones from the root, a sixteenth each (R: rest)
 	bass_line:  [32]i8,
+	b_bass:     [32]i8, // parts B, B' and B'': a bass line of their own (if set; a variation as the song builds)
 	harmony:    [32]i8, // part B's second voice (a soft sine; a pan's ring if the lead's a pan)
 	form:       [6]Form_Part, // (all zero: plain A, looped)
 	b_shift:    i8,  // part B: the tune and bass up this many semitones (a key change)
@@ -59,7 +62,9 @@ Song :: struct {
 	c_resolve:  i8,     // the answers' last word: this note on the echo voice on the downbeat after C (the tune's restart), ringing lift_land (0: none)
 	c_half:     bool, // part C: half time (the bass on the half bar only)...
 	c_bass:     [4]i8, // ...these notes, if set (else the bass line's)
+	c_bass2:    [4]i8, // part C'': its own half-bar bass notes, if set (else c_bass)
 	c_boom:     bool, // part C: a low thunder drum on the downbeats
+	alt_melody: [32]i8, // parts A, B, B' and B'': the tune's answer, on every second loop (if set), so the 2-bar hook becomes a 4-bar tune
 	bp_melody:  [32]i8, // part B': a bridge tune of its own (in B''s key), if set; else the tune's
 	kick:       bool, // a soft kick on the beats (none in a half-time C)
 	turn:       [12]i8, // part D: each pitch class (from the root) moved this many semitones (lydian to dorian: the 3rd, #4th and 7th down one)
@@ -98,6 +103,11 @@ Song :: struct {
 	kick_off:   bit_set[Part], // no kick in these parts
 	clap_in:    bit_set[Part], // the clap only in these parts (empty: all)
 	bp_bright:  bool,   // part B': the lead thins to a 25% pulse and its filter opens (the peak)   // a clap on beats 2 and 4 (a backbeat)
+	clank:      u16,    // industrial: a struck metal pipe on these sixteenths of each bar (bit n: sixteenth n)...
+	clank_ghost: u16,   // ...and softer on these...
+	clank_off:  bit_set[Part], // ...not in these parts, nor the piston (neither ever plays in the quiet C parts)
+	piston:     u16,    // industrial: a steam chuff (a band of noise) on these sixteenths (never in the quiet C parts)
+	bass_grit:  bool,   // industrial: the bass a narrow pulse that opens as it fades, driven hard (a grinding motor)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -199,21 +209,29 @@ TUNES := [Zone]Song {
 		e_harm = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R},
 		e_comp = {{-5, -2, 3}, {-4, 0, 3}, {-7, -2, 2}, {-5, -2, 3}},
 		end_chord = {12, 7, 3, -24}}, // (C minor)
-	// Phrygian, driving eighths, a dark saw.
-	.Storm = Song{bpm = 144, root = 329.63, lead = .Saw, lead_decay = 0.15, lead_lp = 1500, bass = .Square, bass_decay = 0.12, hat = true,
-		melody = {0, 0, R, 1, R, 0, R, R, 3, R, 1, R, 0, R, -2, R, 0, 0, R, 1, R, 3, R, 5, 7, R, 5, R, 3, R, 1, R},
-		bass_line = {-24, R, -24, R, -24, R, -23, R, -24, R, -24, R, -21, R, -23, R, -24, R, -24, R, -24, R, -23, R, -20, R, -21, R, -23, R, -23, R},
-		// B: the lead doubled an octave down, and an arpeggio rising under
-		// it (tension). C: half time, the bass on the half bar and a low
-		// thunder drum.
+	// Phrygian. Mark's Storm pass (2026-12-19): a softer saw that sings long
+	// notes over a driving bass; the hook answers itself every second loop (a
+	// 4-bar tune), B' asks a fifth higher; a pushed 3+3+2 bass in A, a walk
+	// down (E | D | C B | G# F) in B; from B on, the works: a struck pipe on
+	// 2 and 4, steam on the offbeats, a grinding motor bass. The quiet part
+	// keeps its arpeggio, its bass falling one long scale over both loops.
+	.Storm = Song{bpm = 144, root = 329.63, lead = .Saw, lead_decay = 0.6, lead_lp = 1100, lead_lvl = 0.85, harm_decay = 0.21, bass = .Square, bass_decay = 0.12, hat = true,
+		melody = {0, R, R, 0, R, R, 1, R, 0, R, R, R, -2, R, R, R, 0, R, R, 0, R, R, 1, R, 7, R, R, R, 5, R, 3, R},
+		alt_melody = {0, R, R, 0, R, R, 1, R, 0, R, R, R, -2, R, R, R, 0, R, R, 0, R, R, 1, R, -2, R, R, R, -4, R, R, R},
+		bp_melody = {7, R, R, 7, R, R, 8, R, 7, R, R, R, 5, R, R, R, 7, R, R, 7, R, R, 5, R, 12, R, R, R, 10, R, 8, R},
+		bass_line = {-24, R, R, -12, R, R, -24, R, -24, R, R, -12, R, R, -26, R, -24, R, R, -12, R, R, -23, R, -20, R, R, -21, R, R, -23, R},
+		b_bass = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -28, R, -16, R, -29, R, -17, R, -20, R, -8, R, -23, R, -11, R},
+		// B: an arpeggio rising under the tune (tension). C: half time, the
+		// bass on the half bar and a low thunder drum.
 		harmony = {-12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -12, -9, -5, 0, -11, -7, -4, 1, -9, -5, 0, 3, -7, -4, 1, 5, -5, 0, 3, 7},
-		// Mark's form (2026-12-13): A2 B2 B'2 B2 C2, B' a half step up (the
-		// phrygian's own half step, lifted).
 		// Mark's form (2026-12-13): A2 B4 B'2 C'1 C''1. B' a half step up,
-		// C' the half-time breakdown a whole step up (B'''s key) with the
+		// C' the half-time breakdown a whole step up (B''s key) with the
 		// arpeggio, C'' the same but its last two arpeggios step down a half
 		// step each (+2, +1, home): a chromatic slide back into A.
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.Cp, 1}, {.Cpp, 1}, {}}, bp_shift = 1, bpp_shift = 2, b_echo = -12, c_half = true, c_boom = true, c_bass = {-24, -24, -24, -21},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.Cp, 1}, {.Cpp, 1}, {}}, bp_shift = 1, bpp_shift = 2, c_half = true, c_boom = true,
+		// (the fall: F#3 E3 D3 C#3 | B2 A2 G2 F#2, then E2 as A comes round; C''s last note is written a step low for its slide)
+		c_bass = {-12, -14, -16, -17}, c_bass2 = {-19, -21, -23, -23},
+		clank = 1 << 4 | 1 << 12, clank_ghost = 1 << 10, piston = 1 << 2 | 1 << 6 | 1 << 10 | 1 << 14, clank_off = {.A}, bass_grit = true,
 		end_chord = {12, 7, 4, -24}}, // (E major: the phrygian's dark turned bright, a way out)
 }
 
@@ -375,6 +393,9 @@ Music :: struct {
 	ctr_f, ctr_ph, ctr_env, ctr_g: f32,
 	ctr_roll:   int, // 32nds of roll left on the counter's note
 	ctr_out:    f32,
+	clank_env, clank_lvl, clank_y: f32,
+	clank_ph:   [3]f32,
+	pist_env, pist_y, pist_z: f32,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -501,6 +522,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 			if ep do mel = e2 ? &tune.e_melody2 : &tune.e_melody
+			if tune.alt_melody != {} && (part == .A || part == .B || part == .Bp || part == .Bpp) && m.loop % 2 == 1 do mel = &tune.alt_melody
 			if closing do mel = &tune.close_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
@@ -561,9 +583,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
 				// bass line's passing G# held there sounded major, Mark).
-				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
+				n := part == .Cpp && tune.c_bass2 != {} ? tune.c_bass2[s / 8] : tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := closing ? tune.close_bass[s] : e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
+			} else if n := closing ? tune.close_bass[s] : e2 ? tune.e_bass2[s] : ep ? tune.e_bass[s] : (part == .B || part == .Bp || part == .Bpp) && tune.b_bass != {} ? tune.b_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
@@ -571,6 +593,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.kick_env = 1
 				if m.kick_g < 0.05 do m.kick_ph = 0 // (from the sine's zero)
 			}
+			if !cc && !m.stopped && part not_in tune.clank_off {
+				if tune.clank & (1 << u16(s % 16)) != 0 do m.clank_env, m.clank_lvl = 1, 1
+				else if tune.clank_ghost & (1 << u16(s % 16)) != 0 do m.clank_env, m.clank_lvl = 1, 0.4
+			}
+			if !cc && !m.stopped && part not_in tune.clank_off && tune.piston & (1 << u16(s % 16)) != 0 do m.pist_env = 1
 			if tune.hat && s % 2 == 0 && !m.stopped do m.hat_env = s % 4 == 2 ? 1 : 0.5
 			if tune.calypso {
 				switch CALYPSO[s] {
@@ -635,7 +662,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		end_decay: f32 = m.ending ? END_RING : 0
 		if !m.ending && tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp || tune.form[m.part].part == .Cpp) do lvl = tune.c_lead
 		if m.stopped do lvl = 1
-		out += x * m.lead_g * 0.22 * lvl
+		out += x * m.lead_g * 0.22 * lvl * (tune.lead_lvl > 0 && !m.stopped ? tune.lead_lvl : 1)
 		m.lead_env *= 1 - dt / max(tune.lead_decay, end_decay, 0.01) * 2.5
 	}
 	if m.harm_env > 0.001 {
@@ -650,7 +677,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		hl: f32 = 1
 		if !m.ending && tune.form[m.part].loops > 0 && tune.form[m.part].part == .C do hl = tune.c_harm
 		out += x * m.harm_g * 0.16 * hl
-		m.harm_env *= 1 - dt / max(tune.lead_decay * 1.4, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
+		m.harm_env *= 1 - dt / max(tune.harm_decay > 0 ? tune.harm_decay : tune.lead_decay * 1.4, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.echo_env > 0.001 {
 		// The echo: the lead's own wave, softer and duller.
@@ -691,7 +718,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bass_ph += m.bass_f * dt
 		m.bass_ph -= math.floor(m.bass_ph)
 		m.bass_g += (m.bass_env - m.bass_g) * lp_k(NOTE_EDGE)
-		out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
+		if tune.bass_grit {
+			// The motor: a narrow pulse (nasal) that opens toward square as
+			// the note fades, driven into a soft clip.
+			w := 0.5 - 0.38 * m.bass_env
+			x := (m.bass_ph < w ? f32(1) : -1) + 0.5 * (2 * math.mod(m.bass_ph * 2, 1) - 1)
+			out += math.tanh(1.8 * x) * m.bass_g * 0.21
+		} else do out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.clap_env > 0.001 {
@@ -711,6 +744,29 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.hat_y += lp_k(7000) * (x - m.hat_y)
 		out += (x - m.hat_y) * m.hat_env * 0.06
 		m.hat_env *= 1 - 60 * dt
+	}
+	if m.clank_env > 0.001 {
+		// A struck pipe: three square partials at clashing (inharmonic)
+		// ratios, the highs taken off, a sharp hit then a short ring.
+		RATIOS :: [3]f32{1, 1.47, 2.09}
+		x: f32
+		for r, i in RATIOS {
+			m.clank_ph[i] += 415 * r * dt
+			m.clank_ph[i] -= math.floor(m.clank_ph[i])
+			x += m.clank_ph[i] < 0.5 ? 1 : -1
+		}
+		m.clank_y += lp_k(3200) * (x - m.clank_y)
+		e := m.clank_env
+		out += m.clank_y * (e * e * 0.6 + e * 0.4) * 0.09 * m.clank_lvl
+		m.clank_env *= 1 - 14 * dt
+	}
+	if m.pist_env > 0.001 {
+		// Steam: a band of noise (~400 Hz to 1.6 kHz), quick in, hissing out.
+		x := noise(sy)
+		m.pist_y += lp_k(1600) * (x - m.pist_y)
+		m.pist_z += lp_k(400) * (m.pist_y - m.pist_z)
+		out += (m.pist_y - m.pist_z) * m.pist_env * 0.35
+		m.pist_env *= 1 - 22 * dt
 	}
 	if m.drum_env > 0.001 {
 		// A hand drum: a sine that drops a little in pitch as it fades.

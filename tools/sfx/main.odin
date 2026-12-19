@@ -229,11 +229,11 @@ main :: proc() {
 			}
 		}
 		// (trials: MELODY / BASS / HARMONY = 32 sixteenths, comma separated, R = rest; B_SHIFT, BPM)
-		for name in ([]string{"MELODY", "BASS", "HARMONY"}) {
+		for name in ([]string{"MELODY", "BASS", "HARMONY", "B_BASS", "ALT_MELODY", "BP_MELODY"}) {
 			a := os.get_env(name, context.temp_allocator)
 			if a == "" do continue
 			tu := &game.TUNES[z]
-			line := name == "MELODY" ? &tu.melody : name == "BASS" ? &tu.bass_line : &tu.harmony
+			line := name == "MELODY" ? &tu.melody : name == "BASS" ? &tu.bass_line : name == "B_BASS" ? &tu.b_bass : name == "ALT_MELODY" ? &tu.alt_melody : name == "BP_MELODY" ? &tu.bp_melody : &tu.harmony
 			for f, i in strings.split(a, ",") {
 				t := strings.trim_space(f)
 				if t == "R" { line[i] = game.R; continue }
@@ -308,6 +308,37 @@ main :: proc() {
 			}
 		}
 		if v, ok := strconv.parse_f32(os.get_env("BPM", context.temp_allocator)); ok do game.TUNES[z].bpm = v
+		// (trials: the lead's voice; HARM_DECAY keeps the harmony as it was when LEAD_DECAY moves; B_ECHO/B_ECHO_LAG: B's echo voice, "0" for none)
+		// (trials: industrial: CLANK / CLANK_GHOST / PISTON = sixteenths of the bar "4,12"; CLANK_OFF parts "A"; GRIT=1)
+		for name in ([]string{"CLANK", "CLANK_GHOST", "PISTON"}) {
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			bits: u16
+			for f in strings.split(a, ",") { v, _ := strconv.parse_int(f); bits |= 1 << u16(v) }
+			tu := &game.TUNES[z]
+			switch name {
+			case "CLANK":       tu.clank = bits
+			case "CLANK_GHOST": tu.clank_ghost = bits
+			case:               tu.piston = bits
+			}
+		}
+		if a := os.get_env("CLANK_OFF", context.temp_allocator); a != "" {
+			for p in strings.split(a, ",") do game.TUNES[z].clank_off += {p == "A" ? .A : p == "B" ? .B : p == "P" ? .Bp : .E}
+		}
+		if os.get_env("GRIT", context.temp_allocator) != "" do game.TUNES[z].bass_grit = true
+		for name in ([]string{"C_BASS", "C_BASS2"}) {
+			// (trials: the quiet part's four half-bar bass notes, "a,b,c,d"; C_BASS2: C''s)
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			line := name == "C_BASS" ? &game.TUNES[z].c_bass : &game.TUNES[z].c_bass2
+			for f, i in strings.split(a, ",") { v, _ := strconv.parse_int(strings.trim_space(f)); line[i] = i8(v) }
+		}
+		if v, ok := strconv.parse_f32(os.get_env("LEAD_DECAY", context.temp_allocator)); ok do game.TUNES[z].lead_decay = v
+		if v, ok := strconv.parse_f32(os.get_env("LEAD_LP", context.temp_allocator)); ok do game.TUNES[z].lead_lp = v
+		if v, ok := strconv.parse_f32(os.get_env("LEAD_LVL", context.temp_allocator)); ok do game.TUNES[z].lead_lvl = v
+		if v, ok := strconv.parse_f32(os.get_env("HARM_DECAY", context.temp_allocator)); ok do game.TUNES[z].harm_decay = v
+		if v, ok := strconv.parse_int(os.get_env("B_ECHO", context.temp_allocator)); ok do game.TUNES[z].b_echo = i8(v)
+		if v, ok := strconv.parse_int(os.get_env("B_ECHO_LAG", context.temp_allocator)); ok do game.TUNES[z].b_echo_lag = i8(v)
 		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bp_shift = i8(v) // (B''s key change)
 		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)
 		if v, ok := strconv.parse_int(os.get_env("TURN_FROM", context.temp_allocator)); ok do game.TUNES[z].turn_from = u8(v) // (part D's turn, in sixteenths)
