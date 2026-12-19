@@ -60,8 +60,24 @@ Remains :: struct {
 }
 
 enemy_color :: proc(e: Enemy) -> [4]f32 {
-	if e.flit do return {0.35, 0.85, 0.3, 1}
+	if e.flit {
+		switch e.tier {
+		case .Green: return {0.35, 0.85, 0.3, 1}
+		case .Yellow: return {0.98, 0.82, 0.15, 1}
+		case .Red: return {0.95, 0.2, 0.35, 1}
+		}
+	}
 	return e.spiked ? [4]f32{0.85, 0.25, 0.3, 1} : [4]f32{0.95, 0.6, 0.2, 1}
+}
+
+// A Flit's juice: its colour, brighter.
+flit_juice :: proc(t: Flit_Tier) -> [4]f32 {
+	switch t {
+	case .Yellow: return {1, 0.95, 0.45, 0.9}
+	case .Red: return {1, 0.45, 0.55, 0.9}
+	case .Green:
+	}
+	return {0.55, 1, 0.45, 0.9}
 }
 
 // The juice inside: brighter and a bit see-through.
@@ -101,7 +117,7 @@ enemy_pop :: proc(s: ^State, e: Enemy, dir: Vec2) {
 	if !jt.on do return
 	buzz(s, .Fruit_Pop)
 	rad := enemy_radius(s, e)
-	juice := e.flit ? [4]f32{0.55, 1, 0.45, 0.9} : juice_color(e.spiked)
+	juice := e.flit ? flit_juice(e.tier) : juice_color(e.spiked)
 	d := linalg.normalize0(dir)
 	n := int(jt.pop_bits)
 	for i in 0 ..< n {

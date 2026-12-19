@@ -95,6 +95,7 @@ level_many_seeds_check :: proc(t: ^testing.T) {
 				continue
 			}
 			testing.expectf(t, !inside_solid(s, e.pos), "seed %v: enemy at %v in the open", seed, e.pos)
+			if e.flit do continue // (it flies)
 			testing.expectf(t, inside_solid(s, e.pos + {0, 0.7}), "seed %v: enemy at %v on the ground", seed, e.pos)
 		}
 		g := lv.goal

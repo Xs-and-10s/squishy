@@ -352,6 +352,12 @@
     flit_radius: 0.4,     // u (Squishy is 0.45)
     flit_bob: 0.12,       // u it bobs as it hovers
     flit_home: 6,         // 1/s: a knocked one eases back to its spot this fast
+    red_speed: 4,       // u/s a red Flit chases at
+    red_turn: 2.5,        // 1/s: how quickly it turns after you (a quick dodge overshoots it)
+    red_wake: 15,         // u: it wakes and chases once you're this close...
+    red_leash: 22,        // u: ...and flies home past this
+    red_space: 1.5,       // u: a swarm keeps its members this far apart
+    red_respawn: 12,      // s till a popped red one is back, asleep
   },
 
   // The goo (src/game/metaball.odin). Colours are [r, g, b, a], 0 to 1.

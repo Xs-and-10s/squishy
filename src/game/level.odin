@@ -174,10 +174,25 @@ cb_enemy :: proc(c: ^Chunk_Builder, x, floor, x0, x1: f32, spiked := false, aim 
 	spawn_enemy(c.s, {pos = p, x0 = min(a, b), x1 = max(a, b), spiked = spiked, aim = aim})
 }
 
-// A Flit hovering with its middle at (x, y) (local).
-cb_flit :: proc(c: ^Chunk_Builder, x, y: f32, aim := false) {
+// A Flit hovering with its middle at (x, y) (local). tier: its colour.
+// to: up to two more points (local) it flies through and back again, a
+// round trip every period s (eased at each end); none: it hovers.
+// hunt (a red one): the stretch (local x) where it wakes and chases you.
+cb_flit :: proc(c: ^Chunk_Builder, x, y: f32, aim := false, tier := Flit_Tier.Green, to: []Vec2 = nil, period: f32 = 0, hunt := [2]f32{}) {
 	p := cb_point(c, {x, y})
-	spawn_enemy(c.s, {pos = p, x0 = p.x, x1 = p.x, flit = true, aim = aim})
+	e := Enemy{pos = p, x0 = p.x, x1 = p.x, flit = true, aim = aim, tier = tier, period = period}
+	if hunt != {} {
+		a, b := cb_point(c, {hunt[0], y}).x, cb_point(c, {hunt[1], y}).x
+		e.x0, e.x1 = min(a, b), max(a, b)
+	}
+	e.path[0] = p
+	e.path_n = 1
+	for q in to {
+		if e.path_n == len(e.path) do break
+		e.path[e.path_n] = cb_point(c, q)
+		e.path_n += 1
+	}
+	spawn_enemy(c.s, e)
 }
 
 // Water (its top is the surface).
@@ -603,6 +618,10 @@ CHUNKS := [?]Chunk {
 		cb_solid(c, {7, -18, 14 + CANYON_W, 18 - CANYON_ROOF})
 		add_spikes(&c.s.room, cb_rect(c, {14, -CANYON_ROOF, CANYON_W + 3, 0.45}), {0, 1}) // on past the far lip: a double jump from down in it tops out there
 		add_spikes(&c.s.room, cb_rect(c, {14 + CANYON_W - 0.45, 0.45, 0.45, CANYON_LIP}), {c.flip ? 1 : -1, 0}) // under the far lip: a double jump from down in it arrives low
+		// A yellow Flit (Mark, 2026-12-19) rising and sinking N-S through
+		// the canyon, across the dash's line: the Hang Tap dash E pierces
+		// it (only special attacks pop a yellow one); other ways over meet it.
+		cb_flit(c, 17.5, CANYON_FLIT_TOP, tier = .Yellow, to = {{17.5, CANYON_FLIT_LOW}}, period = 3.2)
 	}},
 	// A checkpoint partway through the Cliffs.
 	{name = "cliff post", kind = .Lesson, zone = .Cliffs, w = 14, build = proc(c: ^Chunk_Builder) {
@@ -825,9 +844,14 @@ CHUNKS := [?]Chunk {
 	{name = "storm lift", kind = .Outro, zone = .Storm, w = 22, rise = -12, build = proc(c: ^Chunk_Builder) {
 		cb_ground(c, 0, 8, 0)
 		cb_ground(c, 8, 13, 6)
-		cb_mover(c, {9, -0.5, 3, 0.5}, {mode = .Ride, a = {9, -0.5}, b = {9, -12.5}})
+		cb_mover(c, {9, -0.5, 3, 0.5}, {mode = .Ride, a = {9, -0.5}, b = {9, -12.5}, speed = 2}) // (slow: a ride long enough to fight the red Flits on)
 		cb_ground(c, 13, 22, -12)
 		cb_solid(c, {8, -30, 1, 26}) // (no jumping round it: a wall over the lift)
+		// A swarm of three red Flits (Mark, 2026-12-19) asleep up the lift's
+		// shaft: they wake as the lift sets off and dive at you on it (kick
+		// or stomp them; the lift rides at 2 u/s for it, half the usual).
+		// They hunt over the lift and the deck only, not into the arena.
+		for p in ([3]Vec2{{10.5, -16.5}, {12.5, -15}, {14.5, -17}}) do cb_flit(c, p.x, p.y, tier = .Red, hunt = {8.5, 22})
 	}},
 	// The storm arena (the boss fight plan): Saggy's room, and the
 	// Lollipops' run-up. A post, then a boss gate that locks behind you;
@@ -925,6 +949,10 @@ CHUNKS := [?]Chunk {
 		cb_block(c, .Storm, {19.5, -2, 4, 0.5})
 		cb_ground(c, 25, 30, 0)
 		cb_enemy(c, 15, -4, 13.4, 16.6) // (on the middle cloud: stomp it or hop it)
+		// A yellow Flit (Mark, 2026-12-19) flying W-E over the hop to the last
+		// cloud, clear of the Smoothie's beat: bounce off its top (a stomp or
+		// an S swipe), or Hang Tap dash through it.
+		cb_flit(c, 18.2, -4.8, tier = .Yellow, to = {{23, -4.8}}, period = 3)
 	}},
 
 	// Zone 4's exam (the main run): each room asks for two moves you
@@ -1039,6 +1067,8 @@ CRAWL_H :: 0.7 // u: the crawlway under the crawl wall
 CANYON_W :: 6 // u across the low-roof canyon (Mark: 8 was too hard)
 CANYON_ROOF :: 2.7 // u from its floors to its roof (the spikes reach down to 2.25)
 CANYON_LIP :: 3.0 // u of spikes down its far wall from the lip
+CANYON_FLIT_TOP :: -1.4 // its yellow Flit's path: from just under the roof's spikes (the dash's line)...
+CANYON_FLIT_LOW :: 5.0 // ...down into the canyon, and back
 DROP_X :: 12 // u into the smoothie drop: its Flit (the left of its spot)...
 DROP_POST :: 5 // ...and how far down its spot's floor is (the Flit's middle 0.55 u over it)
 DROP_PIT :: 12 // u down to its spikes

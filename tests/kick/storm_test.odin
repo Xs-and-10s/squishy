@@ -18,6 +18,23 @@ storm_with :: proc(s: ^game.State, room: string, flip := false) -> (x0, y0: f32)
 	return p.x, p.y
 }
 
+// A kick at the nearest enemy close by (snapped to the 8 swipe
+// directions, like a thumb), if there's one; true if it kicked.
+fend_off :: proc(s: ^game.State) -> bool {
+	b := &s.ball
+	best: Vec2
+	best_d := f32(2.2)
+	for e in s.enemies {
+		if !e.alive || e.fish do continue
+		d := linalg.length(e.pos - b.pos)
+		if d < best_d do best, best_d = e.pos - b.pos, d
+	}
+	if best == {} do return false
+	a := math.round(math.atan2(best.y, best.x) / (math.PI / 4)) * (math.PI / 4)
+	game.handle_gesture(s, {kind = .Swipe, dir = {math.cos(a), math.sin(a)}, len = 60})
+	return true
+}
+
 // A route step: a point to reach (from the room's left edge and entry
 // floor), and what to do there.
 Step :: struct {
@@ -43,9 +60,11 @@ route_bot :: proc(s: ^game.State, x0, y0: f32, steps: []Step, secs: f32, trace :
 			continue
 		}
 		if wait > 0 {
-			// Waiting (a ride): still, wherever it takes you.
+			// Waiting (a ride): still, wherever it takes you, kicking any
+			// enemy that comes close (the lift's red Flits).
 			wait -= DT
-			s.key_move = 0
+			s.key_move = abs(b.vel.x) > 0.5 && b.ride != 0 ? -math.sign(b.vel.x) : 0 // (braking: came on at a run)
+			if cool == 0 && fend_off(s) do cool = 0.25
 			game.tick(s, DT)
 			continue
 		}
@@ -120,7 +139,9 @@ storm_route :: proc(room: string) -> (out: [12]Step, n: int) {
 	case "ghost stairs":
 		steps = {{p = {7.25, -3}}, {p = {11.25, -5.5}}, {p = {15.25, -8}}, {p = {21, -10.5}}}
 	case "storm deck":
-		steps = {{p = {8.5, -2.5}}, {p = {15, -4.5}}, {p = {21.5, -2.5}}, {p = {27, -0.5}}}
+		// (Over the yellow Flit by the last cloud: a jump up off the middle
+		// one, drifting on, lands on it or past it.)
+		steps = {{p = {8.5, -2.5}}, {p = {15, -4.5}}, {p = {16.2, -4.5}, act = 'J'}, {p = {21.5, -2.5}}, {p = {27, -0.5}}}
 	}
 	for st in steps {
 		out[n] = st
@@ -150,7 +171,7 @@ route_bot_climbs_each_storm_room :: proc(t: ^testing.T) {
 			}
 			// Then the lift: on, wait, off at the top.
 			lift := Vec2{s.level.placed[3].x, s.level.placed[3].y} - {x0, y0}
-			steps[n] = {p = lift + {10.5, -1}, act = 'W', t = 2.5}
+			steps[n] = {p = lift + {10.5, -1}, act = 'W', t = 6.6} // (the whole ride, kicking the red Flits off)
 			steps[n + 1] = {p = lift + {16, -12.5}}
 			n += 2
 			testing.expectf(t, route_bot(s, x0, y0, steps[:n], 40), "%v (flip %v): the bot stuck at %v (room at %v)", c.name, flip, s.ball.pos - {x0, y0}, Vec2{x0, y0})
