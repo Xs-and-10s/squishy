@@ -88,14 +88,14 @@ TUNES := [Zone]Song {
 		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, R, R, -22, R, R, R, -15, R, R, R, -22, R, R, R, -15, R, R, R},
 		// Diatonic thirds under the tune (C lydian), the last one let ring.
 		harmony = {-3, R, 0, R, 2, R, 4, R, 7, R, R, 6, 4, R, R, R, 0, R, 2, R, 4, R, 6, R, 4, R, R, R, -1, R, 2, R},
-		// Mark's form (2026-12-18, "3i"): A2 B2 D2 B2 C2. D: B's second bar
+		// Mark's form (2026-12-18, "3i"; C doubled 2026-12-19): A2 B2 D2 B2 C4. D: B's second bar
 		// drops into C dorian (the same tune with E, F# and B down a half
 		// step: Eb, F, Bb) over C minor - F major (dorian's i - IV), then
 		// lifts back into lydian for the last bar, the same notes raised; the
 		// first F# back rings on. From the lift, octave-up bells on the
 		// half-bar notes, through the next B; the last (a G) rings out over
 		// the quiet C.
-		form = {{.A, 2}, {.B, 2}, {.D, 2}, {.B, 2}, {.C, 2}, {}}, c_lead = 0.3,
+		form = {{.A, 2}, {.B, 2}, {.D, 2}, {.B, 2}, {.C, 4}, {}}, c_lead = 0.3,
 		turn = {4 = -1, 6 = -1, 11 = -1}, turn_from = 16, turn_to = 48,
 		lift_ring = 6, lift_ring_s = 2, lift_echo = 12, lift_bells = true, lift_land = 4, land_early = true,
 		// The dip's harmony (Mark's pick 2026-12-19): the turned thirds, but
@@ -108,6 +108,13 @@ TUNES := [Zone]Song {
 		// as the tune's phrases end and overlap them (G F# D, then A G E).
 		c_arp = {-12, R, -5, R, -1, R, 2, R, -1, R, -5, R, -8, R, -5, R, -10, R, -3, R, 0, R, 4, R, 0, R, -3, R, -6, R, -3, R}, c_harm = 0.6,
 		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 18, R, 14, R, R, R, R, R, R, R, 21, R, 19, R, 16, R, R, R}, c_answer_lvl = 0.6,
+		// The quiet C doubled (Mark, 2026-12-19): its third loop's answers
+		// quote the tune (a quick C E F# G, then B A G, high); its fourth's
+		// are long, held (B, A, G), and the answers end on a high E as the
+		// tune starts again (its next note, a third over its C).
+		c_answer2 = {R, R, R, R, R, R, R, R, R, R, R, R, 12, 16, 18, 19, R, R, R, R, R, R, R, R, 23, R, 21, R, 19, R, R, R}, c_answer2_from = 2,
+		c_answer3 = {R, R, R, R, R, R, R, R, R, R, R, R, 23, R, R, R, R, R, R, R, R, R, R, R, 21, R, R, R, 19, R, R, R}, c_answer3_from = 3,
+		c_resolve = 16,
 		end_chord = {12, 7, 4, -24}}, // (quit to the title: C major)
 	// Dorian, a little heroic, a pulse lead.
 	.Cliffs = Song{bpm = 118, root = 293.66, lead = .Square, lead_decay = 0.2, lead_lp = 2200, bass = .Triangle, bass_decay = 0.22, hat = true,
