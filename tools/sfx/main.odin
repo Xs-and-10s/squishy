@@ -232,6 +232,13 @@ main :: proc() {
 		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)
 		if v, ok := strconv.parse_int(os.get_env("TURN_FROM", context.temp_allocator)); ok do game.TUNES[z].turn_from = u8(v) // (part D's turn, in sixteenths)
 		if v, ok := strconv.parse_int(os.get_env("TURN_TO", context.temp_allocator)); ok do game.TUNES[z].turn_to = u8(v)
+		if v, ok := strconv.parse_int(os.get_env("TURN_HARM30", context.temp_allocator)); ok {
+			// (part D's harmony: the turned harmony with sixteenth 30 changed)
+			tu := &game.TUNES[z]
+			for n, i in tu.harmony do tu.turn_harm[i] = n == game.R ? n : n + tu.turn[((int(n) % 12) + 12) % 12]
+			tu.turn_harm[30] = i8(v)
+		}
+		if v, ok := strconv.parse_int(os.get_env("TURN_BASS28", context.temp_allocator)); ok do game.TUNES[z].turn_bass[28] = i8(v) // (part D's bass, sixteenth 28)
 		if v, ok := strconv.parse_f32(os.get_env("RING", context.temp_allocator)); ok do game.TUNES[z].lift_ring, game.TUNES[z].lift_ring_s = 6, v // (the F# after the lift rings v s)
 		if v, ok := strconv.parse_int(os.get_env("LIFT_ECHO", context.temp_allocator)); ok do game.TUNES[z].lift_echo = i8(v)
 		if v, ok := strconv.parse_int(os.get_env("LIFT_LAG", context.temp_allocator)); ok do game.TUNES[z].lift_lag = i8(v)

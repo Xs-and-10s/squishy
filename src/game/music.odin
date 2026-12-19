@@ -55,6 +55,7 @@ Song :: struct {
 	kick:       bool, // a soft kick on the beats (none in a half-time C)
 	turn:       [12]i8, // part D: each pitch class (from the root) moved this many semitones (lydian to dorian: the 3rd, #4th and 7th down one)
 	turn_bass:  [32]i8, // part D: the bass line while turned (else the bass line's)
+	turn_harm:  [32]i8, // part D: the harmony while turned, as written (else the harmony's, turned)
 	turn_from:  u8,     // part D: turned from this sixteenth of the part (counting through its loops)...
 	turn_to:    u8,     // ...up to this one (0: to its end); outside it, D plays like B
 	lift_ring:  i8,     // part D: the first note of this pitch class (from the root) after the lift rings on its own voice...
@@ -374,7 +375,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if part == .Bp do shift += tune.bp_shift
 			if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
 			if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
-			if n := tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			if n := turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
