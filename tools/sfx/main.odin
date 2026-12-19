@@ -242,6 +242,21 @@ main :: proc() {
 			}
 		}
 		if v, ok := strconv.parse_int(os.get_env("B_SHIFT", context.temp_allocator)); ok do game.TUNES[z].b_shift = i8(v)
+		if os.get_env("KICK", context.temp_allocator) != "" do game.TUNES[z].kick = true
+		if os.get_env("STOP", context.temp_allocator) != "" do game.TUNES[z].stop = true
+		for name in ([]string{"E_MELODY", "E_BASS", "E_HARM"}) {
+			// (trials: a bridge, part E, in the root's key)
+			a := os.get_env(name, context.temp_allocator)
+			if a == "" do continue
+			tu := &game.TUNES[z]
+			line := name == "E_MELODY" ? &tu.e_melody : name == "E_BASS" ? &tu.e_bass : &tu.e_harm
+			for f, i in strings.split(a, ",") {
+				t := strings.trim_space(f)
+				if t == "R" { line[i] = game.R; continue }
+				v, _ := strconv.parse_int(t)
+				line[i] = i8(v)
+			}
+		}
 		if v, ok := strconv.parse_f32(os.get_env("BPM", context.temp_allocator)); ok do game.TUNES[z].bpm = v
 		if v, ok := strconv.parse_int(os.get_env("BP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bp_shift = i8(v) // (B''s key change)
 		if v, ok := strconv.parse_int(os.get_env("BPP_SHIFT", context.temp_allocator)); ok do game.TUNES[z].bpp_shift = i8(v) // (B'''s)

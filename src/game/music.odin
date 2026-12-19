@@ -82,6 +82,7 @@ Song :: struct {
 	e_bass:     [32]i8,
 	e_harm:     [32]i8,
 	e_comp:     [4][3]i8,
+	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -309,6 +310,7 @@ Music :: struct {
 	// The hurry-up: the tempo doesn't jump. A change waits for the next bar
 	// line, then eases there over HURRY_RAMP bars.
 	lifted:     bool, // the echo's on (lift_echo)
+	stopped:    bool, // in the stop before the hook (Song.stop)
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
 	landing:    bool, // the echo voice is ringing the landing (lift_land)
@@ -407,6 +409,12 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			lift := (part == .B && m.loop >= int(tune.b_lift)) || part == .Bp || part == .Bpp || part == .E
 			ep := part == .E
 			cc := part == .C || part == .Cp || part == .Cpp
+			{
+				// The stop: the form's last beat, before it comes round to the hook.
+				fp := tune.form[m.part]
+				last := fp.loops == 0 || (m.loop == int(fp.loops) - 1 && (m.part + 1 >= len(tune.form) || tune.form[m.part + 1].loops == 0))
+				m.stopped = tune.stop && last && s >= 28
+			}
 			turned := false
 			m.lifted = false
 			if part == .D {
@@ -427,11 +435,12 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				if !on || n == R do return n
 				return n + tune.turn[((int(n) % 12) + 12) % 12]
 			}
-			shift: i8 = b ? tune.b_shift : 0
+			shift: i8 = b && !ep ? tune.b_shift : 0 // (the bridge is written in the root's key)
 			if part == .Bp do shift += tune.bp_shift
 			if part == .Bpp || part == .Cp || part == .Cpp do shift = tune.b_shift + tune.bpp_shift
 			if part == .Cpp && s >= 24 do shift -= s >= 28 ? tune.bpp_shift : tune.bpp_shift / 2 // (the slide home)
-			if part == .C && tune.c_arp != {} {
+			if m.stopped {
+			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			} else if n := ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
@@ -494,15 +503,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// bass line's passing G# held there sounded major, Mark).
 				n := tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
 				if n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if n := ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half {
+			} else if n := ep ? tune.e_bass[s] : turned && tune.turn_bass != {} ? tune.turn_bass[s] : tn(tune, tune.bass_line[s], turned); n != R && !half && !m.stopped {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
-			if (tune.kick || (tune.b_kick && lift)) && s % 4 == 0 && !(cc && tune.c_half) {
+			if (tune.kick || (tune.b_kick && lift)) && s % 4 == 0 && !(cc && tune.c_half) && !m.stopped {
 				m.kick_env = 1
 				if m.kick_g < 0.05 do m.kick_ph = 0 // (from the sine's zero)
 			}
-			if tune.hat && s % 2 == 0 do m.hat_env = s % 4 == 2 ? 1 : 0.5
+			if tune.hat && s % 2 == 0 && !m.stopped do m.hat_env = s % 4 == 2 ? 1 : 0.5
 			if tune.calypso {
 				switch CALYPSO[s] {
 				case 1: m.drum_f, m.drum_env = 520, 1
@@ -564,6 +573,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		lvl: f32 = 1
 		end_decay: f32 = m.ending ? END_RING : 0
 		if !m.ending && tune.form[m.part].loops > 0 && (tune.form[m.part].part == .C || tune.form[m.part].part == .Cp || tune.form[m.part].part == .Cpp) do lvl = tune.c_lead
+		if m.stopped do lvl = 1
 		out += x * m.lead_g * 0.22 * lvl
 		m.lead_env *= 1 - dt / max(tune.lead_decay, end_decay, 0.01) * 2.5
 	}
