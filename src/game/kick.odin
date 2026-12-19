@@ -470,7 +470,9 @@ start_hang :: proc(s: ^State) -> bool {
 hang_move :: proc(s: ^State, dir: Vec2) -> bool {
 	b := &s.ball
 	kt := &s.tuning.kick
-	if find_enemy(s, dir) >= 0 do return false
+	// (An enemy in reach: a kick instead. Not a yellow Flit: a kick only
+	// clinks off one, so the Hang Tap move goes ahead, and pops it.)
+	if i := find_enemy(s, dir); i >= 0 && !(s.enemies[i].flit && s.enemies[i].tier == .Yellow) do return false
 	kind := Kick_Kind.None
 	speed, carry: f32
 	switch {
@@ -648,7 +650,9 @@ dash_aim :: proc(s: ^State, dir: Vec2) -> Vec2 {
 		for p in s.boss.pieces do if p.alive do consider(b, d, p.pos, kt.dash_aim_reach, cos_aim, &best, &best_dist)
 	}
 	// Flits too: they hang in the air with nothing under them (Mark's,
-	// 2026-12-18), so a near miss is a fall.
-	for e in s.enemies do if e.alive && e.flit do consider(b, d, e.pos, kt.dash_aim_reach, cos_aim, &best, &best_dist)
+	// 2026-12-18), so a near miss is a fall. (Not a yellow one unless it's
+	// an aim spot: the canyon's crosses the dash's line, and bending onto
+	// it there would dive you into the canyon.)
+	for e in s.enemies do if e.alive && e.flit && (e.tier != .Yellow || e.aim) do consider(b, d, e.pos, kt.dash_aim_reach, cos_aim, &best, &best_dist)
 	return best
 }

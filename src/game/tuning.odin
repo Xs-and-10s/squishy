@@ -480,6 +480,12 @@ Enemy_Tuning :: struct {
 	flit_radius: f32, // u: a Flit's body (a bit smaller than Squishy)
 	flit_bob:    f32, // u it bobs up and down as it hovers
 	flit_home:   f32, // 1/s: how quickly a knocked Flit eases back to its spot
+	red_speed:   f32, // u/s a red Flit chases at (Squishy rolls faster: outrun it, or turn and kick)
+	red_turn:    f32, // 1/s: how quickly it turns after you (low: a quick dodge makes it overshoot)
+	red_wake:    f32, // u: it wakes and gives chase once you're this close...
+	red_leash:   f32, // u: ...and gives up and flies home past this
+	red_space:   f32, // u: a swarm keeps its members at least this far apart (middle to middle)
+	red_respawn: f32, // s till a popped red Flit is back (asleep in its spot): longer than the others'
 }
 
 Look_Tuning :: struct {
@@ -577,7 +583,7 @@ DEFAULT_TUNING :: Tuning {
 		max_speed = 22, air_control = 6, enter_keep = 1,
 		duck_on_ground = true, duck_radius = 0.6, duck_friction = 4,
 	},
-	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4, fish_speed = 3.5, fish_turn = 2.5, fish_home = 1.5, fish_stun = 7, flit_radius = 0.4, flit_bob = 0.12, flit_home = 6},
+	enemy = {radius = 0.55, hp_plain = 1, hp_spiked = 2, speed = 2.5, stun = 0.5, respawn = 2.0, contact_cd = 0.4, fish_speed = 3.5, fish_turn = 2.5, fish_home = 1.5, fish_stun = 7, flit_radius = 0.4, flit_bob = 0.12, flit_home = 6, red_speed = 4, red_turn = 2.5, red_wake = 15, red_leash = 22, red_space = 1.5, red_respawn = 12},
 	look = {
 		color_rim = {0.55, 0.85, 1.0, 0.9}, color_core = {0.1, 0.35, 0.95, 0.62}, wall_glow = 0.5, hang_ring_far = 3.2, hang_ring_near = 1.25, hang_glow_size = 1.6, hang_star_len = 3, launch_fx_time = 0.3, streak_len = 6, kick_stretch = 0.3, kick_foot_reach = 1.25, kick_foot_size = 2.5, kick_foot_time = 0.2, kick_hang = 1.4,
 		detail = 96, blobs = 8,

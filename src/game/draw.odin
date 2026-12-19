@@ -371,11 +371,25 @@ draw_flit :: proc(r: ^sdl.Renderer, s: ^State, e: Enemy, p: Vec2, rad: f32) {
 			thick_line(r, root, root + dir * ln * 0.92, max(rad * 0.07, thin_line(s)), vein)
 		}
 	}
+	if e.tier == .Yellow {
+		// Armour: a dark ring of shell plates round it (its sign: only
+		// special attacks get through).
+		disc_fill(r, p, rad * 1.18, {col.r * 0.45, col.g * 0.4, col.b * 0.2, 1})
+		for i in 0 ..< 6 {
+			a := f32(i) / 6 * math.TAU + math.PI / 6
+			disc_fill(r, p + Vec2{math.cos(a), math.sin(a)} * rad * 1.02, rad * 0.2, {col.r * 0.75, col.g * 0.7, col.b * 0.4, 1})
+		}
+	}
 	disc_fill(r, p, rad, col)
 	disc_fill(r, p + {-e.facing * rad * 0.25, rad * 0.3}, rad * 0.45, {col.r * 0.8, col.g * 0.8, col.b * 0.8, 1}) // its belly shade
 	eye := p + {e.facing * rad * 0.4, -rad * 0.1}
 	disc_fill(r, eye, rad * 0.38, {0.1, 0.2, 0.15, 1})
 	disc_fill(r, eye + {-rad * 0.1, -rad * 0.12}, rad * 0.12, {0.9, 1, 0.9, 0.9})
+	if e.tier == .Red {
+		// A hunter: a slanted brow over its eye, angrier awake.
+		lift := e.awake ? rad * 0.18 : rad * 0.05
+		thick_line(r, eye + {-e.facing * rad * 0.45, -rad * 0.45 - lift}, eye + {e.facing * rad * 0.35, -rad * 0.3 + lift * 0.5}, max(rad * 0.16, thin_line(s)), {0.25, 0.02, 0.08, 1})
+	}
 }
 
 // A filled ellipse: half-lengths a along dir, b across.

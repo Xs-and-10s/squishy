@@ -54,6 +54,7 @@ Mover :: struct {
 	was:    bool, // Ride: you were on it last tick
 	chan:   Channel, // runs only while this channel is on (logic.odin; None: always)
 	clock:  f32,  // Shuttle/Loop: its own running time (stops while its channel is off)
+	speed:  f32,  // Ride: u/s it goes, if not movers.ride_speed (0)
 }
 
 Seesaw :: struct {
@@ -154,7 +155,7 @@ movers_tick :: proc(s: ^State, dt: f32) {
 					m.wait = m.at < 1 ? m.wait + dt : 0
 					if m.wait >= mt.ride_delay {
 						length := max(linalg.length(m.b - m.a), 0.01)
-						m.at = min(m.at + mt.ride_speed * dt / length, 1)
+						m.at = min(m.at + (m.speed > 0 ? m.speed : mt.ride_speed) * dt / length, 1)
 					}
 				} else {
 					m.wait = m.at > 0 ? m.wait + dt : 0
