@@ -74,16 +74,14 @@ Song :: struct {
 	lift_bells: bool,   // ...on the half-bar notes only, ringing long
 	lift_land:  f32,    // the echo's last note: on the downbeat of the part after the lifted B (the resolution), ringing out this long (s; 0: none)...
 	land_early: bool,   // ...or, instead, the lifted B's own last bell rings out that long (no note after it)
-	roll:       u8,     // pan rolls: a note held this many sixteenths or more (to the next) rolls on in 32nds (0: none)
-	comp:       [4][3]i8, // parts B and C: offbeat strummed chords (a cuatro), one a half bar (all 0: none)
-	b_kick:     bool,   // parts B: a soca kick on every beat
+	comp:       [4][3]i8, // the lifted B parts (b_lift): offbeat strummed chords (a cuatro), one a half bar (all 0: none)
+	b_kick:     bool,   // the lifted B parts: a soca kick on every beat
 	b_lift:     u8,     // part B: the strums, kick and counter come in from this loop of it (B' and B'' and E: all along)
 	counter:    [32]i8, // a tenor pan's counter-melody over the lifted B parts, rolled (all 0: none)
 	e_melody:   [32]i8, // part E: a bridge, its own tune, bass, harmony and strums (in the root's key)
 	e_bass:     [32]i8,
 	e_harm:     [32]i8,
 	e_comp:     [4][3]i8,
-	bubbles:    bool,   // water bubbles in the tune's long gap
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -142,7 +140,18 @@ TUNES := [Zone]Song {
 		// B: a second pan, an octave down, answers in the tune's gaps. C:
 		// that answer alone, quieter (Mark), over the drums and bass.
 		harmony = {R, R, -5, R, R, R, -2, -5, R, R, R, R, R, R, -7, -5, R, R, 0, R, R, R, R, R, R, R, -2, -5, -7, -9, R, R},
-		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, c_harm = 0.5,
+		// Mark's form (2026-12-19, "round 2 #6"): A2 B4 E2 B'2 C2. B's
+		// second half lifts: offbeat cuatro strums (Cm7 Fm | Cm7 Bb/D), a
+		// soca kick on every beat and a tenor pan's rolled counter-melody
+		// (G Ab G Eb | D F). E: a bridge in Eb major, its own tune, bass and
+		// strums (Eb Ab | Bb Eb). B': B up a fourth (F minor), still lifted.
+		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, c_harm = 0.5, bp_shift = 5,
+		comp = {{-9, -5, -2}, {-7, -4, 0}, {-9, -5, -2}, {-10, -7, -2}}, b_kick = true, b_lift = 2,
+		counter = {19, R, R, R, R, R, R, R, 20, R, R, R, R, R, 19, R, 15, R, R, R, R, R, R, R, 14, R, R, R, 17, R, R, R},
+		e_melody = {7, R, R, 10, R, 12, 10, R, 8, R, 12, 10, R, 8, R, 7, 5, R, R, 10, R, 14, R, 12, 10, R, R, 7, R, R, 3, R},
+		e_bass = {-21, R, -9, R, R, -21, R, -17, -28, R, -16, R, R, -28, R, -26, -26, R, -14, R, R, -26, R, -24, -21, R, -9, R, -17, R, -14, R},
+		e_harm = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R},
+		e_comp = {{-5, -2, 3}, {-4, 0, 3}, {-7, -2, 2}, {-5, -2, 3}},
 		end_chord = {12, 7, 3, -24}}, // (C minor)
 	// Phrygian, driving eighths, a dark saw.
 	.Storm = Song{bpm = 144, root = 329.63, lead = .Saw, lead_decay = 0.15, lead_lp = 1500, bass = .Square, bass_decay = 0.12, hat = true,
@@ -308,15 +317,13 @@ Music :: struct {
 	tempo:      f32, // now (0: 1)
 	ramping:    bool, // under way (from a bar line)...
 	ramp_rate:  f32,  // ...this much a second of tune time
-	sub:        int,  // the 32nd now (roll)
-	roll_left:  int,  // 32nds of roll left on the held note
+	sub:        int,  // the 32nd now (the counter's roll)
 	comp_f:     [3]f32,
 	comp_ph:    [3]f32,
-	comp_env, comp_g, comp_y, comp_lvl: f32,
-	bub_f, bub_ph, bub_env, bub_g: f32,
+	comp_env, comp_g, comp_y: f32,
 	ctr_f, ctr_ph, ctr_env, ctr_g: f32,
-	ctr_roll:   int,
-	ctr_out:    f32, // 32nds of roll left on the counter's note
+	ctr_roll:   int, // 32nds of roll left on the counter's note
+	ctr_out:    f32,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -466,20 +473,12 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.lead_env = 0
 				} else {
 					m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
-					m.roll_left = 0
-					if tune.roll > 0 {
-						d := 1
-						for d < 32 && mel[(s + d) % 32] == R do d += 1
-						if d >= int(tune.roll) do m.roll_left = 2 * d - 2
-						m.sub = int(m.clock / (step_len / 2)) % 64 // (the note's own 32nd: no roll hit on it)
-					}
 				}
 			}
 			if tune.comp != {} && lift {
 				if s % 4 == 2 || s % 8 == 7 {
 					for n, i in (ep ? tune.e_comp : tune.comp)[s / 8] do m.comp_f[i] = semi(tune.root, n + shift)
 					m.comp_env = s % 4 == 2 ? 1 : 0.5
-					m.comp_lvl = cc ? 0.6 : 1
 				}
 			}
 			if tune.counter != {} && lift && !ep && tune.counter[s] != R {
@@ -489,11 +488,6 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
-			if tune.bubbles && (s == 25 || s == 27 || s == 28) {
-				m.bub_f = s == 25 ? 500 : s == 27 ? 650 : 820
-				if m.loop % 2 == 1 do m.bub_f *= 1.2
-				m.bub_env, m.bub_ph = 1, 0
-			}
 			half := cc && tune.c_half
 			if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
@@ -520,13 +514,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 		}
 	}
-	if (tune.roll > 0 || tune.counter != {}) && !m.ending {
+	if tune.counter != {} && !m.ending {
 		if sub := int(m.clock / (step_len / 2)) % 64; sub != m.sub {
 			m.sub = sub
-			if m.roll_left > 0 {
-				m.roll_left -= 1
-				m.lead_env = max(m.lead_env, 0.55)
-			}
 			if m.ctr_roll > 0 {
 				// The tenor pan rolls its long notes the whole way.
 				m.ctr_roll -= 1
@@ -554,16 +544,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		m.comp_y += lp_k(2400) * (x - m.comp_y)
 		m.comp_g += (m.comp_env - m.comp_g) * lp_k(NOTE_EDGE)
-		out += m.comp_y * m.comp_g * 0.13 * m.comp_lvl
+		out += m.comp_y * m.comp_g * 0.13
 		m.comp_env *= 1 - 22 * dt
-	}
-	if m.bub_env > 0.001 {
-		// A bubble: a sine that rises as it fades (a bloop).
-		m.bub_ph += m.bub_f * (1 + 1.6 * (1 - m.bub_env)) * dt
-		m.bub_ph -= math.floor(m.bub_ph)
-		m.bub_g += (m.bub_env - m.bub_g) * lp_k(NOTE_EDGE)
-		out += math.sin(math.TAU * m.bub_ph) * m.bub_g * 0.25
-		m.bub_env *= 1 - 22 * dt
 	}
 	if m.lead_env > 0.001 {
 		m.lead_ph += m.lead_f * dt
