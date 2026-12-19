@@ -163,6 +163,10 @@ TUNES := [Zone]Song {
 		// landing on D over Dm, not E over Am.)
 		form = {{.A, 2}, {.B, 2}, {.E, 2}, {.Bp, 2}, {.C, 1}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3, bp_shift = 3, stop = true, bp_bright = true,
 		close_in = {.B, .Bp},
+		// The kick (Mark, round 10): on the beats where the tune needs room
+		// (A, the bridge), on 1, the and of 2, 3 and the and of 4 where the
+		// song climbs (B, B'), none in the quiet C.
+		kick_pat = 1 << 0 | 1 << 6 | 1 << 8 | 1 << 14, kick_pat_in = {.B, .Bp}, kick_off = {.C},
 		close_melody = {7, R, R, 5, 7, R, 9, R, 10, R, R, R, 9, R, 7, R, 5, R, R, 3, 5, R, 7, R, 0, R, R, R, R, R, 3, 5},
 		close_bass = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -19, R, -7, R, -19, R, -7, R, -24, R, -12, R, -24, R, -12, R},
 		close_harm = {3, R, R, 2, 3, R, 5, R, 7, R, R, R, 5, R, 3, R, 2, R, R, 0, 2, R, 3, R, -5, R, R, R, R, R, 0, 2},
