@@ -30,6 +30,7 @@ Bit_Kind :: enum u8 {
 	Spark,  // a hit's flying bit
 	Juice,  // a drop of a popped enemy's juice
 	Bubble, // Nibbly's breath
+	Dust,   // a skid turn's puff (flair.odin): swells, slows and fades
 }
 
 Bit :: struct {
@@ -155,6 +156,10 @@ remains_tick :: proc(s: ^State, dt: f32) {
 		case .Juice:
 			b.vel.y += g * 0.7 * dt
 			if _, wet := water_at(s, b.pos); wet do b.vel -= b.vel * min(5 * dt, 1)
+		case .Dust:
+			// Kicked out fast, it stops quickly and drifts up a little.
+			b.vel -= b.vel * min(7 * dt, 1)
+			b.vel.y -= 0.8 * dt
 		case .Bubble:
 			// Rising, wiggling side to side; it pops out of the water.
 			b.vel.x -= b.vel.x * min(3 * dt, 1)
@@ -236,11 +241,13 @@ draw_corpses :: proc(r: ^sdl.Renderer, s: ^State) {
 	}
 }
 
-draw_bits :: proc(r: ^sdl.Renderer, s: ^State) {
+// front: only the skid's dust, which is drawn over Squishy (it bursts out
+// at his foot, where he'd hide it).
+draw_bits :: proc(r: ^sdl.Renderer, s: ^State, front := false) {
 	if !s.tuning.juice.on do return
 	k := px_per_u(s)
 	for b in s.remains.bits {
-		if b.life <= 0 do continue
+		if b.life <= 0 || (b.kind == .Dust) != front do continue
 		f := 1 - b.t / b.life
 		p := world_to_px(s, b.pos)
 		size := max(b.size * k, s.pixel.block * 0.5)
@@ -254,6 +261,15 @@ draw_bits :: proc(r: ^sdl.Renderer, s: ^State) {
 			col := b.col
 			col.a *= min(f * 2, 1)
 			disc_fill(r, p, size, col)
+		case .Dust:
+			// A soft puff: it swells fast, then thins out.
+			k := b.t / b.life
+			rad := size * (0.6 + 1.1 * ease_out(k))
+			col := b.col
+			col.a *= (1 - k) * (1 - k)
+			edge := col
+			edge.a *= 0.35
+			soft_ellipse(r, p, {rad, 0}, {0, rad * 0.85}, col, edge)
 		case .Bubble:
 			col := b.col
 			col.a *= min(f * 4, 1)

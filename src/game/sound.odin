@@ -150,7 +150,12 @@ synth_event :: proc(sy: ^Synth, kind: Buzz, scale: f32 = 1) {
 	case .Ledge_Pop:
 		v(sy, {wave = .Sine, f0 = 380, f1 = 700, dur = 0.05, gain = 0.22})
 	case .Skid:
-		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.13, gain = 0.2, lp = 3200, attack = 0.02, curve = 1})
+		// Kept light (the dust is the show): a sandy scrape, two grainy
+		// noise layers a beat apart, and a faint, short rubbery screech
+		// sliding down.
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.16, gain = 0.14, lp = 4200, hp = 900, attack = 0.01, curve = 1.6})
+		v(sy, {wave = .Noise, f0 = 1, f1 = 1, dur = 0.1, gain = 0.08, lp = 2400, hp = 500, attack = 0.005, curve = 2, delay = 0.035})
+		v(sy, {wave = .Triangle, f0 = 1900, f1 = 1350, dur = 0.11, gain = 0.045, hp = 1200, attack = 0.008, curve = 1.4, wobble = 0.025, wobble_hz = 38})
 	case .Hang:
 		// The world drops into slow motion: a falling swell, and a deep boom
 		// that the drone (a bed) then holds.

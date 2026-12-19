@@ -397,10 +397,12 @@ roll :: proc(s: ^State, dt, accel, top, friction: f32) {
 			if abs(b.vel.x) > bt.skid_speed {
 				k *= bt.skid
 				if !b.skidding {
-					// Digging in: a squash against the motion, a bump.
+					// Digging in: a squash against the motion, a bump, a puff
+					// of dust the way he was going (flair.odin).
 					b.skidding = true
 					look_impact(&s.look, {b.move, 0}, abs(b.vel.x), s.tuning.look)
 					buzz(s, .Skid)
+					skid_dust(s, abs(b.vel.x))
 				}
 			}
 			b.vel.x += b.move * k * dt

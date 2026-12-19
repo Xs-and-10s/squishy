@@ -1654,6 +1654,7 @@ snappier_turnarounds :: proc(t: ^testing.T) {
 	defer free(s)
 	s.ball.pos, s.ball.vel, s.ball.coyote_t = {34, 18}, {9, 0}, 0
 	s.key_move = -1
+	s.tuning.juice.skid_slow = 0 // (the physics alone: the skid's beat of slow-mo adds ~0.05 s on purpose)
 	turned := f32(99)
 	for i := 0; i < 120; i += 1 {
 		game.tick(s, DT)
@@ -3182,4 +3183,36 @@ phone_super_jump_breaks :: proc(t: ^testing.T) {
 	game.swipe(s2, dir_deg(270), {len = 1000})
 	for _ in 0 ..< 60 do thumb_frame(s2)
 	testing.expect(t, !s2.room.blocks[s2.room.block_n - 1].gone, "a plain jump bonks")
+}
+
+// A fast skid turn kicks up dust the way Squishy was going, and gets its
+// beat of slow motion; a slow turn round doesn't skid at all.
+@(test)
+skid_turn_dust :: proc(t: ^testing.T) {
+	count_dust :: proc(s: ^game.State) -> (n: int, ahead: int) {
+		for b in s.remains.bits do if b.life > 0 && b.kind == .Dust {
+			n += 1
+			if b.vel.x > 0 do ahead += 1
+		}
+		return
+	}
+	s := setup({33, 29.5})
+	defer free(s)
+	run(s, 0.3)
+	s.ball.vel = {9, 0}
+	s.key_move = -1
+	game.tick(s, DT)
+	n, ahead := count_dust(s)
+	testing.expectf(t, n > 0, "a skid at 9 u/s kicked up %v puffs", n)
+	testing.expectf(t, ahead == n, "%v of %v puffs went the way he was going", ahead, n)
+	testing.expectf(t, s.impact.slow > 0, "a fast skid gets slow-mo (%v)", s.impact.slow)
+
+	slow := setup({33, 29.5})
+	defer free(slow)
+	run(slow, 0.3)
+	slow.ball.vel = {3, 0}
+	slow.key_move = -1
+	game.tick(slow, DT)
+	n, _ = count_dust(slow)
+	testing.expectf(t, n == 0 && slow.impact.slow == 0, "a slow turn: %v puffs, slow-mo %v", n, slow.impact.slow)
 }

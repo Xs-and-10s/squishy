@@ -62,6 +62,7 @@ draw :: proc(s: ^State, r: ^sdl.Renderer) {
 		draw_checkpoints_front(r, s)
 		draw_hang_burst(r, s)
 		draw_kick_star(r, s)
+		draw_bits(r, s, true) // (a skid's dust, over him)
 		draw_goal_burst(r, s)
 	}
 	draw_shrine_front(r, s) // (the ring's near stones, over Squishy)
