@@ -104,7 +104,7 @@ Song :: struct {
 	bp_bright:  bool,   // part B': the lead thins to a 25% pulse and its filter opens (the peak)   // a clap on beats 2 and 4 (a backbeat)
 	clank:      u16,    // industrial: a struck metal pipe on these sixteenths of each bar (bit n: sixteenth n)...
 	clank_ghost: u16,   // ...and softer on these...
-	clank_off:  bit_set[Part], // ...not in these parts (never in the quiet C parts)
+	clank_off:  bit_set[Part], // ...not in these parts, nor the piston (neither ever plays in the quiet C parts)
 	piston:     u16,    // industrial: a steam chuff (a band of noise) on these sixteenths (never in the quiet C parts)
 	bass_grit:  bool,   // industrial: the bass a narrow pulse that opens as it fades, driven hard (a grinding motor)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
@@ -588,7 +588,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				if tune.clank & (1 << u16(s % 16)) != 0 do m.clank_env, m.clank_lvl = 1, 1
 				else if tune.clank_ghost & (1 << u16(s % 16)) != 0 do m.clank_env, m.clank_lvl = 1, 0.4
 			}
-			if !cc && !m.stopped && tune.piston & (1 << u16(s % 16)) != 0 do m.pist_env = 1
+			if !cc && !m.stopped && part not_in tune.clank_off && tune.piston & (1 << u16(s % 16)) != 0 do m.pist_env = 1
 			if tune.hat && s % 2 == 0 && !m.stopped do m.hat_env = s % 4 == 2 ? 1 : 0.5
 			if tune.calypso {
 				switch CALYPSO[s] {
