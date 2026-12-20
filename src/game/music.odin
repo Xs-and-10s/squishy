@@ -945,7 +945,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		out += (x - m.shake_y) * m.shake_env * 0.045
 		m.shake_env *= 1 - 45 * dt
 	}
-	top := out - bed
+	// (the pad, ripple and creatures: added apart, so a song without them plays exactly as before)
+	xbed, xtop: f32
 	if m.frog_env > 0.001 {
 		// A bullfrog: a buzzy low pulse, growling (~28 pulses a second),
 		// dulled, sagging a little in pitch: "rrr-um".
@@ -956,7 +957,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.frog_y += lp_k(700) * (x - m.frog_y)
 		want := m.frog_t < 0.04 ? m.frog_t / 0.04 : m.frog_env
 		m.frog_g += (want - m.frog_g) * lp_k(NOTE_EDGE)
-		top += m.frog_y * m.frog_g * 0.16
+		xtop += m.frog_y * m.frog_g * 0.16
 		if m.frog_t > 0.04 do m.frog_env *= 1 - (m.frog_t > 0.35 ? 9 : 1.2) * dt
 	}
 	if m.bub_n > 0 {
@@ -974,7 +975,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bub_ph += m.bub_f * (1 + 25 * m.bub_rise) * dt
 		m.bub_ph -= math.floor(m.bub_ph)
 		m.bub_g += (m.bub_env - m.bub_g) * lp_k(NOTE_EDGE * 2)
-		top += math.sin(math.TAU * m.bub_ph) * m.bub_g * 0.08
+		xtop += math.sin(math.TAU * m.bub_ph) * m.bub_g * 0.08
 		m.bub_env *= 1 - 45 * dt
 	}
 	{
@@ -996,7 +997,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			m.cic_z += lp_k(3800) * (m.cic_y - m.cic_z)
 			m.cic_ph += 95 * dt
 			m.cic_ph -= math.floor(m.cic_ph)
-			top += (m.cic_y - m.cic_z) * m.cic_g * (m.cic_ph < 0.35 ? 1 : 0.15) * 0.22
+			xtop += (m.cic_y - m.cic_z) * m.cic_g * (m.cic_ph < 0.35 ? 1 : 0.15) * 0.22
 		}
 	}
 	if m.drip_env > 0.001 {
@@ -1005,7 +1006,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.drip_ph += m.drip_f * (1 + 0.6 * m.drip_bend) * dt
 		m.drip_ph -= math.floor(m.drip_ph)
 		m.drip_g += (m.drip_env - m.drip_g) * lp_k(NOTE_EDGE)
-		top += math.sin(math.TAU * m.drip_ph) * m.drip_g * 0.06 * (tune.drip_lvl > 0 ? tune.drip_lvl : 1)
+		xtop += math.sin(math.TAU * m.drip_ph) * m.drip_g * 0.06 * (tune.drip_lvl > 0 ? tune.drip_lvl : 1)
 		m.drip_env *= 1 - 10 * dt
 	}
 	if tune.pad != {} {
@@ -1027,7 +1028,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			tide: f32 = 1
 			if tune.tide > 0 do tide = 1 - tune.tide * 0.5 * (1 + math.cos(math.TAU * m.clock / (32 * step_len)))
-			bed += x * m.pad_g[b] * 0.028 * (tune.pad_lvl > 0 ? tune.pad_lvl : 1) * tide
+			xbed += x * m.pad_g[b] * 0.028 * (tune.pad_lvl > 0 ? tune.pad_lvl : 1) * tide
 		}
 	}
 	if m.rip_env > 0.001 {
@@ -1037,10 +1038,14 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.rip_g += (m.rip_env - m.rip_g) * lp_k(NOTE_EDGE)
 		e := m.rip_env
 		x := math.sin(math.TAU * m.rip_ph) + 0.25 * math.sin(math.TAU * m.rip_ph * 2) * e
-		top += x * m.rip_g * 0.05 * (tune.ripple_lvl > 0 ? tune.ripple_lvl : 1)
+		xtop += x * m.rip_g * 0.05 * (tune.ripple_lvl > 0 ? tune.ripple_lvl : 1)
 		m.rip_env *= 1 - 7 * dt
 	}
-	return (tune.stem == 2 ? 0 : bed) + (tune.stem == 1 ? 0 : top)
+	switch tune.stem {
+	case 1: return bed + xbed
+	case 2: return out - bed + xtop
+	}
+	return out + xbed + xtop
 }
 
 // The title to the run, smooth but tight (Mark, 2026-12-16: the old slow
