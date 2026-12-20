@@ -60,40 +60,6 @@ ramp :: proc(i: int, from, length: f32) -> f32 {
 	return clamp((f32(i) / game.SYNTH_RATE - from) / length, 0, 1)
 }
 
-// Round 4 trials (Mark, 2026-12-20; round 3's keeps are in the song):
-// g1/g2 the first glimmer (the B after the bridge, the tune's first phrase:
-// its E clashed with the D major's F#); r1/r2 a run at the bridge's first
-// half end (E7, then F, into C); d drips (kept for later).
-round4 :: proc(s: ^game.Song, what: string) {
-	for c in what do switch c {
-	case 'g':
-		// g1: the tune sings the F# itself (B ... F#), the second voice under it on D, the ripple in D.
-		s.b2_melody = s.melody
-		s.b2_melody[28] = -3
-		s.b2_harm_q = s.b2_harm
-		s.b2_harm_q[28] = -7
-		s.b2_ripple = s.ripple
-		s.b2_ripple[29], s.b2_ripple[30], s.b2_ripple[31] = 21, 17, 21
-	case 'h':
-		// g2: the tune keeps its E (a 9th over D), the second voice on D, the ripple in D.
-		s.b2_harm_q = s.b2_harm
-		s.b2_harm_q[28] = -7
-		s.b2_ripple = s.ripple
-		s.b2_ripple[29], s.b2_ripple[30], s.b2_ripple[31] = 21, 17, 21
-	case 'r':
-		// r1: up E7's arpeggio (G# B D), down from C (C A G F) into the E on C.
-		s.e_melody[24], s.e_melody[25], s.e_melody[26], s.e_melody[27] = 11, R, 14, 17
-		s.e_melody[28], s.e_melody[29], s.e_melody[30], s.e_melody[31] = 15, 12, 10, 8
-	case 's':
-		// r2: up by step (G# A B C), down (A G F) into the E on C.
-		s.e_melody[24], s.e_melody[25], s.e_melody[26], s.e_melody[27] = 11, R, 12, 14
-		s.e_melody[28], s.e_melody[29], s.e_melody[30], s.e_melody[31] = 15, 12, 10, 8
-	case 'd':
-		s.drip = {R, R, R, R, R, 19, R, R, R, R, R, R, R, R, 24, R, R, R, R, R, R, R, R, 15, R, R, R, R, R, R, 22, R}
-		s.drip_in = {.B, .C}
-	}
-}
-
 main :: proc() {
 	dir := len(os.args) > 1 ? os.args[1] : "."
 	t := game.DEFAULT_TUNING.sound
@@ -106,20 +72,19 @@ main :: proc() {
 	LOOP :: 60.0 / 84 * 8
 	full := game.RESERVE_SONGS[2]
 	write_wav(fmt.tprintf("%s/deep-full.wav", dir), render(t, full, 74))
-	clip :: proc(w: []f32, a, b: int) -> []f32 {return w[a * game.SYNTH_RATE:b * game.SYNTH_RATE]}
-	trials := []struct {name, what: string, a, b: int} {
-		{"clip-glimmer-0-current", "", 44, 58}, {"clip-glimmer-g1-tune-sings-F-sharp", "g", 44, 58}, {"clip-glimmer-g2-tune-keeps-E", "h", 44, 58},
-		{"clip-bridge-run-0-current", "", 32, 48}, {"clip-bridge-run-r1-arpeggio-up-scale-down", "r", 32, 48}, {"clip-bridge-run-r2-scale-up-and-down", "s", 32, 48},
-	}
-	for tr in trials {
-		song := full
-		round4(&song, tr.what)
-		write_wav(fmt.tprintf("%s/deep-r4-%s.wav", dir, tr.name), clip(render(t, song, 60), tr.a, tr.b))
-	}
 	{
-		song := full
-		round4(&song, "d")
-		write_wav(fmt.tprintf("%s/deep-r4-full-plus-drips.wav", dir), render(t, song, 74))
+		// Twice through, the drips ("birds") on for the second time round.
+		game.TUNES[.Lake] = full
+		sy := new(game.Synth)
+		game.synth_init(sy, t)
+		sy.bed = {tune = f32(game.Zone.Lake), music = 1}
+		lp: f64 = 12 * LOOP * game.SYNTH_RATE
+		once := int(lp)
+		w := make([]f32, 2 * once + 6 * game.SYNTH_RATE)
+		game.synth_render(sy, w[:once])
+		game.TUNES[.Lake].drip_in = {.B, .C}
+		game.synth_render(sy, w[once:])
+		write_wav(fmt.tprintf("%s/deep-twice-birds-second-time.wav", dir), w)
 	}
 	write_wav(fmt.tprintf("%s/deep-ambient.wav", dir), render(t, deep_ambient(), 40))
 	{

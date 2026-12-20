@@ -290,10 +290,15 @@ RESERVE_SONGS := [?]Song {
 		// The B after the bridge: the passing D turns major (dorian: A D F#), a glimmer of hope.
 		b2_pad = {{}, {}, {}, {}, {}, {}, {}, {-12, -7, -3}},
 		b2_harm = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -3, R, R, R},
+		// (its first loop, the tune's first phrase: its E a 9th over the D, the second voice on D, the ripple in D; Mark's pick g2)
+		b2_harm_q = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -7, R, R, R},
+		b2_ripple = {12, 19, 24, 27, 24, 19, 15, 19, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 12, 19, 24, 27, 24, 21, 17, 21},
+		// Drips ("birds"): a layer the game turns on and off (drip_in; off here).
+		drip = {R, R, R, R, R, 19, R, R, R, R, R, R, R, R, 24, R, R, R, R, R, R, R, R, 15, R, R, R, R, R, R, 22, R},
 		// An echo across the water: an octave up, from B's third loop, louder each loop; all through the B after the bridge.
 		b_echo = 12, b_echo_lag = 3, b_echo_from = 2, e_echo = 0.001,
 		ripple = {12, 19, 24, 27, 24, 19, 15, 19, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 12, 19, 24, 27, 24, 19, 15, 19}, ripple_in = {.B},
-		e_melody = {7, R, R, R, R, R, 10, R, 12, R, R, R, R, R, 8, R, 10, R, R, R, 7, R, 5, R, 11, R, R, R, 12, R, R, R}, // (E7 a beat, then F: deceptive, then F to C, an amen; Mark's pick c)
+		e_melody = {7, R, R, R, R, R, 10, R, 12, R, R, R, R, R, 8, R, 10, R, R, R, 7, R, 5, R, 11, R, 12, 14, 15, 12, 10, 8}, // (E7 a beat, then F: deceptive, then F to C, an amen, Mark's pick c; the tune runs through it, up G# A B C, down A G F into C's E, his pick r2)
 		e_harm = {3, R, R, R, R, R, 7, R, 8, R, R, R, R, R, 5, R, 7, R, R, R, 2, R, R, R, 7, R, R, R, 3, R, R, R},
 		e_bass = {-21, R, R, R, R, R, -14, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -29, R, R, R, -28, R, R, R},
 		e_melody2 = {7, R, R, R, R, R, 10, R, 12, R, R, R, 15, R, R, R, 14, R, R, R, R, R, 10, R, 5, R, R, 2, R, R, -1, R},
