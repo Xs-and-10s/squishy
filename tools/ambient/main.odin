@@ -102,12 +102,6 @@ main :: proc() {
 		b := render(t, rest, 53)
 		for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * AL, AL)
 		write_wav(fmt.tprintf("%s/anthem-ambient-into-full-layered.wav", dir), a)
-		// Hand claps (Mark, 2026-12-20: less snare): one person, then two.
-		for k in 1 ..= 2 {
-			h := full
-			h.clap_hand = u8(k)
-			write_wav(fmt.tprintf("%s/anthem-claps-%d-%s.wav", dir, k, k == 1 ? "one-person" : "two-people"), render(t, h, 46))
-		}
 		return
 	}
 

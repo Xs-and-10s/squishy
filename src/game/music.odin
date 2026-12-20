@@ -436,7 +436,7 @@ RESERVE_SONGS := [?]Song {
 		bell = {4, R, R, R, R, R, R, R, 3, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R},
 		ripple = {12, 16, 19, 24, 19, 16, 12, 16, 8, 12, 15, 20, 15, 12, 8, 12, 9, 12, 17, 21, 17, 12, 9, 12, 11, 14, 17, 19, 17, 14, 11, 14}, ripple_in = {.B, .Bp},
 		kick = true, kick_part = #partial {.A = 1 << 0 | 1 << 8, .B = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .Bp = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12},
-		clap = true, clap_in = {.B, .Bp}, stop = true,
+		clap = true, clap_hand = 2, clap_in = {.B, .Bp}, stop = true, // (two people clapping: Mark's pick)
 		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
 		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
 }
