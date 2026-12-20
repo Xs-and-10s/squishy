@@ -15,6 +15,33 @@ import "core:strconv"
 import game "../../src/game"
 
 R :: game.R
+KICK :: 1.4 // Lantern's heartbeat, ~3 dB up (Mark: slightly louder)
+
+// The bridge's first half ends on E7, held, then the second half starts on C
+// (Mark: the riskiest chord, hung, then no tension). Its fixes:
+// a: E7 a beat, then Am (G# up to A; Am to C shares two notes)
+// b: G7 instead (V of C; E7 is saved for the turn home)
+// c: E7 a beat, then F (deceptive, then F to C: an amen)
+bridge :: proc(s: ^game.Song, v: u8) {
+	for i in 24 ..< 32 do s.e_melody[i], s.e_harm[i], s.e_bass[i] = R, R, R
+	switch v {
+	case 'a':
+		s.e_melody[24], s.e_melody[28] = 11, 12
+		s.e_harm[24], s.e_harm[28] = 7, 3
+		s.e_bass[24], s.e_bass[28] = -29, -24
+		s.e_pad[7] = {-12, -9, -5}
+	case 'b':
+		s.e_melody[24] = 14
+		s.e_harm[24], s.e_harm[28] = 5, 8
+		s.e_bass[24], s.e_bass[30] = -26, -19
+		s.e_pad[6] = {-14, -10, -4}
+	case 'c':
+		s.e_melody[24], s.e_melody[28] = 11, 12
+		s.e_harm[24], s.e_harm[28] = 7, 3
+		s.e_bass[24], s.e_bass[28] = -29, -28
+		s.e_pad[7] = {-16, -12, -9}
+	}
+}
 
 lantern_ambient :: proc() -> game.Song {
 	s := game.TITLE_SONGS[4] // Lantern, as on main
@@ -26,7 +53,7 @@ lantern_ambient :: proc() -> game.Song {
 	s.bass_decay = 0.9
 	s.hat = false
 	// A heartbeat: lub-dub once a bar.
-	s.kick, s.kick_pat = true, 1 << 0 | 1 << 3
+	s.kick, s.kick_pat, s.kick_lvl = true, 1 << 0 | 1 << 3, KICK
 	s.form = {{.B, 1}, {}, {}, {}, {}, {}}
 	s.b_echo, s.bp_shift = 0, 0
 	return s
@@ -71,6 +98,14 @@ main :: proc() {
 	LOOP :: 60.0 / 84 * 8
 	full := game.RESERVE_SONGS[2]
 	write_wav(fmt.tprintf("%s/deep-full.wav", dir), render(t, full, 74))
+	for v in ([]u8{'a', 'b', 'c'}) {
+		song := full
+		bridge(&song, v)
+		w := render(t, song, 74)
+		write_wav(fmt.tprintf("%s/deep-full-bridge-%c.wav", dir, v), w)
+		write_wav(fmt.tprintf("%s/clip-deep-bridge-%c.wav", dir, v), w[28 * game.SYNTH_RATE:50 * game.SYNTH_RATE])
+	}
+	write_wav(fmt.tprintf("%s/clip-deep-bridge-0-current.wav", dir), render(t, full, 50)[28 * game.SYNTH_RATE:])
 	write_wav(fmt.tprintf("%s/deep-ambient.wav", dir), render(t, deep_ambient(), 40))
 	{
 		long := full
@@ -98,6 +133,9 @@ main :: proc() {
 		box := render(t, top, 40)
 		for i in 0 ..< len(amb) do amb[i] = amb[i] * 0.75 + box[i] * ramp(i, 4 * LL, LL)
 		write_wav(fmt.tprintf("%s/lantern-ambient-into-full-layered.wav", dir), amb)
+		solo := render(t, lantern_ambient(), 40)
+		for &x in solo do x *= 0.75
+		write_wav(fmt.tprintf("%s/lantern-ambient.wav", dir), solo)
 	}
 }
 

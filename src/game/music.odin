@@ -67,6 +67,7 @@ Song :: struct {
 	alt_melody: [32]i8, // parts A, B, B' and B'': the tune's answer, on every second loop (if set), so the 2-bar hook becomes a 4-bar tune
 	bp_melody:  [32]i8, // part B': a bridge tune of its own (in B''s key), if set; else the tune's
 	kick:       bool, // a soft kick on the beats (none in a half-time C)
+	kick_lvl:   f32,  // its level (0: as usual)
 	turn:       [12]i8, // part D: each pitch class (from the root) moved this many semitones (lydian to dorian: the 3rd, #4th and 7th down one)
 	turn_bass:  [32]i8, // part D: the bass line while turned (else the bass line's)
 	turn_harm:  [32]i8, // part D: the harmony while turned, as written (else the harmony's, turned)
@@ -109,8 +110,8 @@ Song :: struct {
 	piston:     u16,    // industrial: a steam chuff (a band of noise) on these sixteenths (never in the quiet C parts)
 	bass_grit:  bool,   // industrial: the bass a narrow pulse that opens as it fades, driven hard (a grinding motor)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
-	pad:        [4][3]i8, // a held pad (the bed): three soft detuned sines, a chord a half bar (R: no note), in every part; a new chord swells in as the old one fades (all 0: none)...
-	e_pad:      [4][3]i8, // ...the bridge's chords (part E; else pad's)
+	pad:        [8][3]i8, // a held pad (the bed): three soft detuned sines, a chord a beat (R: no note; all 0: hold the last), in every part; a new chord swells in as the old one fades (all 0: none)...
+	e_pad:      [8][3]i8, // ...the bridge's chords (part E; else pad's)
 	pad_lvl:    f32,      // ...this loud (0: as usual)
 	ripple:     [32]i8,   // a ripple: quiet plucked sines, a sixteenth each (light on water), in these parts...
 	ripple_in:  bit_set[Part],
@@ -270,7 +271,7 @@ RESERVE_SONGS := [?]Song {
 		bass_line = {-24, R, R, R, R, R, R, R, -28, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, -24, R, R, R, -19, R, R, R},
 		b_bass = {-24, R, R, R, R, R, -17, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -24, R, R, R, -19, R, -17, R},
 		harmony = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -9, R, R, R},
-		pad = {{-12, -9, -5}, {-16, -12, -9}, {-14, -10, -7}, {-12, -9, -5}},
+		pad = {{-12, -9, -5}, {}, {-16, -12, -9}, {}, {-14, -10, -7}, {}, {-12, -9, -5}, {}},
 		ripple = {12, 19, 24, 27, 24, 19, 15, 19, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 12, 19, 24, 27, 24, 19, 15, 19}, ripple_in = {.B},
 		e_melody = {7, R, R, R, R, R, 10, R, 12, R, R, R, R, R, 8, R, 10, R, R, R, 7, R, 5, R, 11, R, R, R, R, R, R, R},
 		e_harm = {3, R, R, R, R, R, 7, R, 8, R, R, R, R, R, 5, R, 7, R, R, R, 2, R, R, R, 7, R, R, R, R, R, R, R},
@@ -278,7 +279,7 @@ RESERVE_SONGS := [?]Song {
 		e_melody2 = {7, R, R, R, R, R, 10, R, 12, R, R, R, 15, R, R, R, 14, R, R, R, R, R, 10, R, 5, R, R, 2, R, R, -1, R},
 		e_harm2 = {3, R, R, R, R, R, 7, R, 8, R, R, R, 12, R, R, R, 10, R, R, R, R, R, 7, R, 2, R, R, -1, R, R, -5, R},
 		e_bass2 = {-21, R, R, R, R, R, -14, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -29, R, R, R, -22, R, -17, R},
-		e_pad = {{-9, -5, -2}, {-16, -12, -9}, {-14, -10, -7}, {-17, -13, -7}},
+		e_pad = {{-9, -5, -2}, {}, {-16, -12, -9}, {}, {-14, -10, -7}, {}, {-17, -13, -7}, {}},
 		e_ripple = {15, 22, 27, 31, 27, 22, 19, 22, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 7, 14, 19, 23, 19, 14, 11, 14},
 		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}, c_lead = 0.4,
 		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 15, R, R, R, R, R, R, R, R, R, R, R, 14, R, R, R, 10, R}, c_answer_lvl = 0.6,
@@ -617,9 +618,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
-			if tune.pad != {} && s % 8 == 0 {
+			if ch := ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
 				// The pad: a new chord swells in on its own bank.
-				ch := ep && tune.e_pad != {} ? tune.e_pad[s / 8] : tune.pad[s / 8]
 				f: [3]f32
 				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n)
 				if f != m.pad_f[m.pad_on] {
@@ -764,7 +764,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.kick_ph += (55 + 135 * e * e) * dt
 		m.kick_ph -= math.floor(m.kick_ph)
 		m.kick_g += (e - m.kick_g) * lp_k(NOTE_EDGE)
-		out += math.sin(math.TAU * m.kick_ph) * m.kick_g * 0.3
+		out += math.sin(math.TAU * m.kick_ph) * m.kick_g * 0.3 * (tune.kick_lvl > 0 ? tune.kick_lvl : 1)
 		m.kick_env *= 1 - 16 * dt
 	}
 	if m.bass_env > 0.001 {
