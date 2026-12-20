@@ -310,7 +310,8 @@ RESERVE_SONGS := [?]Song {
 		b_bass = {-24, R, R, R, R, R, -17, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -24, R, R, R, -19, R, -17, R},
 		harmony = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -9, R, R, R},
 		pad = {{-9, -5, 2}, {}, {-12, -9, -5}, {}, {-10, -7, 0}, {}, {-9, -5, 2}, {}}, // (Am9, Fmaj7, Gadd9, Am9)
-		// The B after the bridge: the passing D turns major (dorian: A D F#), a glimmer of hope.
+		// Every B: the passing D turns major (dorian: A D F#), a glimmer of hope each loop (Mark, 2026-12-20: every B, not just the one after the bridge).
+		b2_all = true,
 		b2_pad = {{}, {}, {}, {}, {}, {}, {}, {-12, -7, -3}},
 		b2_harm = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -3, R, R, R},
 		// (its first loop, the tune's first phrase: its E a 9th over the D, the second voice on D, the ripple in D; Mark's pick g2)
