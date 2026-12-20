@@ -73,8 +73,12 @@ main :: proc() {
 	full := game.RESERVE_SONGS[2]
 	write_wav(fmt.tprintf("%s/deep-full.wav", dir), render(t, full, 74))
 	{
-		// Twice through, the drips ("birds") on for the second time round.
-		game.TUNES[.Lake] = full
+		// Twice through: the creatures in, then none (Mark): birds (drips) in
+		// B and C, bubbles in A and C, a bullfrog in A and B, cicadas in the
+		// bridge.
+		song := full
+		song.drip_in, song.bubble_in, song.frog_in, song.cicada_in = {.B, .C}, {.A, .C}, {.A, .B}, {.E}
+		game.TUNES[.Lake] = song
 		sy := new(game.Synth)
 		game.synth_init(sy, t)
 		sy.bed = {tune = f32(game.Zone.Lake), music = 1}
@@ -82,9 +86,9 @@ main :: proc() {
 		once := int(lp)
 		w := make([]f32, 2 * once + 6 * game.SYNTH_RATE)
 		game.synth_render(sy, w[:once])
-		game.TUNES[.Lake].drip_in = {.B, .C}
+		game.TUNES[.Lake] = full
 		game.synth_render(sy, w[once:])
-		write_wav(fmt.tprintf("%s/deep-twice-birds-second-time.wav", dir), w)
+		write_wav(fmt.tprintf("%s/deep-twice-creatures-then-none.wav", dir), w)
 	}
 	write_wav(fmt.tprintf("%s/deep-ambient.wav", dir), render(t, deep_ambient(), 40))
 	{

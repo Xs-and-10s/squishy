@@ -132,6 +132,12 @@ Song :: struct {
 	drip:       [32]i8,   // drips: high plinks that fall in pitch, in these parts...
 	drip_in:    bit_set[Part],
 	drip_lvl:   f32,
+	// Creatures (layers the game turns on and off, like the drips; off while their _in is empty):
+	frog:       [32]i8,   // a bullfrog's croak on these sixteenths, at this pitch...
+	frog_in:    bit_set[Part],
+	bubble:     [32]u8,   // a fish's bubbles: a cluster of this many rising blips...
+	bubble_in:  bit_set[Part],
+	cicada_in:  bit_set[Part], // cicadas: a buzzing chorus that swells and ebbs each loop (with the tide)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -295,6 +301,9 @@ RESERVE_SONGS := [?]Song {
 		b2_ripple = {12, 19, 24, 27, 24, 19, 15, 19, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 12, 19, 24, 27, 24, 21, 17, 21},
 		// Drips ("birds"): a layer the game turns on and off (drip_in; off here).
 		drip = {R, R, R, R, R, 19, R, R, R, R, R, R, R, R, 24, R, R, R, R, R, R, R, R, 15, R, R, R, R, R, R, 22, R},
+		// Creatures (Mark's idea, 2026-12-20; layers, off here): a bullfrog in the tune's gaps, bubbles, cicadas.
+		frog = {R, R, R, R, R, R, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, -29, R},
+		bubble = {0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		// An echo across the water: an octave up, from B's third loop, louder each loop; all through the B after the bridge.
 		b_echo = 12, b_echo_lag = 3, b_echo_from = 2, e_echo = 0.001,
 		ripple = {12, 19, 24, 27, 24, 19, 15, 19, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 12, 19, 24, 27, 24, 19, 15, 19}, ripple_in = {.B},
@@ -463,6 +472,12 @@ Music :: struct {
 	lead_age, vib_ph: f32,
 	drip_f, drip_ph, drip_env, drip_g, drip_bend: f32,
 	after_e:    bool, // in a B after the bridge
+	frog_f, frog_ph, frog_env, frog_t, frog_y, frog_g: f32,
+	bub_n:      int, // bubbles left in the cluster...
+	bub_wait:   f32, // ...the next in this long (s)
+	bub_f, bub_ph, bub_env, bub_rise, bub_g: f32,
+	cic_g, cic_ph, cic_y, cic_z: f32,
+	cic_on:     bool,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -669,6 +684,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.drip_f, m.drip_env, m.drip_bend = semi(tune.root, tune.drip[s] + shift), 1, 1
 				if m.drip_g < 0.05 do m.drip_ph = 0
 			}
+			if part in tune.frog_in && tune.frog[s] != R && !m.stopped do m.frog_f, m.frog_env, m.frog_t = semi(tune.root, tune.frog[s]), 1, 0
+			if part in tune.bubble_in && tune.bubble[s] > 0 && !m.stopped do m.bub_n, m.bub_wait = int(tune.bubble[s]), 0
+			m.cic_on = part in tune.cicada_in
 			half := cc && tune.c_half
 			if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
@@ -884,6 +902,51 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.shake_env *= 1 - 45 * dt
 	}
 	top := out - bed
+	if m.frog_env > 0.001 {
+		// A bullfrog: a buzzy low pulse, growling (~28 pulses a second),
+		// dulled, sagging a little in pitch: "rrr-um".
+		m.frog_t += dt
+		m.frog_ph += m.frog_f * (1 - 0.12 * min(m.frog_t / 0.4, 1)) * dt
+		m.frog_ph -= math.floor(m.frog_ph)
+		x := (m.frog_ph < 0.3 ? f32(1) : -0.4) * (0.55 + 0.45 * math.sin(math.TAU * 28 * m.frog_t))
+		m.frog_y += lp_k(700) * (x - m.frog_y)
+		want := m.frog_t < 0.04 ? m.frog_t / 0.04 : m.frog_env
+		m.frog_g += (want - m.frog_g) * lp_k(NOTE_EDGE)
+		top += m.frog_y * m.frog_g * 0.16
+		if m.frog_t > 0.04 do m.frog_env *= 1 - (m.frog_t > 0.35 ? 9 : 1.2) * dt
+	}
+	if m.bub_n > 0 {
+		m.bub_wait -= dt
+		if m.bub_wait <= 0 {
+			// The next bubble: a blip a little higher or lower, at random.
+			m.bub_n -= 1
+			m.bub_wait = 0.045 + 0.04 * abs(noise(sy))
+			m.bub_f, m.bub_env, m.bub_rise = 700 + 500 * abs(noise(sy)), 1, 0
+		}
+	}
+	if m.bub_env > 0.001 {
+		// A bubble: a sine sweeping up as it pops.
+		m.bub_rise += dt
+		m.bub_ph += m.bub_f * (1 + 25 * m.bub_rise) * dt
+		m.bub_ph -= math.floor(m.bub_ph)
+		m.bub_g += (m.bub_env - m.bub_g) * lp_k(NOTE_EDGE * 2)
+		top += math.sin(math.TAU * m.bub_ph) * m.bub_g * 0.08
+		m.bub_env *= 1 - 45 * dt
+	}
+	{
+		// Cicadas: a band of high noise, buzzing (pulsed ~95 times a second),
+		// swelling over each loop.
+		want: f32 = m.cic_on && !m.ending ? 0.5 - 0.5 * math.cos(math.TAU * m.clock / (32 * step_len)) : 0
+		m.cic_g += (want - m.cic_g) * lp_k(1.5)
+		if m.cic_g > 0.001 {
+			x := noise(sy)
+			m.cic_y += lp_k(7500) * (x - m.cic_y)
+			m.cic_z += lp_k(3800) * (m.cic_y - m.cic_z)
+			m.cic_ph += 95 * dt
+			m.cic_ph -= math.floor(m.cic_ph)
+			top += (m.cic_y - m.cic_z) * m.cic_g * (m.cic_ph < 0.35 ? 1 : 0.15) * 0.22
+		}
+	}
 	if m.drip_env > 0.001 {
 		// A drip: a sine that falls quickly to its note, plinked.
 		m.drip_bend *= 1 - 40 * dt
