@@ -20,6 +20,12 @@ R :: 99 // a rest
 // tune much quieter, alone (a breather before A comes back).
 Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, D, E} // (D: the tune turned into another mode on the same root (turn), with B's harmony, for part of its run (turn_from .. turn_to)); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
 
+// A creature's rhythm: these hits (R: none) round a cycle this many sixteenths long.
+Cycle :: struct {
+	len:  u8,
+	hits: [16]i8,
+}
+
 Form_Part :: struct {
 	part:  Part,
 	loops: u8, // (0: the form ends here)
@@ -138,6 +144,16 @@ Song :: struct {
 	bubble:     [32]u8,   // a fish's bubbles: a cluster of this many rising blips...
 	bubble_in:  bit_set[Part],
 	cicada_in:  bit_set[Part], // cicadas: a buzzing chorus that swells and ebbs each loop (with the tide)
+	// The forest-swamp (Mark, 2026-12-20): each creature on its own cycle of
+	// sixteenths, counted from the song's start (not the loop), so they
+	// interlock across the bar lines: a polyrhythm...
+	swamp:      bool,
+	frog_cyc:   Cycle, // (hits: pitch)
+	bub_cyc:    Cycle, // (hits: pitch of a 2-bubble cluster)
+	cic_cyc:    Cycle, // (hits: 1 a buzz, 2 a softer one)
+	bird_cyc:   Cycle, // (hits: pitch, on the drip voice)
+	// ...or a bed of them, at random, droning (cicadas swelling slowly)
+	swamp_bed:  bool,
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -478,6 +494,9 @@ Music :: struct {
 	bub_f, bub_ph, bub_env, bub_rise, bub_g: f32,
 	cic_g, cic_ph, cic_y, cic_z: f32,
 	cic_on:     bool,
+	cic_env:    f32, // a buzz (the swamp's cicadas)
+	bub_base:   f32, // Hz: the cluster's pitch (0: at random)
+	swamp_ph:   f32, // the swamp bed's slow cicada swell
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -687,6 +706,28 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if part in tune.frog_in && tune.frog[s] != R && !m.stopped do m.frog_f, m.frog_env, m.frog_t = semi(tune.root, tune.frog[s]), 1, 0
 			if part in tune.bubble_in && tune.bubble[s] > 0 && !m.stopped do m.bub_n, m.bub_wait = int(tune.bubble[s]), 0
 			m.cic_on = part in tune.cicada_in
+			if tune.swamp && !m.stopped {
+				n := m.step_count
+				hit :: proc(c: Cycle, n: int) -> i8 {return c.len > 0 ? c.hits[n % int(c.len)] : R}
+				if h := hit(tune.frog_cyc, n); h != R do m.frog_f, m.frog_env, m.frog_t = semi(tune.root, h), 1, 0
+				if h := hit(tune.bub_cyc, n); h != R do m.bub_n, m.bub_wait, m.bub_base = 2, 0, semi(tune.root, h)
+				if h := hit(tune.cic_cyc, n); h != R do m.cic_env = h == 1 ? 1 : 0.5
+				if h := hit(tune.bird_cyc, n); h != R {
+					m.drip_f, m.drip_env, m.drip_bend = semi(tune.root, h), 1, 1
+					if m.drip_g < 0.05 do m.drip_ph = 0
+				}
+			}
+			if tune.swamp_bed && !m.stopped {
+				// At random: now a frog, now bubbles, now a bird.
+				BIRDS := [5]i8{19, 22, 24, 27, 31}
+				FROGS := [3]i8{-24, -29, -26}
+				if abs(noise(sy)) < 0.035 do m.frog_f, m.frog_env, m.frog_t = semi(tune.root, FROGS[int(abs(noise(sy)) * 2.99)]), 1, 0
+				if abs(noise(sy)) < 0.05 do m.bub_n, m.bub_wait, m.bub_base = 2 + int(abs(noise(sy)) * 3), 0, 0
+				if abs(noise(sy)) < 0.04 {
+					m.drip_f, m.drip_env, m.drip_bend = semi(tune.root, BIRDS[int(abs(noise(sy)) * 4.99)]), 1, 1
+					if m.drip_g < 0.05 do m.drip_ph = 0
+				}
+			}
 			half := cc && tune.c_half
 			if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
@@ -921,7 +962,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			// The next bubble: a blip a little higher or lower, at random.
 			m.bub_n -= 1
 			m.bub_wait = 0.045 + 0.04 * abs(noise(sy))
-			m.bub_f, m.bub_env, m.bub_rise = 700 + 500 * abs(noise(sy)), 1, 0
+			m.bub_f, m.bub_env, m.bub_rise = m.bub_base > 0 ? m.bub_base * (1 + 0.08 * noise(sy)) : 700 + 500 * abs(noise(sy)), 1, 0
 		}
 	}
 	if m.bub_env > 0.001 {
@@ -937,7 +978,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		// Cicadas: a band of high noise, buzzing (pulsed ~95 times a second),
 		// swelling over each loop.
 		want: f32 = m.cic_on && !m.ending ? 0.5 - 0.5 * math.cos(math.TAU * m.clock / (32 * step_len)) : 0
-		m.cic_g += (want - m.cic_g) * lp_k(1.5)
+		if tune.swamp_bed {
+			// The bed's chorus: swells and ebbs over ~9 s, never quite gone.
+			m.swamp_ph += dt / 9
+			m.swamp_ph -= math.floor(m.swamp_ph)
+			want = 0.25 + 0.3 * (0.5 - 0.5 * math.cos(math.TAU * m.swamp_ph))
+		}
+		m.cic_env *= 1 - 9 * dt
+		want = max(want, m.cic_env)
+		m.cic_g += (want - m.cic_g) * lp_k(m.cic_env > 0.01 ? 60 : 1.5)
 		if m.cic_g > 0.001 {
 			x := noise(sy)
 			m.cic_y += lp_k(7500) * (x - m.cic_y)
