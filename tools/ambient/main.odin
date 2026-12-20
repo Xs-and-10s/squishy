@@ -58,6 +58,12 @@ main :: proc() {
 		full := game.RESERVE_SONGS[2]
 		write_wav(fmt.tprintf("%s/deep-full.wav", dir), render(t, full, 74))
 		write_wav(fmt.tprintf("%s/deep-ambient.wav", dir), render(t, deep_ambient(), 40))
+		// Glimmer trials (Mark, 2026-12-20: the merged glimmer-in-every-B sounded off-key).
+		g := full
+		g.b2_all = true
+		write_wav(fmt.tprintf("%s/deep-glimmer-every-B.wav", dir), render(t, g, 74))
+		g.b2_all_answers = true
+		write_wav(fmt.tprintf("%s/deep-glimmer-every-B-answers-only.wav", dir), render(t, g, 74))
 		long := full
 		long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}
 		bed := long; bed.stem = 1
