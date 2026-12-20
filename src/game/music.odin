@@ -174,6 +174,13 @@ Song :: struct {
 	sing2_in:   bit_set[Part],
 	wind_down:  bit_set[Part], // the last loop of these parts slows like a music box running out of spring, the lead sagging in pitch (back to speed after)...
 	wind_every: u8,       // ...only every this many times round the form, from the second (0, 1: every time)
+	close_pad:  [8][3]i8, // the second ending's pad (close_in's last loop; if set)...
+	close_bell: [32]i8,   // ...and bells (if set)
+	drone:      i8,       // a low held drone on this note (from the root)...
+	drone_in:   bit_set[Part], // ...in these parts (it swells in and out)
+	tick_lvl:   f32,      // the clock's level (0: as usual)
+	tick_fast:  bit_set[Part], // the clock ticks every beat in these parts
+	tick_freeze: bool,    // the clock stops dead for the half bar into a stop, and restarts hard on the downbeat after
 	verb:       f32,      // a reverb on the song (its wet level; 0: dry)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -557,6 +564,12 @@ Music :: struct {
 	sing2_f, sing2_ph, sing2_env, sing2_g, sing2_age: f32,
 	sag:        f32, // the lead's pitch now, winding down (0: 1)
 	pass:       int, // times round the whole form
+	stop_loop:  bool, // this loop ends in a stop
+	was_stopped: bool,
+	drone_ph:   [3]f32,
+	drone_g:    f32,
+	drone_on:   bool,
+	drone_f:    f32,
 	comb:       [4][1500]f32, // the reverb: four combs...
 	comb_i:     [4]int,
 	comb_lp:    [4]f32,
@@ -673,7 +686,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// The stop: the form's last beat, before it comes round to the hook.
 				fp := tune.form[m.part]
 				last := fp.loops == 0 || (m.loop == int(fp.loops) - 1 && (m.part + 1 >= len(tune.form) || tune.form[m.part + 1].loops == 0))
-				m.stopped = (tune.stop && last || part in tune.stop_in && m.loop == int(fp.loops) - 1) && s >= 28
+				m.stop_loop = tune.stop && last || part in tune.stop_in && m.loop == int(fp.loops) - 1
+				m.stopped = m.stop_loop && s >= 28
 				closing = tune.close_melody != {} && (tune.close_in != {} ? part in tune.close_in : (part == .A || part == .B || part == .Bp)) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
 			}
 			after_e := false
@@ -772,7 +786,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
-			if ch := glim && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : e2 && tune.e_pad2 != {} ? tune.e_pad2[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
+			if ch := closing && tune.close_pad != {} ? tune.close_pad[s / 4] : glim && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : e2 && tune.e_pad2 != {} ? tune.e_pad2[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
 				// The pad: a new chord swells in on its own bank.
 				f: [3]f32
 				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n + shift)
@@ -834,7 +848,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			if !cc && !m.stopped && part not_in tune.clank_off && tune.piston & (1 << u16(s % 16)) != 0 do m.pist_env = 1
 			if tune.hat && s % 2 == 0 && !m.stopped do m.hat_env = s % 4 == 2 ? 1 : 0.5
-			if tune.tick && s % 8 == 0 && !m.stopped do m.tick_f, m.tick_env, m.tick_ph = s % 16 == 0 ? 2300 : 1650, 1, 0
+			if tune.tick && s % (part in tune.tick_fast ? 4 : 8) == 0 && !m.stopped && !(tune.tick_freeze && m.stop_loop && s >= 24) {
+				m.tick_f, m.tick_env, m.tick_ph = s % 16 == 0 ? 2300 : s % 8 == 0 ? 1650 : 1950, s % 8 == 0 ? 1 : 0.6, 0
+				if tune.tick_freeze && m.was_stopped && s == 0 do m.tick_env = 1.8 // (time starts again)
+			}
+			m.was_stopped = m.stopped
+			m.drone_on = part in tune.drone_in
+			m.drone_f = semi(tune.root, tune.drone + shift)
 			if part in tune.sing_in && !m.stopped {
 				sg := tune.sing_alt != {} && m.loop % 2 == 1 ? &tune.sing_alt : &tune.sing
 				if n := sg[s]; n != R do m.sing_f, m.sing_env, m.sing_age = semi(tune.root, n + shift), 1, 0
@@ -843,7 +863,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				sg := tune.sing2_alt != {} && m.loop % 2 == 1 ? &tune.sing2_alt : &tune.sing2
 				if n := sg[s]; n != R do m.sing2_f, m.sing2_env, m.sing2_age = semi(tune.root, n + shift), 1, 0
 			}
-			if bl := e2 && tune.e_bell2 != {} ? &tune.e_bell2 : ep && tune.e_bell != {} ? &tune.e_bell : &tune.bell; tune.bell != {} && bl[s] != R && !m.stopped {
+			if bl := closing && tune.close_bell != {} ? &tune.close_bell : e2 && tune.e_bell2 != {} ? &tune.e_bell2 : ep && tune.e_bell != {} ? &tune.e_bell : &tune.bell; tune.bell != {} && bl[s] != R && !m.stopped {
 				m.bell_f, m.bell_env = semi(tune.root, bl[s] + shift), 1
 				if m.bell_g < 0.05 do m.bell_ph = 0
 			}
@@ -1151,6 +1171,19 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		xtop += x * m.sing_g * 0.17
 		m.sing_env *= 1 - dt / max(tune.sing_decay, 0.01) * 2.5
 	}
+	if tune.drone_in != {} {
+		// The drone: three slightly detuned sines, swelling in and out with its parts.
+		m.drone_g += ((m.drone_on && !m.ending ? f32(1) : 0) - m.drone_g) * lp_k(0.6)
+		if m.drone_g > 0.0005 {
+			x: f32
+			for d, i in ([3]f32{0.997, 1, 1.004}) {
+				m.drone_ph[i] += m.drone_f * d * f32(i == 1 ? 2 : 1) * dt
+				m.drone_ph[i] -= math.floor(m.drone_ph[i])
+				x += math.sin(math.TAU * m.drone_ph[i]) * (i == 1 ? 0.35 : 1)
+			}
+			xbed += x * m.drone_g * 0.07
+		}
+	}
 	if m.bell_env > 0.001 {
 		// A bell: a sine struck, its overtones (an octave, a twelfth) fading first.
 		m.bell_ph += m.bell_f * dt
@@ -1165,7 +1198,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		// The clock: a quick wooden click.
 		m.tick_ph += m.tick_f * dt
 		m.tick_ph -= math.floor(m.tick_ph)
-		xbed += (math.sin(math.TAU * m.tick_ph) * 0.8 + noise(sy) * 0.2 * m.tick_env) * m.tick_env * 0.07
+		xbed += (math.sin(math.TAU * m.tick_ph) * 0.8 + noise(sy) * 0.2 * m.tick_env) * m.tick_env * 0.07 * (tune.tick_lvl > 0 ? tune.tick_lvl : 1)
 		m.tick_env *= 1 - 70 * dt
 	}
 	if m.sing2_env > 0.001 {

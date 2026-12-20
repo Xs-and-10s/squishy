@@ -43,6 +43,31 @@ ramp :: proc(i: int, from, length: f32) -> f32 {
 	return clamp((f32(i) / game.SYNTH_RATE - from) / length, 0, 1)
 }
 
+// Lantern round 4 (Mark, 2026-12-20), each on its own: 4 the darkest
+// chord (F major, the Neapolitan, in place of Am before C's last B7), 5 a
+// low E drone under the pressure section, 6 the clock as a character
+// (quarter ticks under pressure and at the climax; frozen for the half bar
+// into each stop, restarting hard with the hook).
+lantern_round4 :: proc(s: ^game.Song, what: string) {
+	switch what {
+	case "4":
+		s.close_in = {.C}
+		s.close_melody = s.melody
+		for n, i in ([8]i8{1, 8, 13, 17, 20, 17, 13, 8}) do s.close_melody[16 + i] = n
+		s.close_bass = s.bass_line
+		s.close_bass[16], s.close_bass[22] = -23, -23
+		for i in 0 ..< 32 do s.close_harm[i] = R
+		s.close_pad = s.pad
+		s.close_pad[4], s.close_pad[5] = {-11, -7, -4}, {}
+		s.close_bell = s.bell
+		s.close_bell[16] = -11
+	case "5":
+		s.drone, s.drone_in = -36, {.E}
+	case "6":
+		s.tick_fast, s.tick_freeze, s.tick_lvl = {.E, .Bp}, true, 2 // (and twice as loud, so it reads as a character)
+	}
+}
+
 main :: proc() {
 	dir := len(os.args) > 1 ? os.args[1] : "."
 	t := game.DEFAULT_TUNING.sound
@@ -81,7 +106,12 @@ main :: proc() {
 	LL :: 60.0 / 132 * 8
 	full := game.RESERVE_SONGS[3]
 	write_wav(fmt.tprintf("%s/lantern-full.wav", dir), render(t, full, 48))
-	write_wav(fmt.tprintf("%s/lantern-three-times-round.wav", dir), render(t, full, 140))
+	for tr in ([]struct {name, what: string}{{"4-darkest-chord", "4"}, {"5-pedal-drone", "5"}, {"6-clock-as-character", "6"}}) {
+		song := full
+		lantern_round4(&song, tr.what)
+		write_wav(fmt.tprintf("%s/lantern-r4-%s.wav", dir, tr.name), render(t, song, 52))
+	}
+
 
 	amb := full
 	amb.form = {{.A, 1}, {}, {}, {}, {}, {}}
