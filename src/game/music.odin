@@ -169,6 +169,11 @@ Song :: struct {
 	tick:       bool,     // a clock (the bed): tick on the bar, tock on the half bar
 	kick_part:  [Part]u16, // the kick's sixteenths in each part (bit n: sixteenth n of a bar; 0: kick_pat)
 	stop_in:    bit_set[Part], // a stop also at the end of these parts (their last loop's last beat)
+	sing2:      [32]i8,   // a second singing voice, answering and cutting in (a conversation), in these parts...
+	sing2_alt:  [32]i8,   // ...its answer on every second loop
+	sing2_in:   bit_set[Part],
+	wind_down:  bit_set[Part], // the last loop of these parts slows like a music box running out of spring, the lead sagging in pitch (back to speed after)
+	verb:       f32,      // a reverb on the song (its wet level; 0: dry)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -541,6 +546,13 @@ Music :: struct {
 	sing_f, sing_ph, sing_env, sing_g, sing_age, sing_vph: f32,
 	bell_f, bell_ph, bell_env, bell_g: f32,
 	tick_f, tick_ph, tick_env: f32,
+	sing2_f, sing2_ph, sing2_env, sing2_g, sing2_age: f32,
+	sag:        f32, // the lead's pitch now, winding down (0: 1)
+	comb:       [4][1500]f32, // the reverb: four combs...
+	comb_i:     [4]int,
+	comb_lp:    [4]f32,
+	ap:         [2][620]f32, // ...two allpasses
+	ap_i:       [2]int,
 	frog_f, frog_ph, frog_env, frog_t, frog_y, frog_g: f32,
 	bub_n:      int, // bubbles left in the cluster...
 	bub_wait:   f32, // ...the next in this long (s)
@@ -592,7 +604,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.tempo = want_t > m.tempo ? min(m.tempo + d, want_t) : max(m.tempo - d, want_t)
 		if m.tempo == want_t do m.ramping = false
 	}
-	m.clock += dt * m.tempo
+	wind: f32 = 1
+	m.sag = 1
+	if fp := tune.form[m.part]; fp.loops > 0 && fp.part in tune.wind_down && m.loop == int(fp.loops) - 1 && !m.ending {
+		// Winding down: slower and flatter through the loop.
+		w := m.clock / (32 * step_len)
+		wind = 1 - 0.4 * w * w
+		m.sag = math.pow(2, -1.2 * w * w / 12)
+	}
+	m.clock += dt * m.tempo * wind
 	// Round the 2-bar loop, so the clock stays small: an f32 clock left
 	// counting up (the title, left playing) lost the sample's dt to rounding,
 	// so the tune drifted slow or fast and, after ~40 min, stopped (Mark).
@@ -807,6 +827,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				sg := tune.sing_alt != {} && m.loop % 2 == 1 ? &tune.sing_alt : &tune.sing
 				if n := sg[s]; n != R do m.sing_f, m.sing_env, m.sing_age = semi(tune.root, n + shift), 1, 0
 			}
+			if part in tune.sing2_in && !m.stopped {
+				sg := tune.sing2_alt != {} && m.loop % 2 == 1 ? &tune.sing2_alt : &tune.sing2
+				if n := sg[s]; n != R do m.sing2_f, m.sing2_env, m.sing2_age = semi(tune.root, n + shift), 1, 0
+			}
 			if bl := e2 && tune.e_bell2 != {} ? &tune.e_bell2 : ep && tune.e_bell != {} ? &tune.e_bell : &tune.bell; tune.bell != {} && bl[s] != R && !m.stopped {
 				m.bell_f, m.bell_env = semi(tune.root, bl[s] + shift), 1
 				if m.bell_g < 0.05 do m.bell_ph = 0
@@ -856,7 +880,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.comp_env *= 1 - 22 * dt
 	}
 	if m.lead_env > 0.001 {
-		f := m.lead_f
+		f := m.lead_f * (m.sag > 0 ? m.sag : 1)
 		if tune.vib > 0 {
 			// The vibrato creeps in as the note holds (a voice, singing).
 			m.lead_age += dt
@@ -1132,11 +1156,49 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		xbed += (math.sin(math.TAU * m.tick_ph) * 0.8 + noise(sy) * 0.2 * m.tick_env) * m.tick_env * 0.07
 		m.tick_env *= 1 - 70 * dt
 	}
-	switch tune.stem {
-	case 1: return bed + xbed
-	case 2: return out - bed + xtop
+	if m.sing2_env > 0.001 {
+		// The second voice: the same singer's build, a little brighter, its
+		// vibrato a touch faster (another person).
+		m.sing2_age += dt
+		d := clamp((m.sing2_age - tune.vib_delay) / max(tune.vib_ramp, 0.01), 0, 1)
+		m.sing2_ph += m.sing2_f * math.pow(2, tune.sing_vib * d * math.sin(math.TAU * m.sing_vph * 1.13) / 12) * dt
+		m.sing2_ph -= math.floor(m.sing2_ph)
+		m.sing2_g += (m.sing2_env - m.sing2_g) * lp_k(NOTE_EDGE / 3)
+		x := math.sin(math.TAU * m.sing2_ph) + 0.35 * math.sin(math.TAU * m.sing2_ph * 2) + 0.12 * math.sin(math.TAU * m.sing2_ph * 3)
+		xtop += x * m.sing2_g * 0.13
+		m.sing2_env *= 1 - dt / max(tune.sing_decay, 0.01) * 2.5
 	}
-	return out + xbed + xtop
+	dry: f32
+	switch tune.stem {
+	case 1: dry = bed + xbed
+	case 2: dry = out - bed + xtop
+	case: dry = out + xbed + xtop
+	}
+	if tune.verb > 0 {
+		// The room: four damped combs into two allpasses (a small Freeverb),
+		// fed the song; the wet goes on top of the dry.
+		x := dry * 0.25
+		COMB := [4]int{1217, 1295, 1392, 1478}
+		AP := [2]int{606, 481}
+		wet: f32
+		for k in 0 ..< 4 {
+			i := m.comb_i[k]
+			y := m.comb[k][i]
+			m.comb_lp[k] = y * 0.65 + m.comb_lp[k] * 0.35
+			m.comb[k][i] = x + m.comb_lp[k] * 0.8
+			m.comb_i[k] = (i + 1) % COMB[k]
+			wet += y
+		}
+		for k in 0 ..< 2 {
+			i := m.ap_i[k]
+			b := m.ap[k][i]
+			m.ap[k][i] = wet + b * 0.5
+			m.ap_i[k] = (i + 1) % AP[k]
+			wet = b - wet
+		}
+		dry += wet * tune.verb
+	}
+	return dry
 }
 
 // The title to the run, smooth but tight (Mark, 2026-12-16: the old slow
