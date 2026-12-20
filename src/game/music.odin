@@ -118,6 +118,21 @@ Song :: struct {
 	e_ripple:   [32]i8,   // ...and in the bridge, this (if set)
 	ripple_lvl: f32,      // ...this loud (0: as usual)
 	alt_off:    bit_set[Part], // the parts that keep the tune's first phrase on every loop (no alt_melody)
+	vib:        f32,      // the lead's vibrato: this deep (semitones), creeping into a note after...
+	vib_delay:  f32,      // ...this long (s), over vib_ramp...
+	vib_ramp:   f32,
+	vib_hz:     f32,      // ...this fast
+	tide:       f32,      // the pad swells and ebbs once a loop (0..1: how far it ebbs, lowest on the downbeat)
+	b2_pad:     [8][3]i8, // the B after the bridge: these pad chords instead, where set (a glimmer)
+	b2_harm:    [32]i8,   // ...and this harmony (if set)
+	b_echo_from: u8,      // part B: the echo (b_echo) from this loop on, louder each loop, and all along in the B after the bridge (0: all along, as usual)
+	drip:       [32]i8,   // drips: high plinks that fall in pitch, in these parts...
+	drip_in:    bit_set[Part],
+	drip_lvl:   f32,
+	snare:      [2]string, // a quiet drumline snare, 64 32nds a loop (alternating loops): x accent, o tap, g ghost, f flam, r buzz, . rest...
+	snare_in:   bit_set[Part], // ...in these parts...
+	b2_snare:   bool,      // ...and in the B after the bridge...
+	snare_lvl:  f32,       // ...this loud (0: as usual)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -435,9 +450,19 @@ Music :: struct {
 	pad_g:      [2]f32,
 	pad_on:     int, // the bank now playing
 	rip_f, rip_ph, rip_env, rip_g: f32,
+	lead_age, vib_ph: f32,
+	drip_f, drip_ph, drip_env, drip_g, drip_bend: f32,
+	sn_sub:     int,
+	sn_env, sn_y, sn_z, sn_g, sn_body_ph, sn_pend, sn_pend_v: f32,
+	after_e:    bool, // in a B after the bridge
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
+
+// The form's part now.
+form_part_now :: proc(m: ^Music, tune: ^Song) -> Part {
+	return tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
+}
 // Hz: how quickly a note's level reaches a new hit (a one-pole on its
 // envelope, ~1.3 ms). Every voice has one: a level jumping straight to a
 // new hit, or a drum restarting mid-wave, clicked (Mark's crackle: the
@@ -529,6 +554,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.stopped = tune.stop && last && s >= 28
 				closing = tune.close_melody != {} && (tune.close_in != {} ? part in tune.close_in : (part == .A || part == .B || part == .Bp)) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
 			}
+			after_e := false
+			if part == .B do for f, i in tune.form do if f.part == .E && f.loops > 0 && i < m.part do after_e = true
+			m.after_e = after_e
 			turned := false
 			m.lifted = false
 			if part == .D {
@@ -556,7 +584,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if m.stopped {
 			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : after_e && tune.b2_harm != {} ? tune.b2_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
@@ -584,9 +612,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					last := tune.land_early && tune.lift_land > 0 && part == .B && m.loop == int(tune.form[m.part].loops) - 1 && s >= 24
 					m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, n + shift + tune.lift_echo), 1, last, 1
 				}
-			} else if b && tune.b_echo != 0 {
+			} else if b && tune.b_echo != 0 && (part != .B || after_e || m.loop >= int(tune.b_echo_from)) {
 				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
 					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
+					if tune.b_echo_from > 0 && part == .B do m.echo_lvl, m.landing = after_e ? 0.85 : 0.6 + 0.25 * f32(m.loop - int(tune.b_echo_from)), false
 				}
 			}
 			if n := tn(tune, mel[s], turned); n != R {
@@ -598,6 +627,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.lead_env = 0
 				} else {
 					m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
+					m.lead_age = 0
 				}
 			}
 			if part == .A && tune.fill != {} && tune.fill[s] != R && !m.stopped {
@@ -618,7 +648,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
-			if ch := ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
+			if ch := after_e && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
 				// The pad: a new chord swells in on its own bank.
 				f: [3]f32
 				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n)
@@ -630,6 +660,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if rp := ep && tune.e_ripple != {} ? &tune.e_ripple : part in tune.ripple_in ? &tune.ripple : nil; rp != nil && rp[s] != R && !m.stopped {
 				m.rip_f, m.rip_env = semi(tune.root, rp[s] + shift), 1
 				if m.rip_g < 0.05 do m.rip_ph = 0
+			}
+			if part in tune.drip_in && tune.drip[s] != R && !m.stopped {
+				m.drip_f, m.drip_env, m.drip_bend = semi(tune.root, tune.drip[s] + shift), 1, 1
+				if m.drip_g < 0.05 do m.drip_ph = 0
 			}
 			half := cc && tune.c_half
 			if half && s % 8 == 0 {
@@ -696,7 +730,16 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.comp_env *= 1 - 22 * dt
 	}
 	if m.lead_env > 0.001 {
-		m.lead_ph += m.lead_f * dt
+		f := m.lead_f
+		if tune.vib > 0 {
+			// The vibrato creeps in as the note holds (a voice, singing).
+			m.lead_age += dt
+			m.vib_ph += tune.vib_hz * dt
+			m.vib_ph -= math.floor(m.vib_ph)
+			d := clamp((m.lead_age - tune.vib_delay) / max(tune.vib_ramp, 0.01), 0, 1)
+			f *= math.pow(2, tune.vib * d * math.sin(math.TAU * m.vib_ph) / 12)
+		}
+		m.lead_ph += f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
 		x := osc(tune.lead, m.lead_ph, sy)
 		if m.bright do x = m.lead_ph < 0.25 ? 1 : -1
@@ -837,6 +880,50 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.shake_env *= 1 - 45 * dt
 	}
 	top := out - bed
+	if tune.snare[0] != "" && !m.ending {
+		// The snare, by the 32nd (its rolls by the 64th).
+		p := form_part_now(m, tune)
+		on := p in tune.snare_in || (p == .B && tune.b2_snare && m.after_e)
+		if sub := int(m.clock / (step_len / 2)) % 64; sub != m.sn_sub {
+			m.sn_sub = sub
+			pat := tune.snare[m.loop % 2 == 1 && tune.snare[1] != "" ? 1 : 0]
+			if on && sub < len(pat) {
+				switch pat[sub] {
+				case 'x': m.sn_env = 1
+				case 'o': m.sn_env = 0.6
+				case 'g': m.sn_env = 0.28
+				case 'f': m.sn_env, m.sn_pend, m.sn_pend_v = 0.3, 0.022, 0.9
+				case 'r': m.sn_env, m.sn_pend, m.sn_pend_v = 0.33, step_len / 4, 0.3
+				}
+				if pat[sub] != '.' do m.sn_body_ph = 0
+			}
+		}
+		if m.sn_pend > 0 {
+			m.sn_pend -= dt
+			if m.sn_pend <= 0 do m.sn_env = max(m.sn_env, m.sn_pend_v)
+		}
+	}
+	if m.sn_env > 0.001 {
+		// A tight snare: a band of noise (the wires) over a quick body.
+		x := noise(sy)
+		m.sn_y += lp_k(6500) * (x - m.sn_y)
+		m.sn_z += lp_k(1400) * (m.sn_y - m.sn_z)
+		m.sn_g += (m.sn_env - m.sn_g) * lp_k(NOTE_EDGE * 4)
+		m.sn_body_ph += 195 * dt
+		m.sn_body_ph -= math.floor(m.sn_body_ph)
+		e := m.sn_g
+		top += ((m.sn_y - m.sn_z) * e * 0.5 + math.sin(math.TAU * m.sn_body_ph) * e * e * 0.25) * 0.5 * (tune.snare_lvl > 0 ? tune.snare_lvl : 1)
+		m.sn_env *= 1 - 28 * dt
+	}
+	if m.drip_env > 0.001 {
+		// A drip: a sine that falls quickly to its note, plinked.
+		m.drip_bend *= 1 - 40 * dt
+		m.drip_ph += m.drip_f * (1 + 0.6 * m.drip_bend) * dt
+		m.drip_ph -= math.floor(m.drip_ph)
+		m.drip_g += (m.drip_env - m.drip_g) * lp_k(NOTE_EDGE)
+		top += math.sin(math.TAU * m.drip_ph) * m.drip_g * 0.06 * (tune.drip_lvl > 0 ? tune.drip_lvl : 1)
+		m.drip_env *= 1 - 10 * dt
+	}
 	if tune.pad != {} {
 		// The pad: each bank's gain eases (in ~0.35 s, out ~0.6 s), two
 		// sines a note, a few cents apart (a slow shimmer).
@@ -854,7 +941,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					x += math.sin(math.TAU * m.pad_ph[b][k])
 				}
 			}
-			bed += x * m.pad_g[b] * 0.028 * (tune.pad_lvl > 0 ? tune.pad_lvl : 1)
+			tide: f32 = 1
+			if tune.tide > 0 do tide = 1 - tune.tide * 0.5 * (1 + math.cos(math.TAU * m.clock / (32 * step_len)))
+			bed += x * m.pad_g[b] * 0.028 * (tune.pad_lvl > 0 ? tune.pad_lvl : 1) * tide
 		}
 	}
 	if m.rip_env > 0.001 {

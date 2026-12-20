@@ -86,6 +86,43 @@ ramp :: proc(i: int, from, length: f32) -> f32 {
 	return clamp((f32(i) / game.SYNTH_RATE - from) / length, 0, 1)
 }
 
+// Round 3 trials (Mark, 2026-12-20): 1 vibrato, 2 tide, 4 dorian glimmer
+// (together, the base), then 3 colors, 5 echo, 6 drips and the snare on top.
+round3 :: proc(s: ^game.Song, what: string) {
+	for c in what do switch c {
+	case '1':
+		s.vib, s.vib_delay, s.vib_ramp, s.vib_hz = 0.3, 0.12, 0.3, 5.2
+		s.lead_decay = 0.85 // (long notes hold long enough to sing)
+	case '2':
+		s.tide = 0.55
+	case '4':
+		// The B after the bridge: the passing D turns major (A D F#), D7 with the ripple's C.
+		s.b2_pad[7] = {-12, -7, -3}
+		s.b2_harm = s.harmony
+		s.b2_harm[28] = -3
+	case '3':
+		// Am9 (C E B), Fmaj7 (A C E over F), Gadd9 (B D A), Am9; bridge: Cmaj7 (E G B), Fadd9 (A C G), Gadd9, E7, Fmaj7.
+		s.pad = {{-9, -5, 2}, {}, {-12, -9, -5}, {}, {-10, -7, 0}, {}, {-9, -5, 2}, {}}
+		s.e_pad = {{-5, -2, 2}, {}, {-12, -9, -2}, {}, {-10, -7, 0}, {}, {-17, -13, -7}, {-12, -9, -5}}
+	case '5':
+		// An echo an octave up, 3 sixteenths late, from B's third loop, louder each loop, and all through the B after the bridge (none in the bridge).
+		s.b_echo, s.b_echo_lag, s.b_echo_from, s.e_echo = 12, 3, 2, 0.001
+	case '6':
+		// Drips: sparse, off the beat, in B and C.
+		s.drip = {R, R, R, R, R, 19, R, R, R, R, R, R, R, R, 24, R, R, R, R, R, R, R, R, 15, R, R, R, R, R, R, 22, R}
+		s.drip_in = {.B, .C}
+	case 's', 't':
+		// A quiet drumline snare: the bridge (s), or the bridge and the B after it (t).
+		s.snare = {
+			"x..gg.o...g.o.ggf...o..grrrrx...x.g.g.o.g..og.o.x..gx..gf.f.rrrr",
+			"o..g.go.f..g.o..x.gg.go...g.rrrrx..g..o.g.o.g.ogf.f.f.g.rrrrrrr.",
+		}
+		s.snare_in = {.E}
+		s.b2_snare = c == 't'
+		s.snare_lvl = 1
+	}
+}
+
 main :: proc() {
 	dir := len(os.args) > 1 ? os.args[1] : "."
 	t := game.DEFAULT_TUNING.sound
@@ -98,14 +135,16 @@ main :: proc() {
 	LOOP :: 60.0 / 84 * 8
 	full := game.RESERVE_SONGS[2]
 	write_wav(fmt.tprintf("%s/deep-full.wav", dir), render(t, full, 74))
-	for v in ([]u8{'a', 'b', 'c'}) {
-		song := full
-		bridge(&song, v)
-		w := render(t, song, 74)
-		write_wav(fmt.tprintf("%s/deep-full-bridge-%c.wav", dir, v), w)
-		write_wav(fmt.tprintf("%s/clip-deep-bridge-%c.wav", dir, v), w[28 * game.SYNTH_RATE:50 * game.SYNTH_RATE])
+	trials := []struct {name, what: string} {
+		{"1-vibrato", "1"}, {"2-plus-tide", "12"}, {"3-plus-dorian-glimmer", "124"},
+		{"4-base-plus-colors", "1243"}, {"5-base-plus-echo", "1245"}, {"6-base-plus-drips", "1246"},
+		{"7-base-plus-snare-in-bridge", "124s"}, {"8-base-plus-snare-bridge-and-B-after", "124t"},
 	}
-	write_wav(fmt.tprintf("%s/clip-deep-bridge-0-current.wav", dir), render(t, full, 50)[28 * game.SYNTH_RATE:])
+	for tr in trials {
+		song := full
+		round3(&song, tr.what)
+		write_wav(fmt.tprintf("%s/deep-r3-%s.wav", dir, tr.name), render(t, song, 74))
+	}
 	write_wav(fmt.tprintf("%s/deep-ambient.wav", dir), render(t, deep_ambient(), 40))
 	{
 		long := full
