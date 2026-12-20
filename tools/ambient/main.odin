@@ -102,34 +102,15 @@ main :: proc() {
 		b := render(t, rest, 53)
 		for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * AL, AL)
 		write_wav(fmt.tprintf("%s/anthem-ambient-into-full-layered.wav", dir), a)
-		// Round 3 (Mark, 2026-12-20: all six), each alone, then 1 + 3 + 6.
-		trial :: proc(s: ^game.Song, k: int) {
-			switch k {
-			case 1: // A goo boing as the stop drops out
-				s.boing = -12
-			case 2: // The kick pushed in B (1, &2, 3, &4)
-				s.kick_part[.B] = 1 << 0 | 1 << 6 | 1 << 8 | 1 << 14
-			case 3: // High bells answering in C, landing on a high E as the hook comes back
-				s.c_answer = {R, R, R, R, R, R, R, R, R, R, 19, R, R, 15, R, R, R, R, R, R, 17, R, R, R, 14, R, 11, R, R, R, R, R}
-				s.c_answer_lvl, s.c_resolve, s.lift_land = 0.6, 16, 3
-			case 4: // A gap fill in A: G E after the high C, C A after the A F, B C into the hook
-				s.fill = {R, R, R, R, R, R, R, R, R, R, 7, 4, R, R, R, R, R, R, R, 12, 9, R, R, R, R, R, R, R, R, R, 11, 12}
-				s.fill_lvl = 0.45
-			case 5: // The B after the bridge: the lead thins and opens (the peak)
-				s.b2_bright = true
-			case 6: // The bass walks up G A B into the hook under the stop
-				s.stop_bass = {-29, -27, -25, R}
-			}
-		}
-		NAMES := [7]string{"", "1-boing", "2-pushed-kick", "3-C-answers", "4-gap-fill", "5-bright-peak", "6-bass-walk-up"}
-		combo := full
-		for k in 1 ..= 6 {
-			x := full
-			trial(&x, k)
-			if k == 1 || k == 3 || k == 6 do trial(&combo, k)
-			write_wav(fmt.tprintf("%s/anthem-r3-%s.wav", dir, NAMES[k]), render(t, x, 46))
-		}
-		write_wav(fmt.tprintf("%s/anthem-r3-7-boing-answers-walk-up.wav", dir), render(t, combo, 46))
+		// Round 4: twice round (the fill waits for the second A), as it
+		// stands, and with the walk-up reused: C D E into the bridge (F),
+		// G A B back into B and into C.
+		write_wav(fmt.tprintf("%s/anthem-r4-1-twice-round.wav", dir), render(t, full, 84))
+		w := full
+		w.walk[.Bp] = {-24, -22, -20, R}
+		w.walk[.B] = {-34, -32, -30, R} // (written in the bridge's key)
+		w.walk[.C] = {-29, -27, -25, R}
+		write_wav(fmt.tprintf("%s/anthem-r4-2-twice-round-more-walk-ups.wav", dir), render(t, w, 84))
 		return
 	}
 

@@ -186,7 +186,8 @@ Song :: struct {
 	tick_freeze: bool,    // the clock stops dead for the half bar into a stop, and restarts hard on the downbeat after
 	verb:       f32,      // a reverb on the song (its wet level; 0: dry)
 	boing:      i8,       // the stop: a goo spring's boing on this note (from the root) as it drops out (0: none)
-	stop_bass:  [4]i8,    // the stop: the bass walks up on its last four sixteenths (R: none; all 0: silent)
+	walk:       [Part][4]i8, // the bass walks into a part: these notes on the last four sixteenths of the part before it (R: none; all 0: none), in the stop too
+	fill_later: bool,     // the fill only from the second time round (not the first A)
 	b2_bright:  bool,     // the B after the bridge: the lead thins and opens like bp_bright (the peak)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -439,7 +440,7 @@ RESERVE_SONGS := [?]Song {
 		pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {}, {-13, -10, -5}, {-13, -7, -5}}, // (C, Ab, F, G to G7)
 		bell = {4, R, R, R, R, R, R, R, 3, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R},
 		ripple = {12, 16, 19, 24, 19, 16, 12, 16, 8, 12, 15, 20, 15, 12, 8, 12, 9, 12, 17, 21, 17, 12, 9, 12, 11, 14, 17, 19, 17, 14, 11, 14}, ripple_in = {.B, .Bp},
-		kick = true, kick_part = #partial {.A = 1 << 0 | 1 << 8, .B = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .Bp = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12},
+		kick = true, kick_part = #partial {.A = 1 << 0 | 1 << 8, .B = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .Bp = 1 << 0 | 1 << 6 | 1 << 8 | 1 << 14},
 		clap = true, clap_hand = 2, clap_in = {.B, .Bp}, stop = true, // (two people clapping: Mark's pick)
 		// Round 2 (Mark's picks): the echo builds, starry (from B's second
 		// loop, louder each loop; all along in the B after the bridge); a
@@ -449,6 +450,19 @@ RESERVE_SONGS := [?]Song {
 		b_echo_from = 1, bp_bridge = true,
 		sing = {-5, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -3, R, R, R, R, R, R, R, -1, R, R, R, R, R, R, R},
 		sing_in = {.Bp}, sing_decay = 1.1, sing_vib = 0.25, vib_delay = 0.15, vib_ramp = 0.3, vib_hz = 5.5,
+		// Round 3 (Mark's picks): a goo boing as the stop drops out; the kick
+		// pushed (1, &2, 3, &4) in the bridge, on the beats in B; bells
+		// answering in C (falling the first loop, rising the second) and a
+		// high E ringing as the hook comes back; a gap fill in A from the
+		// second time round; the B after the bridge thin and bright (a nod to
+		// the old consoles); the bass walking up G A B into the hook.
+		boing = -12,
+		c_answer = {R, R, R, R, R, R, R, R, R, R, 19, R, R, 15, R, R, R, R, R, R, 17, R, R, R, 14, R, 11, R, R, R, R, R},
+		c_answer2 = {R, R, R, R, R, R, R, R, R, R, 12, R, R, 15, R, R, R, R, R, R, 17, R, R, R, 19, R, R, R, R, R, R, R}, c_answer2_from = 1,
+		c_answer_lvl = 0.8, c_resolve = 16, lift_land = 3,
+		fill = {R, R, R, R, R, R, R, R, R, R, 7, 4, R, R, R, R, R, R, R, 12, 9, R, R, R, R, R, R, R, R, R, 11, 12}, fill_lvl = 0.45, fill_later = true,
+		b2_bright = true,
+		walk = #partial {.A = {-29, -27, -25, R}},
 		close_in = {.B},
 		close_melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, 7, R, 2, R, 0, R, R, R, R, R, -5, R},
 		close_bass = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -29, R, -17, R, -24, R, -12, R, -24, R, -17, -25},
@@ -823,7 +837,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.lead_age = 0
 				}
 			}
-			if part == .A && tune.fill != {} && tune.fill[s] != R && !m.stopped {
+			if part == .A && tune.fill != {} && tune.fill[s] != R && !m.stopped && !(tune.fill_later && m.pass == 0) {
 				// The fill: an answer in the hook's gaps.
 				m.ring_f, m.ring_env, m.ring_lvl = semi(tune.root, tune.fill[s] + shift), 1, tune.fill_lvl
 			}
@@ -884,9 +898,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				}
 			}
 			half := cc && tune.c_half
-			if m.stopped && s >= 28 && tune.stop_bass != {} {
-				// The stop: the bass walks up into the hook.
-				if n := tune.stop_bass[s - 28]; n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
+			wk: [4]i8
+			if fp := tune.form[m.part]; s >= 28 && fp.loops > 0 && m.loop == int(fp.loops) - 1 {
+				ni := m.part + 1
+				if ni >= len(tune.form) || tune.form[ni].loops == 0 do ni = 0
+				wk = tune.walk[tune.form[ni].part]
+			}
+			if wk != {} {
+				// The bass walks into the next part (in the stop too).
+				if n := wk[s - 28]; n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			} else if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
 				// bass line's passing G# held there sounded major, Mark).
@@ -1291,8 +1311,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.boing_ph += m.boing_f * math.pow(2, n / 12) * dt
 		m.boing_ph -= math.floor(m.boing_ph)
 		x := math.sin(math.TAU * m.boing_ph) + 0.3 * math.sin(math.TAU * m.boing_ph * 2)
-		xtop += x * m.boing_env * min(t / 0.004, 1) * 0.2
-		m.boing_env *= 1 - 7 * dt
+		xtop += x * m.boing_env * min(t / 0.004, 1) * 0.45
+		m.boing_env *= 1 - 5 * dt
 	}
 	if m.sing2_env > 0.001 {
 		// The second voice: the same singer's build, a little brighter, its
