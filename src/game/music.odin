@@ -134,7 +134,8 @@ Song :: struct {
 	b2_harm_q:  [32]i8,   // ...but this one on its loops with the tune's first phrase (if set; no alt_melody)...
 	b2_melody:  [32]i8,   // ...and this tune on those loops (if set)...
 	b2_ripple:  [32]i8,   // ...and this ripple (if set)
-	b2_all:     bool,     // the b2_ pad, harmony, tune and ripple in every B, not just the one after the bridge
+	b2_all:     bool,
+	b2_all_answers: bool, // ...but only on its answer loops (alt_melody), where the tune holds A over the D     // the b2_ pad, harmony, tune and ripple in every B, not just the one after the bridge
 	b_echo_from: u8,      // part B: the echo (b_echo) from this loop on, louder each loop, and all along in the B after the bridge (0: all along, as usual)
 	drip:       [32]i8,   // drips: high plinks that fall in pitch, in these parts...
 	drip_in:    bit_set[Part],
@@ -337,8 +338,7 @@ RESERVE_SONGS := [?]Song {
 		b_bass = {-24, R, R, R, R, R, -17, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -24, R, R, R, -19, R, -17, R},
 		harmony = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -9, R, R, R},
 		pad = {{-9, -5, 2}, {}, {-12, -9, -5}, {}, {-10, -7, 0}, {}, {-9, -5, 2}, {}}, // (Am9, Fmaj7, Gadd9, Am9)
-		// Every B: the passing D turns major (dorian: A D F#), a glimmer of hope each loop (Mark, 2026-12-20: every B, not just the one after the bridge).
-		b2_all = true,
+		// The B after the bridge: the passing D turns major (dorian: A D F#), a glimmer of hope (Mark, 2026-12-20: glimmer in every B reverted, it sounded off-key there).
 		b2_pad = {{}, {}, {}, {}, {}, {}, {}, {-12, -7, -3}},
 		b2_harm = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -3, R, R, R},
 		// (its first loop, the tune's first phrase: its E a 9th over the D, the second voice on D, the ripple in D; Mark's pick g2)
@@ -706,7 +706,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			after_e := false
 			if part == .B do for f, i in tune.form do if f.part == .E && f.loops > 0 && i < m.part do after_e = true
 			m.after_e = after_e
-			glim := after_e || (part == .B && tune.b2_all) // (the glimmer: the b2_ pad, harmony, tune and ripple)
+			glim := after_e || (part == .B && tune.b2_all && (!tune.b2_all_answers || m.loop % 2 == 1)) // (the glimmer: the b2_ pad, harmony, tune and ripple)
 			turned := false
 			m.lifted = false
 			if part == .D {
