@@ -417,6 +417,27 @@ RESERVE_SONGS := [?]Song {
 		sing2 = {R, R, R, R, R, R, R, R, R, -2, R, -4, R, R, R, R, R, R, R, R, R, R, R, R, R, -7, R, -4, R, -5, R, R},
 		sing2_alt = {R, R, R, R, R, R, R, R, R, R, -2, R, 0, R, -2, R, R, R, R, R, R, R, R, R, R, R, 2, R, 3, R, 2, R},
 		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, bp_shift = 2, c_lead = 0.25},
+	// "Squish Anthem", developed (Mark, 2026-12-20, first draft; the title
+	// candidate, TITLE_SONGS[5], stays as it was). C major over C - Ab - F - G,
+	// built on its own bed (a pad, the bouncy bass, bells walking down E Eb C D,
+	// a soft kick on 1 and 3), so a scene can start on the bed and let the
+	// rest come in. A: the hook over the bed. B: the full band: every second
+	// loop the hook's answer (it drops calmly to G instead of climbing), the
+	// echo, chord tones, a goo-bubble ripple, a clap on 2 and 4, the kick on
+	// every beat. B': the lydian bridge in F. B again, then C: half time, the
+	// tune faint; its last beat stops dead but for the pickup into the hook.
+	{bpm = 140, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2600, bass = .Triangle, bass_decay = 0.2, hat = true,
+		melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, R, 0, R, 2, R, 3, R, 4, R, 7, R, R},
+		alt_melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, 9, R, 12, R, 14, R, 11, R, 7, R, R, R}, alt_off = {.A, .Bp},
+		bass_line = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -31, R, -19, -31, -29, R, -17, R, -29, R, -17, -25},
+		harmony = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -3, R, R, R, -1, R, R, R, 2, R, R, R},
+		pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {}, {-13, -10, -5}, {-13, -7, -5}}, // (C, Ab, F, G to G7)
+		bell = {4, R, R, R, R, R, R, R, 3, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R},
+		ripple = {12, 16, 19, 24, 19, 16, 12, 16, 8, 12, 15, 20, 15, 12, 8, 12, 9, 12, 17, 21, 17, 12, 9, 12, 11, 14, 17, 19, 17, 14, 11, 14}, ripple_in = {.B, .Bp},
+		kick = true, kick_part = #partial {.A = 1 << 0 | 1 << 8, .B = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .Bp = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12},
+		clap = true, clap_in = {.B, .Bp}, stop = true,
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
+		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
 }
 
 // Title themes (Mark, 2026-12-16): Dew took too long to draw you in. Each of

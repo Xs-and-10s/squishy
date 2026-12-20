@@ -1,5 +1,5 @@
 /*
-Preview renders (not the game): Lantern and Deep, each as on main ("full")
+Preview renders (not the game): Lantern, Deep and Squish Anthem, each as on main ("full")
 and as an ambient bed on the same chords, tempo and loop ("ambient"), plus a
 demo crossfading ambient into full.
 
@@ -77,6 +77,31 @@ main :: proc() {
 			a[i] += b[i] * x + c[i] * (1 - x)
 		}
 		write_wav(fmt.tprintf("%s/deep-ambient-into-full-layered.wav", dir), a)
+		return
+	}
+
+	if which == "anthem" {
+		// Squish Anthem, developed (RESERVE_SONGS[4]): the song, the title
+		// candidate as it was (to compare), its bed alone (part A's: pad,
+		// bass, bells, kick on 1 and 3), and the layered handoff: two more
+		// loops of A up front on the bed alone, then the rest fades in over
+		// loop 3. (A loop: 3.429 s.)
+		AL :: 60.0 / 140 * 8
+		full := game.RESERVE_SONGS[4]
+		write_wav(fmt.tprintf("%s/anthem-full.wav", dir), render(t, full, 46))
+		write_wav(fmt.tprintf("%s/anthem-title-as-it-was.wav", dir), render(t, game.TITLE_SONGS[5], 38))
+		amb := full
+		amb.form = {{.A, 1}, {}, {}, {}, {}, {}}
+		amb.stem = 1
+		write_wav(fmt.tprintf("%s/anthem-ambient.wav", dir), render(t, amb, 28))
+		long := full
+		long.form = {{.A, 4}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}
+		bed := long; bed.stem = 1
+		rest := long; rest.stem = 2
+		a := render(t, bed, 53)
+		b := render(t, rest, 53)
+		for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * AL, AL)
+		write_wav(fmt.tprintf("%s/anthem-ambient-into-full-layered.wav", dir), a)
 		return
 	}
 
