@@ -109,6 +109,15 @@ Song :: struct {
 	piston:     u16,    // industrial: a steam chuff (a band of noise) on these sixteenths (never in the quiet C parts)
 	bass_grit:  bool,   // industrial: the bass a narrow pulse that opens as it fades, driven hard (a grinding motor)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
+	pad:        [4][3]i8, // a held pad (the bed): three soft detuned sines, a chord a half bar (R: no note), in every part; a new chord swells in as the old one fades (all 0: none)...
+	e_pad:      [4][3]i8, // ...the bridge's chords (part E; else pad's)
+	pad_lvl:    f32,      // ...this loud (0: as usual)
+	ripple:     [32]i8,   // a ripple: quiet plucked sines, a sixteenth each (light on water), in these parts...
+	ripple_in:  bit_set[Part],
+	e_ripple:   [32]i8,   // ...and in the bridge, this (if set)
+	ripple_lvl: f32,      // ...this loud (0: as usual)
+	alt_off:    bit_set[Part], // the parts that keep the tune's first phrase on every loop (no alt_melody)
+	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -246,10 +255,34 @@ RESERVE_SONGS := [?]Song {
 	{bpm = 120, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2000, bass = .Triangle, bass_decay = 0.2, hat = true,
 		melody = {0, R, 0, 2, 4, R, 7, R, 5, 4, 2, R, 0, R, R, R, 7, R, 7, 9, 10, R, 9, 7, 5, R, 4, R, 2, R, R, R},
 		bass_line = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -31, R, -19, R, -31, R, -19, R, -24, R, -12, R, -29, R, -17, R}},
-	// "Deep": the first Lake tune, slow and wet, a soft sine lead with long tails.
-	{bpm = 84, root = 440, lead = .Sine, lead_decay = 0.6, bass = .Sine, bass_decay = 0.9,
+	// "Deep": the first Lake tune, slow and wet, a soft sine lead with long
+	// tails. A natural minor over Am - F - G - Am: a hook that climbs A C E
+	// and drifts back, ending on E (a question). Developed (Mark, 2026-12-20,
+	// first draft) as a song built on its own ambient bed: the pad and bass
+	// are always in, so a scene can start on the bed and let the rest come in.
+	// A: the tune over the bed. B: the answer (every second loop lands on A),
+	// a rocking bass, a second voice and a ripple. E: the warm memory, the
+	// relative major (C - F - G - E7, the G# pulling home). C: the tune
+	// faint, high bells answering, the last one landing on A.
+	{bpm = 84, root = 440, lead = .Sine, lead_decay = 0.6, bass = .Sine, bass_decay = 0.9, harm_decay = 1,
 		melody = {0, R, R, 3, R, R, 7, R, 5, R, R, 3, R, R, R, R, 0, R, R, -2, R, R, 3, R, 2, R, R, R, -5, R, R, R},
-		bass_line = {-24, R, R, R, R, R, R, R, -28, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, -24, R, R, R, -19, R, R, R}},
+		alt_melody = {0, R, R, 3, R, R, 7, R, 8, R, R, 7, R, R, R, R, 5, R, R, 3, R, R, 2, R, 0, R, R, R, R, R, R, R}, alt_off = {.A},
+		bass_line = {-24, R, R, R, R, R, R, R, -28, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, -24, R, R, R, -19, R, R, R},
+		b_bass = {-24, R, R, R, R, R, -17, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -24, R, R, R, -19, R, -17, R},
+		harmony = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -9, R, R, R},
+		pad = {{-12, -9, -5}, {-16, -12, -9}, {-14, -10, -7}, {-12, -9, -5}},
+		ripple = {12, 19, 24, 27, 24, 19, 15, 19, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 12, 19, 24, 27, 24, 19, 15, 19}, ripple_in = {.B},
+		e_melody = {7, R, R, R, R, R, 10, R, 12, R, R, R, R, R, 8, R, 10, R, R, R, 7, R, 5, R, 11, R, R, R, R, R, R, R},
+		e_harm = {3, R, R, R, R, R, 7, R, 8, R, R, R, R, R, 5, R, 7, R, R, R, 2, R, R, R, 7, R, R, R, R, R, R, R},
+		e_bass = {-21, R, R, R, R, R, -14, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -29, R, R, R, R, R, -22, R},
+		e_melody2 = {7, R, R, R, R, R, 10, R, 12, R, R, R, 15, R, R, R, 14, R, R, R, R, R, 10, R, 5, R, R, 2, R, R, -1, R},
+		e_harm2 = {3, R, R, R, R, R, 7, R, 8, R, R, R, 12, R, R, R, 10, R, R, R, R, R, 7, R, 2, R, R, -1, R, R, -5, R},
+		e_bass2 = {-21, R, R, R, R, R, -14, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -29, R, R, R, -22, R, -17, R},
+		e_pad = {{-9, -5, -2}, {-16, -12, -9}, {-14, -10, -7}, {-17, -13, -7}},
+		e_ripple = {15, 22, 27, 31, 27, 22, 19, 22, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 7, 14, 19, 23, 19, 14, 11, 14},
+		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}, c_lead = 0.4,
+		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 15, R, R, R, R, R, R, R, R, R, R, R, 14, R, R, R, 10, R}, c_answer_lvl = 0.6,
+		c_resolve = 12, lift_land = 4},
 }
 
 // Title themes (Mark, 2026-12-16): Dew took too long to draw you in. Each of
@@ -396,6 +429,11 @@ Music :: struct {
 	clank_env, clank_lvl, clank_y: f32,
 	clank_ph:   [3]f32,
 	pist_env, pist_y, pist_z: f32,
+	pad_f:      [2][3]f32, // two banks: one swelling in, one fading out
+	pad_ph:     [2][6]f32,
+	pad_g:      [2]f32,
+	pad_on:     int, // the bank now playing
+	rip_f, rip_ph, rip_env, rip_g: f32,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -522,7 +560,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 			if ep do mel = e2 ? &tune.e_melody2 : &tune.e_melody
-			if tune.alt_melody != {} && (part == .A || part == .B || part == .Bp || part == .Bpp) && m.loop % 2 == 1 do mel = &tune.alt_melody
+			if tune.alt_melody != {} && (part == .A || part == .B || part == .Bp || part == .Bpp) && part not_in tune.alt_off && m.loop % 2 == 1 do mel = &tune.alt_melody
 			if closing do mel = &tune.close_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
@@ -579,6 +617,20 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
+			if tune.pad != {} && s % 8 == 0 {
+				// The pad: a new chord swells in on its own bank.
+				ch := ep && tune.e_pad != {} ? tune.e_pad[s / 8] : tune.pad[s / 8]
+				f: [3]f32
+				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n)
+				if f != m.pad_f[m.pad_on] {
+					m.pad_on = 1 - m.pad_on
+					m.pad_f[m.pad_on] = f
+				}
+			}
+			if rp := ep && tune.e_ripple != {} ? &tune.e_ripple : part in tune.ripple_in ? &tune.ripple : nil; rp != nil && rp[s] != R && !m.stopped {
+				m.rip_f, m.rip_env = semi(tune.root, rp[s] + shift), 1
+				if m.rip_g < 0.05 do m.rip_ph = 0
+			}
 			half := cc && tune.c_half
 			if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
@@ -696,6 +748,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		out += osc(tune.lead, m.ring_ph, sy) * m.ring_g * 0.19 * (m.ring_lvl > 0 ? m.ring_lvl : 1)
 		m.ring_env *= 1 - dt / max(tune.lift_ring_s > 0 ? tune.lift_ring_s : tune.lead_decay, 0.01) * 2.5
 	}
+	top1 := out
 	if m.boom_env > 0.001 {
 		// Far thunder: a low sine that sinks as it fades.
 		m.boom_ph += (45 + 30 * m.boom_env) * dt
@@ -727,6 +780,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		} else do out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
+	bed := out - top1
 	if m.clap_env > 0.001 {
 		// A hand clap: a band of noise (~1 to 2.5 kHz), three quick snaps
 		// (hands don't meet all at once), then a short tail.
@@ -782,7 +836,38 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		out += (x - m.shake_y) * m.shake_env * 0.045
 		m.shake_env *= 1 - 45 * dt
 	}
-	return out
+	top := out - bed
+	if tune.pad != {} {
+		// The pad: each bank's gain eases (in ~0.35 s, out ~0.6 s), two
+		// sines a note, a few cents apart (a slow shimmer).
+		for b in 0 ..< 2 {
+			want: f32 = b == m.pad_on && !m.ending ? 1 : 0
+			m.pad_g[b] += (want - m.pad_g[b]) * lp_k(want > m.pad_g[b] ? 0.45 : 0.27)
+			if m.pad_g[b] < 0.0005 do continue
+			x: f32
+			for f, i in m.pad_f[b] {
+				if f == 0 do continue
+				for d in 0 ..< 2 {
+					k := 2 * i + d
+					m.pad_ph[b][k] += f * (d == 0 ? 0.9985 : 1.0015) * dt
+					m.pad_ph[b][k] -= math.floor(m.pad_ph[b][k])
+					x += math.sin(math.TAU * m.pad_ph[b][k])
+				}
+			}
+			bed += x * m.pad_g[b] * 0.028 * (tune.pad_lvl > 0 ? tune.pad_lvl : 1)
+		}
+	}
+	if m.rip_env > 0.001 {
+		// The ripple: a sine with a soft octave, plucked, quick to fade.
+		m.rip_ph += m.rip_f * dt
+		m.rip_ph -= math.floor(m.rip_ph)
+		m.rip_g += (m.rip_env - m.rip_g) * lp_k(NOTE_EDGE)
+		e := m.rip_env
+		x := math.sin(math.TAU * m.rip_ph) + 0.25 * math.sin(math.TAU * m.rip_ph * 2) * e
+		top += x * m.rip_g * 0.05 * (tune.ripple_lvl > 0 ? tune.ripple_lvl : 1)
+		m.rip_env *= 1 - 7 * dt
+	}
+	return (tune.stem == 2 ? 0 : bed) + (tune.stem == 1 ? 0 : top)
 }
 
 // The title to the run, smooth but tight (Mark, 2026-12-16: the old slow
