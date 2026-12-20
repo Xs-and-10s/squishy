@@ -43,22 +43,6 @@ ramp :: proc(i: int, from, length: f32) -> f32 {
 	return clamp((f32(i) / game.SYNTH_RATE - from) / length, 0, 1)
 }
 
-// Lantern round 2 trials (Mark, 2026-12-20): 1 space (a reverb), 2 a
-// conversation at the climax (a second voice answering in the tune's held
-// notes, cutting in), 3 the music box winding down into the last stop.
-lantern_round2 :: proc(s: ^game.Song, what: string) {
-	for c in what do switch c {
-	case '1':
-		s.verb = 0.3
-	case '2':
-		s.sing2 = {R, R, R, R, R, R, R, R, R, -2, R, -4, R, R, R, R, R, R, R, R, R, R, R, R, R, -7, R, -4, R, -5, R, R}
-		s.sing2_alt = {R, R, R, R, R, R, R, R, R, R, -2, R, 0, R, -2, R, R, R, R, R, R, R, R, R, R, R, 2, R, 3, R, 2, R}
-		s.sing2_in = {.Bp}
-	case '3':
-		s.wind_down = {.C}
-	}
-}
-
 main :: proc() {
 	dir := len(os.args) > 1 ? os.args[1] : "."
 	t := game.DEFAULT_TUNING.sound
@@ -97,11 +81,7 @@ main :: proc() {
 	LL :: 60.0 / 132 * 8
 	full := game.RESERVE_SONGS[3]
 	write_wav(fmt.tprintf("%s/lantern-full.wav", dir), render(t, full, 48))
-	for tr in ([]struct {name, what: string}{{"1-space", "1"}, {"2-space-plus-conversation", "12"}, {"3-space-conversation-wind-down", "123"}, {"4-conversation-wind-down-dry", "23"}}) {
-		song := full
-		lantern_round2(&song, tr.what)
-		write_wav(fmt.tprintf("%s/lantern-r2-%s.wav", dir, tr.name), render(t, song, 52))
-	}
+	write_wav(fmt.tprintf("%s/lantern-three-times-round.wav", dir), render(t, full, 140))
 
 	amb := full
 	amb.form = {{.A, 1}, {}, {}, {}, {}, {}}

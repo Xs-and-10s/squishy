@@ -172,7 +172,8 @@ Song :: struct {
 	sing2:      [32]i8,   // a second singing voice, answering and cutting in (a conversation), in these parts...
 	sing2_alt:  [32]i8,   // ...its answer on every second loop
 	sing2_in:   bit_set[Part],
-	wind_down:  bit_set[Part], // the last loop of these parts slows like a music box running out of spring, the lead sagging in pitch (back to speed after)
+	wind_down:  bit_set[Part], // the last loop of these parts slows like a music box running out of spring, the lead sagging in pitch (back to speed after)...
+	wind_every: u8,       // ...only every this many times round the form, from the second (0, 1: every time)
 	verb:       f32,      // a reverb on the song (its wet level; 0: dry)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -388,6 +389,13 @@ RESERVE_SONGS := [?]Song {
 		e_bell2 = {-4, R, R, R, R, R, R, R, -7, R, R, R, R, R, R, R, -5, R, R, R, R, R, R, R, -5, R, R, R, R, R, R, R},
 		stop = true, stop_in = {.E},
 		b_echo = 12, b_echo_lag = 3, b_echo_from = 99, e_echo = 0.001, // (the box's echo: B' only)
+		// A room (a small hall); at the climax a second voice answers in the
+		// tune's held notes, cutting in (a conversation); every second time
+		// round, C's last loop winds down like a music box out of spring
+		// before the hook snaps back (Mark's picks, round 2).
+		verb = 0.3, wind_down = {.C}, wind_every = 2, sing2_in = {.Bp},
+		sing2 = {R, R, R, R, R, R, R, R, R, -2, R, -4, R, R, R, R, R, R, R, R, R, R, R, R, R, -7, R, -4, R, -5, R, R},
+		sing2_alt = {R, R, R, R, R, R, R, R, R, R, -2, R, 0, R, -2, R, R, R, R, R, R, R, R, R, R, R, 2, R, 3, R, 2, R},
 		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, bp_shift = 2, c_lead = 0.25},
 }
 
@@ -548,6 +556,7 @@ Music :: struct {
 	tick_f, tick_ph, tick_env: f32,
 	sing2_f, sing2_ph, sing2_env, sing2_g, sing2_age: f32,
 	sag:        f32, // the lead's pitch now, winding down (0: 1)
+	pass:       int, // times round the whole form
 	comb:       [4][1500]f32, // the reverb: four combs...
 	comb_i:     [4]int,
 	comb_lp:    [4]f32,
@@ -606,7 +615,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	}
 	wind: f32 = 1
 	m.sag = 1
-	if fp := tune.form[m.part]; fp.loops > 0 && fp.part in tune.wind_down && m.loop == int(fp.loops) - 1 && !m.ending {
+	if fp := tune.form[m.part]; fp.loops > 0 && fp.part in tune.wind_down && m.loop == int(fp.loops) - 1 && !m.ending && (tune.wind_every <= 1 || m.pass % int(tune.wind_every) == int(tune.wind_every) - 1) {
 		// Winding down: slower and flatter through the loop.
 		w := m.clock / (32 * step_len)
 		wind = 1 - 0.4 * w * w
@@ -643,7 +652,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				if tune.form[m.part].loops > 0 && m.loop >= int(tune.form[m.part].loops) {
 					m.loop = 0
 					m.part += 1
-					if m.part >= len(tune.form) || tune.form[m.part].loops == 0 do m.part = 0
+					if m.part >= len(tune.form) || tune.form[m.part].loops == 0 {
+						m.part = 0
+						m.pass += 1
+					}
 				}
 			}
 			m.step = s
