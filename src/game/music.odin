@@ -185,6 +185,9 @@ Song :: struct {
 	tick_fast:  bit_set[Part], // the clock ticks every beat in these parts
 	tick_freeze: bool,    // the clock stops dead for the half bar into a stop, and restarts hard on the downbeat after
 	verb:       f32,      // a reverb on the song (its wet level; 0: dry)
+	boing:      i8,       // the stop: a goo spring's boing on this note (from the root) as it drops out (0: none)
+	stop_bass:  [4]i8,    // the stop: the bass walks up on its last four sixteenths (R: none; all 0: silent)
+	b2_bright:  bool,     // the B after the bridge: the lead thins and opens like bp_bright (the peak)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -634,6 +637,7 @@ Music :: struct {
 	cic_env:    f32, // a buzz (the swamp's cicadas)
 	bub_base:   f32, // Hz: the cluster's pitch (0: at random)
 	swamp_ph:   f32, // the swamp bed's slow cicada swell
+	boing_t, boing_f, boing_ph, boing_env: f32,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -743,6 +747,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			after_e := false
 			if part == .B do for f, i in tune.form do if (f.part == .E || (tune.bp_bridge && f.part == .Bp)) && f.loops > 0 && i < m.part do after_e = true
 			m.after_e = after_e
+			if tune.b2_bright && after_e do m.bright = true
 			glim := after_e || (part == .B && tune.b2_all && (!tune.b2_all_answers || m.loop % 2 == 1)) // (the glimmer: the b2_ pad, harmony, tune and ripple)
 			turned := false
 			m.lifted = false
@@ -879,7 +884,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				}
 			}
 			half := cc && tune.c_half
-			if half && s % 8 == 0 {
+			if m.stopped && s >= 28 && tune.stop_bass != {} {
+				// The stop: the bass walks up into the hook.
+				if n := tune.stop_bass[s - 28]; n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
+			} else if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
 				// bass line's passing G# held there sounded major, Mark).
 				n := part == .Cpp && tune.c_bass2 != {} ? tune.c_bass2[s / 8] : tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
@@ -902,6 +910,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.tick_f, m.tick_env, m.tick_ph = s % 16 == 0 ? 2300 : s % 8 == 0 ? 1650 : 1950, s % 8 == 0 ? 1 : 0.6, 0
 				if tune.tick_freeze && m.was_stopped && s == 0 do m.tick_env = 1.8 // (time starts again)
 			}
+			if tune.boing != 0 && m.stopped && !m.was_stopped do m.boing_f, m.boing_t, m.boing_env, m.boing_ph = semi(tune.root, tune.boing + shift), 0, 1, 0
 			m.was_stopped = m.stopped
 			m.drone_on = part in tune.drone_in
 			m.drone_f = semi(tune.root, tune.drone + shift)
@@ -1272,6 +1281,18 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.tick_ph -= math.floor(m.tick_ph)
 		xbed += (math.sin(math.TAU * m.tick_ph) * 0.8 + noise(sy) * 0.2 * m.tick_env) * m.tick_env * 0.07 * (tune.tick_lvl > 0 ? tune.tick_lvl : 1)
 		m.tick_env *= 1 - 70 * dt
+	}
+	if m.boing_env > 0.001 {
+		// A goo spring: a sine that scoops up from a fourth under and
+		// wobbles fast, the wobble dying away (boing-g-g).
+		m.boing_t += dt
+		t := m.boing_t
+		n := -5 * math.exp(-30 * t) + 2.2 * math.sin(math.TAU * 17 * t) * math.exp(-9 * t)
+		m.boing_ph += m.boing_f * math.pow(2, n / 12) * dt
+		m.boing_ph -= math.floor(m.boing_ph)
+		x := math.sin(math.TAU * m.boing_ph) + 0.3 * math.sin(math.TAU * m.boing_ph * 2)
+		xtop += x * m.boing_env * min(t / 0.004, 1) * 0.2
+		m.boing_env *= 1 - 7 * dt
 	}
 	if m.sing2_env > 0.001 {
 		// The second voice: the same singer's build, a little brighter, its
