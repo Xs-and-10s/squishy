@@ -438,6 +438,19 @@ RESERVE_SONGS := [?]Song {
 		ripple = {12, 16, 19, 24, 19, 16, 12, 16, 8, 12, 15, 20, 15, 12, 8, 12, 9, 12, 17, 21, 17, 12, 9, 12, 11, 14, 17, 19, 17, 14, 11, 14}, ripple_in = {.B, .Bp},
 		kick = true, kick_part = #partial {.A = 1 << 0 | 1 << 8, .B = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .Bp = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12},
 		clap = true, clap_hand = 2, clap_in = {.B, .Bp}, stop = true, // (two people clapping: Mark's pick)
+		// Round 2 (Mark's picks): the echo builds, starry (from B's second
+		// loop, louder each loop; all along in the B after the bridge); a
+		// subtle voice under the bridge climbing C Db D E; and a second
+		// ending, B's last loop landing on C, only on the way into the bridge
+		// or C.
+		b_echo_from = 1, bp_bridge = true,
+		sing = {-5, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -3, R, R, R, R, R, R, R, -1, R, R, R, R, R, R, R},
+		sing_in = {.Bp}, sing_decay = 1.1, sing_vib = 0.25, vib_delay = 0.15, vib_ramp = 0.3, vib_hz = 5.5,
+		close_in = {.B},
+		close_melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, 7, R, 2, R, 0, R, R, R, R, R, -5, R},
+		close_bass = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -29, R, -17, R, -24, R, -12, R, -24, R, -17, -25},
+		close_harm = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -1, R, R, R, -5, R, R, R, R, R, R, R},
+		close_pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {-13, -10, -5}, {-12, -8, -5}, {}},
 		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
 		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
 }
