@@ -20,6 +20,12 @@ R :: 99 // a rest
 // tune much quieter, alone (a breather before A comes back).
 Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, D, E} // (D: the tune turned into another mode on the same root (turn), with B's harmony, for part of its run (turn_from .. turn_to)); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
 
+// A creature's rhythm: these hits (R: none) round a cycle this many sixteenths long.
+Cycle :: struct {
+	len:  u8,
+	hits: [16]i8,
+}
+
 Form_Part :: struct {
 	part:  Part,
 	loops: u8, // (0: the form ends here)
@@ -67,6 +73,7 @@ Song :: struct {
 	alt_melody: [32]i8, // parts A, B, B' and B'': the tune's answer, on every second loop (if set), so the 2-bar hook becomes a 4-bar tune
 	bp_melody:  [32]i8, // part B': a bridge tune of its own (in B''s key), if set; else the tune's
 	kick:       bool, // a soft kick on the beats (none in a half-time C)
+	kick_lvl:   f32,  // its level (0: as usual)
 	turn:       [12]i8, // part D: each pitch class (from the root) moved this many semitones (lydian to dorian: the 3rd, #4th and 7th down one)
 	turn_bass:  [32]i8, // part D: the bass line while turned (else the bass line's)
 	turn_harm:  [32]i8, // part D: the harmony while turned, as written (else the harmony's, turned)
@@ -109,6 +116,46 @@ Song :: struct {
 	piston:     u16,    // industrial: a steam chuff (a band of noise) on these sixteenths (never in the quiet C parts)
 	bass_grit:  bool,   // industrial: the bass a narrow pulse that opens as it fades, driven hard (a grinding motor)
 	stop:       bool,  // the last beat before the form comes round: everything drops out but the tune's pickup, at full level (a stop-time break into the hook)
+	pad:        [8][3]i8, // a held pad (the bed): three soft detuned sines, a chord a beat (R: no note; all 0: hold the last), in every part; a new chord swells in as the old one fades (all 0: none)...
+	e_pad:      [8][3]i8, // ...the bridge's chords (part E; else pad's)
+	pad_lvl:    f32,      // ...this loud (0: as usual)
+	ripple:     [32]i8,   // a ripple: quiet plucked sines, a sixteenth each (light on water), in these parts...
+	ripple_in:  bit_set[Part],
+	e_ripple:   [32]i8,   // ...and in the bridge, this (if set)
+	ripple_lvl: f32,      // ...this loud (0: as usual)
+	alt_off:    bit_set[Part], // the parts that keep the tune's first phrase on every loop (no alt_melody)
+	vib:        f32,      // the lead's vibrato: this deep (semitones), creeping into a note after...
+	vib_delay:  f32,      // ...this long (s), over vib_ramp...
+	vib_ramp:   f32,
+	vib_hz:     f32,      // ...this fast
+	tide:       f32,      // the pad swells and ebbs once a loop (0..1: how far it ebbs, lowest on the downbeat)
+	b2_pad:     [8][3]i8, // the B after the bridge: these pad chords instead, where set (a glimmer)
+	b2_harm:    [32]i8,   // ...and this harmony (if set)...
+	b2_harm_q:  [32]i8,   // ...but this one on its loops with the tune's first phrase (if set; no alt_melody)...
+	b2_melody:  [32]i8,   // ...and this tune on those loops (if set)...
+	b2_ripple:  [32]i8,   // ...and this ripple (if set)
+	b2_all:     bool,     // the b2_ pad, harmony, tune and ripple in every B, not just the one after the bridge
+	b_echo_from: u8,      // part B: the echo (b_echo) from this loop on, louder each loop, and all along in the B after the bridge (0: all along, as usual)
+	drip:       [32]i8,   // drips: high plinks that fall in pitch, in these parts...
+	drip_in:    bit_set[Part],
+	drip_lvl:   f32,
+	// Creatures (layers the game turns on and off, like the drips; off while their _in is empty):
+	frog:       [32]i8,   // a bullfrog's croak on these sixteenths, at this pitch...
+	frog_in:    bit_set[Part],
+	bubble:     [32]u8,   // a fish's bubbles: a cluster of this many rising blips...
+	bubble_in:  bit_set[Part],
+	cicada_in:  bit_set[Part], // cicadas: a buzzing chorus that swells and ebbs each loop (with the tide)
+	// The forest-swamp (Mark, 2026-12-20): each creature on its own cycle of
+	// sixteenths, counted from the song's start (not the loop), so they
+	// interlock across the bar lines: a polyrhythm...
+	swamp:      bool,
+	frog_cyc:   Cycle, // (hits: pitch)
+	bub_cyc:    Cycle, // (hits: pitch of a 2-bubble cluster)
+	cic_cyc:    Cycle, // (hits: 1 a buzz, 2 a softer one)
+	bird_cyc:   Cycle, // (hits: pitch, on the drip voice)
+	// ...or a bed of them, at random, droning (cicadas swelling slowly)
+	swamp_bed:  bool,
+	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
 
@@ -246,10 +293,49 @@ RESERVE_SONGS := [?]Song {
 	{bpm = 120, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2000, bass = .Triangle, bass_decay = 0.2, hat = true,
 		melody = {0, R, 0, 2, 4, R, 7, R, 5, 4, 2, R, 0, R, R, R, 7, R, 7, 9, 10, R, 9, 7, 5, R, 4, R, 2, R, R, R},
 		bass_line = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -31, R, -19, R, -31, R, -19, R, -24, R, -12, R, -29, R, -17, R}},
-	// "Deep": the first Lake tune, slow and wet, a soft sine lead with long tails.
-	{bpm = 84, root = 440, lead = .Sine, lead_decay = 0.6, bass = .Sine, bass_decay = 0.9,
+	// "Deep": the first Lake tune, slow and wet, a soft sine lead with long
+	// tails. A natural minor over Am - F - G - Am: a hook that climbs A C E
+	// and drifts back, ending on E (a question). Developed (Mark, 2026-12-20,
+	// first draft) as a song built on its own ambient bed: the pad and bass
+	// are always in, so a scene can start on the bed and let the rest come in.
+	// A: the tune over the bed. B: the answer (every second loop lands on A),
+	// a rocking bass, a second voice and a ripple. E: the warm memory, the
+	// relative major (C - F - G - E7, the G# pulling home). C: the tune
+	// faint, high bells answering, the last one landing on A.
+	{bpm = 84, root = 440, lead = .Sine, lead_decay = 0.85, bass = .Sine, bass_decay = 0.9, harm_decay = 1,
+		vib = 0.3, vib_delay = 0.12, vib_ramp = 0.3, vib_hz = 5.2, tide = 0.55, // (it sings; the bed breathes)
 		melody = {0, R, R, 3, R, R, 7, R, 5, R, R, 3, R, R, R, R, 0, R, R, -2, R, R, 3, R, 2, R, R, R, -5, R, R, R},
-		bass_line = {-24, R, R, R, R, R, R, R, -28, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, -24, R, R, R, -19, R, R, R}},
+		alt_melody = {0, R, R, 3, R, R, 7, R, 8, R, R, 7, R, R, R, R, 5, R, R, 3, R, R, 2, R, 0, R, R, R, R, R, R, R}, alt_off = {.A},
+		bass_line = {-24, R, R, R, R, R, R, R, -28, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, -24, R, R, R, -19, R, R, R},
+		b_bass = {-24, R, R, R, R, R, -17, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -24, R, R, R, -19, R, -17, R},
+		harmony = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -9, R, R, R},
+		pad = {{-9, -5, 2}, {}, {-12, -9, -5}, {}, {-10, -7, 0}, {}, {-9, -5, 2}, {}}, // (Am9, Fmaj7, Gadd9, Am9)
+		// Every B: the passing D turns major (dorian: A D F#), a glimmer of hope each loop (Mark, 2026-12-20: every B, not just the one after the bridge).
+		b2_all = true,
+		b2_pad = {{}, {}, {}, {}, {}, {}, {}, {-12, -7, -3}},
+		b2_harm = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -3, R, R, R},
+		// (its first loop, the tune's first phrase: its E a 9th over the D, the second voice on D, the ripple in D; Mark's pick g2)
+		b2_harm_q = {-9, R, R, 0, R, R, 3, R, 0, R, R, -4, R, R, R, R, -7, R, R, -5, R, R, -2, R, -5, R, R, R, -7, R, R, R},
+		b2_ripple = {12, 19, 24, 27, 24, 19, 15, 19, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 12, 19, 24, 27, 24, 21, 17, 21},
+		// Drips ("birds"): a layer the game turns on and off (drip_in; off here).
+		drip = {R, R, R, R, R, 19, R, R, R, R, R, R, R, R, 24, R, R, R, R, R, R, R, R, 15, R, R, R, R, R, R, 22, R},
+		// Creatures (Mark's idea, 2026-12-20; layers, off here): a bullfrog in the tune's gaps, bubbles, cicadas.
+		frog = {R, R, R, R, R, R, R, R, R, R, R, R, R, -26, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, -29, R},
+		bubble = {0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		// An echo across the water: an octave up, from B's third loop, louder each loop; all through the B after the bridge.
+		b_echo = 12, b_echo_lag = 3, b_echo_from = 2, e_echo = 0.001,
+		ripple = {12, 19, 24, 27, 24, 19, 15, 19, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 12, 19, 24, 27, 24, 19, 15, 19}, ripple_in = {.B},
+		e_melody = {7, R, R, R, R, R, 10, R, 12, R, R, R, R, R, 8, R, 10, R, R, R, 7, R, 5, R, 11, R, 12, 14, 15, 12, 10, 8}, // (E7 a beat, then F: deceptive, then F to C, an amen, Mark's pick c; the tune runs through it, up G# A B C, down A G F into C's E, his pick r2)
+		e_harm = {3, R, R, R, R, R, 7, R, 8, R, R, R, R, R, 5, R, 7, R, R, R, 2, R, R, R, 7, R, R, R, 3, R, R, R},
+		e_bass = {-21, R, R, R, R, R, -14, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -29, R, R, R, -28, R, R, R},
+		e_melody2 = {7, R, R, R, R, R, 10, R, 12, R, R, R, 15, R, R, R, 14, R, R, R, R, R, 10, R, 5, R, R, 2, R, R, -1, R},
+		e_harm2 = {3, R, R, R, R, R, 7, R, 8, R, R, R, 12, R, R, R, 10, R, R, R, R, R, 7, R, 2, R, R, -1, R, R, -5, R},
+		e_bass2 = {-21, R, R, R, R, R, -14, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -29, R, R, R, -22, R, -17, R},
+		e_pad = {{-5, -2, 2}, {}, {-12, -9, -2}, {}, {-10, -7, 0}, {}, {-17, -13, -7}, {-12, -9, -5}}, // (Cmaj7, Fadd9, Gadd9, E7 then Fmaj7)
+		e_ripple = {15, 22, 27, 31, 27, 22, 19, 22, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 7, 14, 19, 23, 19, 14, 11, 14},
+		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}, c_lead = 0.4,
+		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 15, R, R, R, R, R, R, R, R, R, R, R, 14, R, R, R, 10, R}, c_answer_lvl = 0.6,
+		c_resolve = 12, lift_land = 4},
 }
 
 // Title themes (Mark, 2026-12-16): Dew took too long to draw you in. Each of
@@ -396,6 +482,23 @@ Music :: struct {
 	clank_env, clank_lvl, clank_y: f32,
 	clank_ph:   [3]f32,
 	pist_env, pist_y, pist_z: f32,
+	pad_f:      [2][3]f32, // two banks: one swelling in, one fading out
+	pad_ph:     [2][6]f32,
+	pad_g:      [2]f32,
+	pad_on:     int, // the bank now playing
+	rip_f, rip_ph, rip_env, rip_g: f32,
+	lead_age, vib_ph: f32,
+	drip_f, drip_ph, drip_env, drip_g, drip_bend: f32,
+	after_e:    bool, // in a B after the bridge
+	frog_f, frog_ph, frog_env, frog_t, frog_y, frog_g: f32,
+	bub_n:      int, // bubbles left in the cluster...
+	bub_wait:   f32, // ...the next in this long (s)
+	bub_f, bub_ph, bub_env, bub_rise, bub_g: f32,
+	cic_g, cic_ph, cic_y, cic_z: f32,
+	cic_on:     bool,
+	cic_env:    f32, // a buzz (the swamp's cicadas)
+	bub_base:   f32, // Hz: the cluster's pitch (0: at random)
+	swamp_ph:   f32, // the swamp bed's slow cicada swell
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -490,6 +593,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.stopped = tune.stop && last && s >= 28
 				closing = tune.close_melody != {} && (tune.close_in != {} ? part in tune.close_in : (part == .A || part == .B || part == .Bp)) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
 			}
+			after_e := false
+			if part == .B do for f, i in tune.form do if f.part == .E && f.loops > 0 && i < m.part do after_e = true
+			m.after_e = after_e
+			glim := after_e || (part == .B && tune.b2_all) // (the glimmer: the b2_ pad, harmony, tune and ripple)
 			turned := false
 			m.lifted = false
 			if part == .D {
@@ -517,12 +624,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if m.stopped {
 			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : glim && tune.b2_harm_q != {} && (tune.alt_melody == {} || m.loop % 2 == 0) ? tune.b2_harm_q[s] : glim && tune.b2_harm != {} ? tune.b2_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 			if ep do mel = e2 ? &tune.e_melody2 : &tune.e_melody
-			if tune.alt_melody != {} && (part == .A || part == .B || part == .Bp || part == .Bpp) && m.loop % 2 == 1 do mel = &tune.alt_melody
+			if tune.alt_melody != {} && (part == .A || part == .B || part == .Bp || part == .Bpp) && part not_in tune.alt_off && m.loop % 2 == 1 do mel = &tune.alt_melody
+			if glim && tune.b2_melody != {} && mel == &tune.melody do mel = &tune.b2_melody
 			if closing do mel = &tune.close_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
@@ -545,9 +653,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					last := tune.land_early && tune.lift_land > 0 && part == .B && m.loop == int(tune.form[m.part].loops) - 1 && s >= 24
 					m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, n + shift + tune.lift_echo), 1, last, 1
 				}
-			} else if b && tune.b_echo != 0 {
+			} else if b && tune.b_echo != 0 && (part != .B || after_e || m.loop >= int(tune.b_echo_from)) {
 				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
 					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
+					if tune.b_echo_from > 0 && part == .B do m.echo_lvl, m.landing = after_e ? 0.85 : 0.6 + 0.25 * f32(m.loop - int(tune.b_echo_from)), false
 				}
 			}
 			if n := tn(tune, mel[s], turned); n != R {
@@ -559,6 +668,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.lead_env = 0
 				} else {
 					m.lead_f, m.lead_env = semi(tune.root, n + shift), 1
+					m.lead_age = 0
 				}
 			}
 			if part == .A && tune.fill != {} && tune.fill[s] != R && !m.stopped {
@@ -579,6 +689,48 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
+			if ch := glim && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
+				// The pad: a new chord swells in on its own bank.
+				f: [3]f32
+				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n)
+				if f != m.pad_f[m.pad_on] {
+					m.pad_on = 1 - m.pad_on
+					m.pad_f[m.pad_on] = f
+				}
+			}
+			if rp := ep && tune.e_ripple != {} ? &tune.e_ripple : glim && tune.b2_ripple != {} ? &tune.b2_ripple : part in tune.ripple_in ? &tune.ripple : nil; rp != nil && rp[s] != R && !m.stopped {
+				m.rip_f, m.rip_env = semi(tune.root, rp[s] + shift), 1
+				if m.rip_g < 0.05 do m.rip_ph = 0
+			}
+			if part in tune.drip_in && tune.drip[s] != R && !m.stopped {
+				m.drip_f, m.drip_env, m.drip_bend = semi(tune.root, tune.drip[s] + shift), 1, 1
+				if m.drip_g < 0.05 do m.drip_ph = 0
+			}
+			if part in tune.frog_in && tune.frog[s] != R && !m.stopped do m.frog_f, m.frog_env, m.frog_t = semi(tune.root, tune.frog[s]), 1, 0
+			if part in tune.bubble_in && tune.bubble[s] > 0 && !m.stopped do m.bub_n, m.bub_wait = int(tune.bubble[s]), 0
+			m.cic_on = part in tune.cicada_in
+			if tune.swamp && !m.stopped {
+				n := m.step_count
+				hit :: proc(c: Cycle, n: int) -> i8 {return c.len > 0 ? c.hits[n % int(c.len)] : R}
+				if h := hit(tune.frog_cyc, n); h != R do m.frog_f, m.frog_env, m.frog_t = semi(tune.root, h), 1, 0
+				if h := hit(tune.bub_cyc, n); h != R do m.bub_n, m.bub_wait, m.bub_base = 2, 0, semi(tune.root, h)
+				if h := hit(tune.cic_cyc, n); h != R do m.cic_env = h == 1 ? 1 : 0.5
+				if h := hit(tune.bird_cyc, n); h != R {
+					m.drip_f, m.drip_env, m.drip_bend = semi(tune.root, h), 1, 1
+					if m.drip_g < 0.05 do m.drip_ph = 0
+				}
+			}
+			if tune.swamp_bed && !m.stopped {
+				// At random: now a frog, now bubbles, now a bird.
+				BIRDS := [5]i8{19, 22, 24, 27, 31}
+				FROGS := [3]i8{-24, -29, -26}
+				if abs(noise(sy)) < 0.035 do m.frog_f, m.frog_env, m.frog_t = semi(tune.root, FROGS[int(abs(noise(sy)) * 2.99)]), 1, 0
+				if abs(noise(sy)) < 0.05 do m.bub_n, m.bub_wait, m.bub_base = 2 + int(abs(noise(sy)) * 3), 0, 0
+				if abs(noise(sy)) < 0.04 {
+					m.drip_f, m.drip_env, m.drip_bend = semi(tune.root, BIRDS[int(abs(noise(sy)) * 4.99)]), 1, 1
+					if m.drip_g < 0.05 do m.drip_ph = 0
+				}
+			}
 			half := cc && tune.c_half
 			if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
@@ -644,7 +796,16 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.comp_env *= 1 - 22 * dt
 	}
 	if m.lead_env > 0.001 {
-		m.lead_ph += m.lead_f * dt
+		f := m.lead_f
+		if tune.vib > 0 {
+			// The vibrato creeps in as the note holds (a voice, singing).
+			m.lead_age += dt
+			m.vib_ph += tune.vib_hz * dt
+			m.vib_ph -= math.floor(m.vib_ph)
+			d := clamp((m.lead_age - tune.vib_delay) / max(tune.vib_ramp, 0.01), 0, 1)
+			f *= math.pow(2, tune.vib * d * math.sin(math.TAU * m.vib_ph) / 12)
+		}
+		m.lead_ph += f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
 		x := osc(tune.lead, m.lead_ph, sy)
 		if m.bright do x = m.lead_ph < 0.25 ? 1 : -1
@@ -696,6 +857,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		out += osc(tune.lead, m.ring_ph, sy) * m.ring_g * 0.19 * (m.ring_lvl > 0 ? m.ring_lvl : 1)
 		m.ring_env *= 1 - dt / max(tune.lift_ring_s > 0 ? tune.lift_ring_s : tune.lead_decay, 0.01) * 2.5
 	}
+	top1 := out
 	if m.boom_env > 0.001 {
 		// Far thunder: a low sine that sinks as it fades.
 		m.boom_ph += (45 + 30 * m.boom_env) * dt
@@ -711,7 +873,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.kick_ph += (55 + 135 * e * e) * dt
 		m.kick_ph -= math.floor(m.kick_ph)
 		m.kick_g += (e - m.kick_g) * lp_k(NOTE_EDGE)
-		out += math.sin(math.TAU * m.kick_ph) * m.kick_g * 0.3
+		out += math.sin(math.TAU * m.kick_ph) * m.kick_g * 0.3 * (tune.kick_lvl > 0 ? tune.kick_lvl : 1)
 		m.kick_env *= 1 - 16 * dt
 	}
 	if m.bass_env > 0.001 {
@@ -727,6 +889,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		} else do out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
+	bed := out - top1
 	if m.clap_env > 0.001 {
 		// A hand clap: a band of noise (~1 to 2.5 kHz), three quick snaps
 		// (hands don't meet all at once), then a short tail.
@@ -782,7 +945,107 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		out += (x - m.shake_y) * m.shake_env * 0.045
 		m.shake_env *= 1 - 45 * dt
 	}
-	return out
+	// (the pad, ripple and creatures: added apart, so a song without them plays exactly as before)
+	xbed, xtop: f32
+	if m.frog_env > 0.001 {
+		// A bullfrog: a buzzy low pulse, growling (~28 pulses a second),
+		// dulled, sagging a little in pitch: "rrr-um".
+		m.frog_t += dt
+		m.frog_ph += m.frog_f * (1 - 0.12 * min(m.frog_t / 0.4, 1)) * dt
+		m.frog_ph -= math.floor(m.frog_ph)
+		x := (m.frog_ph < 0.3 ? f32(1) : -0.4) * (0.55 + 0.45 * math.sin(math.TAU * 28 * m.frog_t))
+		m.frog_y += lp_k(700) * (x - m.frog_y)
+		want := m.frog_t < 0.04 ? m.frog_t / 0.04 : m.frog_env
+		m.frog_g += (want - m.frog_g) * lp_k(NOTE_EDGE)
+		xtop += m.frog_y * m.frog_g * 0.16
+		if m.frog_t > 0.04 do m.frog_env *= 1 - (m.frog_t > 0.35 ? 9 : 1.2) * dt
+	}
+	if m.bub_n > 0 {
+		m.bub_wait -= dt
+		if m.bub_wait <= 0 {
+			// The next bubble: a blip a little higher or lower, at random.
+			m.bub_n -= 1
+			m.bub_wait = 0.045 + 0.04 * abs(noise(sy))
+			m.bub_f, m.bub_env, m.bub_rise = m.bub_base > 0 ? m.bub_base * (1 + 0.08 * noise(sy)) : 700 + 500 * abs(noise(sy)), 1, 0
+		}
+	}
+	if m.bub_env > 0.001 {
+		// A bubble: a sine sweeping up as it pops.
+		m.bub_rise += dt
+		m.bub_ph += m.bub_f * (1 + 25 * m.bub_rise) * dt
+		m.bub_ph -= math.floor(m.bub_ph)
+		m.bub_g += (m.bub_env - m.bub_g) * lp_k(NOTE_EDGE * 2)
+		xtop += math.sin(math.TAU * m.bub_ph) * m.bub_g * 0.08
+		m.bub_env *= 1 - 45 * dt
+	}
+	{
+		// Cicadas: a band of high noise, buzzing (pulsed ~95 times a second),
+		// swelling over each loop.
+		want: f32 = m.cic_on && !m.ending ? 0.5 - 0.5 * math.cos(math.TAU * m.clock / (32 * step_len)) : 0
+		if tune.swamp_bed {
+			// The bed's chorus: swells and ebbs over ~9 s, never quite gone.
+			m.swamp_ph += dt / 9
+			m.swamp_ph -= math.floor(m.swamp_ph)
+			want = 0.25 + 0.3 * (0.5 - 0.5 * math.cos(math.TAU * m.swamp_ph))
+		}
+		m.cic_env *= 1 - 9 * dt
+		want = max(want, m.cic_env)
+		m.cic_g += (want - m.cic_g) * lp_k(m.cic_env > 0.01 ? 60 : 1.5)
+		if m.cic_g > 0.001 {
+			x := noise(sy)
+			m.cic_y += lp_k(7500) * (x - m.cic_y)
+			m.cic_z += lp_k(3800) * (m.cic_y - m.cic_z)
+			m.cic_ph += 95 * dt
+			m.cic_ph -= math.floor(m.cic_ph)
+			xtop += (m.cic_y - m.cic_z) * m.cic_g * (m.cic_ph < 0.35 ? 1 : 0.15) * 0.22
+		}
+	}
+	if m.drip_env > 0.001 {
+		// A drip: a sine that falls quickly to its note, plinked.
+		m.drip_bend *= 1 - 40 * dt
+		m.drip_ph += m.drip_f * (1 + 0.6 * m.drip_bend) * dt
+		m.drip_ph -= math.floor(m.drip_ph)
+		m.drip_g += (m.drip_env - m.drip_g) * lp_k(NOTE_EDGE)
+		xtop += math.sin(math.TAU * m.drip_ph) * m.drip_g * 0.06 * (tune.drip_lvl > 0 ? tune.drip_lvl : 1)
+		m.drip_env *= 1 - 10 * dt
+	}
+	if tune.pad != {} {
+		// The pad: each bank's gain eases (in ~0.35 s, out ~0.6 s), two
+		// sines a note, a few cents apart (a slow shimmer).
+		for b in 0 ..< 2 {
+			want: f32 = b == m.pad_on && !m.ending ? 1 : 0
+			m.pad_g[b] += (want - m.pad_g[b]) * lp_k(want > m.pad_g[b] ? 0.45 : 0.27)
+			if m.pad_g[b] < 0.0005 do continue
+			x: f32
+			for f, i in m.pad_f[b] {
+				if f == 0 do continue
+				for d in 0 ..< 2 {
+					k := 2 * i + d
+					m.pad_ph[b][k] += f * (d == 0 ? 0.9985 : 1.0015) * dt
+					m.pad_ph[b][k] -= math.floor(m.pad_ph[b][k])
+					x += math.sin(math.TAU * m.pad_ph[b][k])
+				}
+			}
+			tide: f32 = 1
+			if tune.tide > 0 do tide = 1 - tune.tide * 0.5 * (1 + math.cos(math.TAU * m.clock / (32 * step_len)))
+			xbed += x * m.pad_g[b] * 0.028 * (tune.pad_lvl > 0 ? tune.pad_lvl : 1) * tide
+		}
+	}
+	if m.rip_env > 0.001 {
+		// The ripple: a sine with a soft octave, plucked, quick to fade.
+		m.rip_ph += m.rip_f * dt
+		m.rip_ph -= math.floor(m.rip_ph)
+		m.rip_g += (m.rip_env - m.rip_g) * lp_k(NOTE_EDGE)
+		e := m.rip_env
+		x := math.sin(math.TAU * m.rip_ph) + 0.25 * math.sin(math.TAU * m.rip_ph * 2) * e
+		xtop += x * m.rip_g * 0.05 * (tune.ripple_lvl > 0 ? tune.ripple_lvl : 1)
+		m.rip_env *= 1 - 7 * dt
+	}
+	switch tune.stem {
+	case 1: return bed + xbed
+	case 2: return out - bed + xtop
+	}
+	return out + xbed + xtop
 }
 
 // The title to the run, smooth but tight (Mark, 2026-12-16: the old slow
