@@ -105,6 +105,7 @@ Song :: struct {
 	fill:       [32]i8, // part A: a short answering riff in the tune's gaps, on the ring voice (the lead's wave, unfiltered)...
 	fill_lvl:   f32,    // ...this loud (of the ring's usual)
 	clap:       bool,
+	clap_hand:  u8,     // the clap as hands, not a snare-like clap: 1 one person (dry, bright, a few quick snaps), 2 two people a hair apart (0: the old clap)
 	kick_pat:   u16,    // the kick on these sixteenths of each bar (bit n: sixteenth n; 0: on the beats)...
 	kick_pat_in: bit_set[Part], // ...in these parts (empty: all); the rest keep it on the beats
 	kick_off:   bit_set[Part], // no kick in these parts
@@ -565,6 +566,7 @@ Music :: struct {
 	stopped:    bool,
 	ring_lvl:   f32,  // the ring voice's level (0: full)
 	clap_env, clap_y, clap_z, clap_t: f32,
+	hc_y, hc_z: [2]f32, // the hand clap's two clappers (clap_hand)
 	bright:     bool, // the lead's thin and open (Song.bp_bright, in B') // in the stop before the hook (Song.stop)
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
@@ -1040,7 +1042,29 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	bed := out - top1
-	if m.clap_env > 0.001 {
+	if tune.clap_hand > 0 {
+		// Hands clapping: a brighter band of noise (~1.2 to 4 kHz), a few
+		// quick ragged snaps (the palms don't meet at once) and almost no
+		// tail; a second person a hair late, a little lower and softer.
+		if m.clap_env > 0.001 {
+			m.clap_t += dt
+			x := noise(sy)
+			SNAPS :: [4]f32{0, 0.006, 0.013, 0.021}
+			for p in 0 ..< int(tune.clap_hand) {
+				t := m.clap_t - f32(p) * 0.017
+				if t < 0 do continue
+				e: f32
+				for o, i in SNAPS do if t >= o do e = max(e, (i == 3 ? 1 : 0.55) * math.exp(-(i == 3 ? 90 : 420) * (t - o)))
+				y := p == 0 ? x : noise(sy)
+				lo: f32 = p == 0 ? 4200 : 3300
+				hi: f32 = p == 0 ? 1250 : 950
+				m.hc_y[p] += lp_k(lo) * (y - m.hc_y[p])
+				m.hc_z[p] += lp_k(hi) * (m.hc_y[p] - m.hc_z[p])
+				out += (m.hc_y[p] - m.hc_z[p]) * e * (p == 0 ? 0.42 : 0.3)
+			}
+			if m.clap_t > 0.12 do m.clap_env = 0
+		}
+	} else if m.clap_env > 0.001 {
 		// A hand clap: a band of noise (~1 to 2.5 kHz), three quick snaps
 		// (hands don't meet all at once), then a short tail.
 		x := noise(sy)
