@@ -102,6 +102,34 @@ main :: proc() {
 		b := render(t, rest, 53)
 		for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * AL, AL)
 		write_wav(fmt.tprintf("%s/anthem-ambient-into-full-layered.wav", dir), a)
+		// Round 2 (Mark, 2026-12-20: try them all), each alone, then all four.
+		trial :: proc(s: ^game.Song, k: int) {
+			switch k {
+			case 1: // Vibrato on the long notes (the lead held a little longer, so they can sing)
+				s.vib, s.vib_delay, s.vib_ramp, s.vib_hz, s.lead_decay = 0.3, 0.06, 0.12, 6, 0.28
+			case 2: // The echo builds: from B's second loop, louder each loop; all along in the B after the bridge
+				s.b_echo_from, s.bp_bridge = 1, true
+			case 3: // A singing voice under the bridge: a slow chromatic climb (C Db D E in F)
+				s.sing = {-5, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -3, R, R, R, R, R, R, R, -1, R, R, R, R, R, R, R}
+				s.sing_in, s.sing_decay, s.sing_vib = {.Bp}, 1.1, 0.25
+				if s.vib == 0 do s.vib_delay, s.vib_ramp, s.vib_hz = 0.15, 0.3, 5.5
+			case 4: // A second ending: the last loop of A and B closes on C (F, G, C)
+				s.close_in = {.A, .B}
+				s.close_melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, 7, R, 2, R, 0, R, R, R, R, R, -5, R}
+				s.close_bass = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -29, R, -17, R, -24, R, -12, R, -24, R, -17, -25}
+				s.close_harm = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -1, R, R, R, -5, R, R, R, R, R, R, R}
+				s.close_pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {-13, -10, -5}, {-12, -8, -5}, {}}
+			}
+		}
+		NAMES := [5]string{"", "1-vibrato", "2-building-echo", "3-bridge-singer", "4-second-ending"}
+		all := full
+		for k in 1 ..= 4 {
+			x := full
+			trial(&x, k)
+			trial(&all, k)
+			write_wav(fmt.tprintf("%s/anthem-r2-%s.wav", dir, NAMES[k]), render(t, x, 46))
+		}
+		write_wav(fmt.tprintf("%s/anthem-r2-5-all-four.wav", dir), render(t, all, 46))
 		return
 	}
 
