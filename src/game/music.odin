@@ -401,6 +401,19 @@ RESERVE_SONGS := [?]Song {
 		// round, C's last loop winds down like a music box out of spring
 		// before the hook snaps back (Mark's picks, round 2).
 		verb = 0.3, wind_down = {.C}, wind_every = 2, sing2_in = {.Bp},
+		// The darkest chord: C's last loop takes F major (the Neapolitan) for
+		// its Am, a shadow before the final B7 (round 4).
+		close_in = {.C},
+		close_melody = {0, 7, 12, 15, 14, 12, 7, 12, -4, 3, 8, 12, 15, 12, 8, 3, 1, 8, 13, 17, 20, 17, 13, 8, 7, 11, 14, 17, 19, 17, 14, 11},
+		close_bass = {-24, R, R, R, R, R, -24, R, -28, R, R, R, R, R, -28, R, -23, R, R, R, R, R, -23, R, -17, R, R, R, -17, R, -13, R},
+		close_harm = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R},
+		close_pad = {{-12, -9, -5}, {}, {-12, -9, -4}, {-12, -9, -5}, {-11, -7, -4}, {}, {-13, -7, -5}, {-10, -7, -1}},
+		close_bell = {0, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -11, R, R, R, R, R, R, R, -5, R, R, R, R, R, R, R},
+		// A low E drone under the pressure section; the clock a character:
+		// every beat under pressure and at the climax, frozen into each stop,
+		// restarting hard with the hook (round 4; Mark: a little louder).
+		drone = -36, drone_in = {.E},
+		tick_fast = {.E, .Bp}, tick_freeze = true, tick_lvl = 2.5,
 		sing2 = {R, R, R, R, R, R, R, R, R, -2, R, -4, R, R, R, R, R, R, R, R, R, R, R, R, R, -7, R, -4, R, -5, R, R},
 		sing2_alt = {R, R, R, R, R, R, R, R, R, R, -2, R, 0, R, -2, R, R, R, R, R, R, R, R, R, R, R, 2, R, 3, R, 2, R},
 		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, bp_shift = 2, c_lead = 0.25},
