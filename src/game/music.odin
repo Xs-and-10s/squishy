@@ -134,6 +134,7 @@ Song :: struct {
 	b2_harm_q:  [32]i8,   // ...but this one on its loops with the tune's first phrase (if set; no alt_melody)...
 	b2_melody:  [32]i8,   // ...and this tune on those loops (if set)...
 	b2_ripple:  [32]i8,   // ...and this ripple (if set)
+	b2_all:     bool,     // the b2_ pad, harmony, tune and ripple in every B, not just the one after the bridge
 	b_echo_from: u8,      // part B: the echo (b_echo) from this loop on, louder each loop, and all along in the B after the bridge (0: all along, as usual)
 	drip:       [32]i8,   // drips: high plinks that fall in pitch, in these parts...
 	drip_in:    bit_set[Part],
@@ -594,6 +595,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			after_e := false
 			if part == .B do for f, i in tune.form do if f.part == .E && f.loops > 0 && i < m.part do after_e = true
 			m.after_e = after_e
+			glim := after_e || (part == .B && tune.b2_all) // (the glimmer: the b2_ pad, harmony, tune and ripple)
 			turned := false
 			m.lifted = false
 			if part == .D {
@@ -621,13 +623,13 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if m.stopped {
 			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : after_e && tune.b2_harm_q != {} && (tune.alt_melody == {} || m.loop % 2 == 0) ? tune.b2_harm_q[s] : after_e && tune.b2_harm != {} ? tune.b2_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : glim && tune.b2_harm_q != {} && (tune.alt_melody == {} || m.loop % 2 == 0) ? tune.b2_harm_q[s] : glim && tune.b2_harm != {} ? tune.b2_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
 			if ep do mel = e2 ? &tune.e_melody2 : &tune.e_melody
 			if tune.alt_melody != {} && (part == .A || part == .B || part == .Bp || part == .Bpp) && part not_in tune.alt_off && m.loop % 2 == 1 do mel = &tune.alt_melody
-			if after_e && tune.b2_melody != {} && mel == &tune.melody do mel = &tune.b2_melody
+			if glim && tune.b2_melody != {} && mel == &tune.melody do mel = &tune.b2_melody
 			if closing do mel = &tune.close_melody
 			ans := tune.c_answer2 != {} && m.loop >= int(tune.c_answer2_from) ? &tune.c_answer2 : &tune.c_answer
 			if tune.c_answer3 != {} && m.loop >= int(tune.c_answer3_from) do ans = &tune.c_answer3
@@ -686,7 +688,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
-			if ch := after_e && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
+			if ch := glim && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
 				// The pad: a new chord swells in on its own bank.
 				f: [3]f32
 				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n)
@@ -695,7 +697,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.pad_f[m.pad_on] = f
 				}
 			}
-			if rp := ep && tune.e_ripple != {} ? &tune.e_ripple : after_e && tune.b2_ripple != {} ? &tune.b2_ripple : part in tune.ripple_in ? &tune.ripple : nil; rp != nil && rp[s] != R && !m.stopped {
+			if rp := ep && tune.e_ripple != {} ? &tune.e_ripple : glim && tune.b2_ripple != {} ? &tune.b2_ripple : part in tune.ripple_in ? &tune.ripple : nil; rp != nil && rp[s] != R && !m.stopped {
 				m.rip_f, m.rip_env = semi(tune.root, rp[s] + shift), 1
 				if m.rip_g < 0.05 do m.rip_ph = 0
 			}

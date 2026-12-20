@@ -73,33 +73,12 @@ main :: proc() {
 	full := game.RESERVE_SONGS[2]
 	write_wav(fmt.tprintf("%s/deep-full.wav", dir), render(t, full, 74))
 	{
-		// The forest-swamp, twice through: the creatures' polyrhythm, then
-		// none (Mark). Frog: a 12-sixteenth cycle (3 beats: across the bar),
-		// "jug-o-rum" long-short. Cicadas: 3+3+2 each half bar. Bubbles: every
-		// 6 (a dotted quarter). Birds: a 16 cycle, off the beat. All four
-		// line up again every 3 bars.
-		song := full
-		song.swamp = true
-		song.frog_cyc = {12, {-24, R, R, -29, R, R, R, R, R, R, R, R, R, R, R, R}}
-		song.cic_cyc = {8, {1, R, R, 2, R, R, 2, R, R, R, R, R, R, R, R, R}}
-		song.bub_cyc = {6, {R, R, R, R, 15, R, R, R, R, R, R, R, R, R, R, R}}
-		song.bird_cyc = {16, {R, R, R, R, R, 19, R, 24, R, R, R, R, R, 22, R, R}}
-		game.TUNES[.Lake] = song
-		sy := new(game.Synth)
-		game.synth_init(sy, t)
-		sy.bed = {tune = f32(game.Zone.Lake), music = 1}
-		lp: f64 = 12 * LOOP * game.SYNTH_RATE
-		once := int(lp)
-		w := make([]f32, 2 * once + 6 * game.SYNTH_RATE)
-		game.synth_render(sy, w[:once])
-		game.TUNES[.Lake] = full
-		game.synth_render(sy, w[once:])
-		write_wav(fmt.tprintf("%s/deep-swamp-polyrhythm-then-none.wav", dir), w)
-		// The other way: a droning swamp bed (creatures at random, cicadas
-		// swelling slowly) with Deep on top, once through.
-		bed := full
-		bed.swamp_bed = true
-		write_wav(fmt.tprintf("%s/deep-over-swamp-bed.wav", dir), render(t, bed, 74))
+		// Deep without creatures (Mark, 2026-12-20): as it stands, and with
+		// the dorian glimmer in every B.
+		write_wav(fmt.tprintf("%s/deep-v6-as-it-stands.wav", dir), render(t, full, 74))
+		g := full
+		g.b2_all = true
+		write_wav(fmt.tprintf("%s/deep-v6-glimmer-in-every-B.wav", dir), render(t, g, 74))
 	}
 	write_wav(fmt.tprintf("%s/deep-ambient.wav", dir), render(t, deep_ambient(), 40))
 	{
