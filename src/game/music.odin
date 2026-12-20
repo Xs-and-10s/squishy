@@ -155,6 +155,20 @@ Song :: struct {
 	bird_cyc:   Cycle, // (hits: pitch, on the drip voice)
 	// ...or a bed of them, at random, droning (cicadas swelling slowly)
 	swamp_bed:  bool,
+	// Lantern's voices (2026-12-20):
+	sing:       [32]i8,   // a singing tune over the lead (its own voice: a soft sine with a little edge, vibrato sing_vib), in these parts...
+	sing_alt:   [32]i8,   // ...its answer on every second loop (if set)...
+	sing_in:    bit_set[Part],
+	sing_decay: f32,
+	sing_vib:   f32,      // ...semitones deep, creeping in (vib_delay, vib_ramp, vib_hz)
+	bell:       [32]i8,   // bells (the bed): a struck sine with fading overtones, in every part...
+	e_bell:     [32]i8,   // ...the bridge's (part E), and its second loop's
+	e_bell2:    [32]i8,
+	e_pad2:     [8][3]i8, // the bridge's second loop: its own pad chords (if set)
+	e_harm_off: bool,     // the bridge: no harmony voice
+	tick:       bool,     // a clock (the bed): tick on the bar, tock on the half bar
+	kick_part:  [Part]u16, // the kick's sixteenths in each part (bit n: sixteenth n of a bar; 0: kick_pat)
+	stop_in:    bit_set[Part], // a stop also at the end of these parts (their last loop's last beat)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -336,6 +350,40 @@ RESERVE_SONGS := [?]Song {
 		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}, c_lead = 0.4,
 		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 15, R, R, R, R, R, R, R, R, R, R, R, 14, R, R, R, 10, R}, c_answer_lvl = 0.6,
 		c_resolve = 12, lift_land = 4},
+	// "Lantern", developed (Mark, 2026-12-20, first draft): for tense moments
+	// and conversations. E minor (the D# in B7 its one harmonic-minor note),
+	// Em - C - Am - B7. Built on its own bed (pad, bass, bells, a ticking
+	// clock and a heartbeat that quickens part by part), so a scene can start
+	// on the bed and let the rest come in. A: the music box over the bed. B:
+	// a singing tune leaning on C to B (the ache over Em), its answer climbing
+	// to the D#. E: the pressure, a lament bass sinking a half step at a time
+	// (E D# D C# C, B7) under the box, stopping dead before B'. B': the
+	// climax, a whole step up, the box echoed an octave up, the pulse full.
+	// C: the box faint over the bed; its last B7 stops and hangs, into the hook.
+	{bpm = 132, root = 659.25, lead = .Triangle, lead_decay = 0.12, bass = .Triangle, bass_decay = 0.5, tick = true,
+		melody = {0, 7, 12, 15, 14, 12, 7, 12, -4, 3, 8, 12, 15, 12, 8, 3, 5, 12, 17, 20, 19, 17, 12, 8, 7, 11, 14, 17, 19, 17, 14, 11},
+		bass_line = {-24, R, R, R, R, R, -24, R, -28, R, R, R, R, R, -28, R, -19, R, R, R, R, R, -19, R, -17, R, R, R, -17, R, -13, R},
+		harmony = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R},
+		pad = {{-12, -9, -5}, {}, {-12, -9, -4}, {-12, -9, -5}, {-12, -7, -4}, {}, {-13, -7, -5}, {-10, -7, -1}}, // (Em, C to Cmaj7, Am, B7: the old slow line on top)
+		bell = {0, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -7, R, R, R, R, R, R, R, -5, R, R, R, R, R, R, R},
+		sing = {0, R, R, -5, R, R, -4, R, -5, R, R, R, -9, R, -7, R, -4, R, R, -5, R, R, -7, R, -10, R, R, R, R, R, R, R},
+		sing_alt = {0, R, R, -5, R, R, -4, R, -5, R, R, R, R, R, R, R, -7, R, R, -4, R, R, 0, R, -1, R, R, R, R, R, R, R},
+		sing_in = {.B, .Bp}, sing_decay = 1.1, sing_vib = 0.25, vib_delay = 0.15, vib_ramp = 0.3, vib_hz = 5.5,
+		kick = true, kick_lvl = 1.4, kick_part = #partial {.A = 1 << 0 | 1 << 3, .B = 1 << 0 | 1 << 3 | 1 << 8 | 1 << 11, .E = 1 << 0 | 1 << 3 | 1 << 8 | 1 << 11, .Bp = 1 << 0 | 1 << 3 | 1 << 4 | 1 << 8 | 1 << 11 | 1 << 12, .C = 1 << 0 | 1 << 3},
+		e_melody = {0, 7, 12, 15, 14, 12, 7, 12, 0, 7, 11, 15, 14, 11, 7, 11, 0, 7, 10, 15, 14, 10, 7, 10, 5, 9, 12, 17, 21, 17, 12, 9},
+		e_melody2 = {-4, 3, 8, 12, 15, 12, 8, 3, 2, 5, 8, 12, 14, 12, 8, 5, 7, 11, 14, 17, 19, 17, 14, 11, 7, 11, 14, 17, 19, 17, 14, 11},
+		e_bass = {-24, R, R, R, R, R, -24, R, -25, R, R, R, R, R, -25, R, -26, R, R, R, R, R, -26, R, -27, R, R, R, R, R, -27, R},
+		e_bass2 = {-28, R, R, R, R, R, -28, R, -28, R, R, R, R, R, -28, R, -29, R, R, R, R, R, -29, R, -29, R, R, R, R, R, R, R},
+		e_harm = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R},
+		e_harm2 = {R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R},
+		e_harm_off = true,
+		e_pad = {{-12, -9, -5}, {}, {-9, -5, -1}, {}, {-9, -5, -2}, {}, {-7, -3, 0}, {}}, // (Em, Em/D#, Em7/D, A/C#)
+		e_pad2 = {{-12, -9, -4}, {}, {-10, -7, -4}, {}, {-13, -7, -5}, {}, {-10, -7, -1}, {}}, // (C, F#m7b5/C, B7)
+		e_bell = {0, R, R, R, R, R, R, R, -1, R, R, R, R, R, R, R, -2, R, R, R, R, R, R, R, -3, R, R, R, R, R, R, R},
+		e_bell2 = {-4, R, R, R, R, R, R, R, -7, R, R, R, R, R, R, R, -5, R, R, R, R, R, R, R, -5, R, R, R, R, R, R, R},
+		stop = true, stop_in = {.E},
+		b_echo = 12, b_echo_lag = 3, b_echo_from = 99, e_echo = 0.001, // (the box's echo: B' only)
+		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, bp_shift = 2, c_lead = 0.25},
 }
 
 // Title themes (Mark, 2026-12-16): Dew took too long to draw you in. Each of
@@ -490,6 +538,9 @@ Music :: struct {
 	lead_age, vib_ph: f32,
 	drip_f, drip_ph, drip_env, drip_g, drip_bend: f32,
 	after_e:    bool, // in a B after the bridge
+	sing_f, sing_ph, sing_env, sing_g, sing_age, sing_vph: f32,
+	bell_f, bell_ph, bell_env, bell_g: f32,
+	tick_f, tick_ph, tick_env: f32,
 	frog_f, frog_ph, frog_env, frog_t, frog_y, frog_g: f32,
 	bub_n:      int, // bubbles left in the cluster...
 	bub_wait:   f32, // ...the next in this long (s)
@@ -590,7 +641,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				// The stop: the form's last beat, before it comes round to the hook.
 				fp := tune.form[m.part]
 				last := fp.loops == 0 || (m.loop == int(fp.loops) - 1 && (m.part + 1 >= len(tune.form) || tune.form[m.part + 1].loops == 0))
-				m.stopped = tune.stop && last && s >= 28
+				m.stopped = (tune.stop && last || part in tune.stop_in && m.loop == int(fp.loops) - 1) && s >= 28
 				closing = tune.close_melody != {} && (tune.close_in != {} ? part in tune.close_in : (part == .A || part == .B || part == .Bp)) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
 			}
 			after_e := false
@@ -624,7 +675,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if m.stopped {
 			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : glim && tune.b2_harm_q != {} && (tune.alt_melody == {} || m.loop % 2 == 0) ? tune.b2_harm_q[s] : glim && tune.b2_harm != {} ? tune.b2_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) {
+			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : glim && tune.b2_harm_q != {} && (tune.alt_melody == {} || m.loop % 2 == 0) ? tune.b2_harm_q[s] : glim && tune.b2_harm != {} ? tune.b2_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) && !(ep && tune.e_harm_off) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
@@ -689,10 +740,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
-			if ch := glim && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
+			if ch := glim && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : e2 && tune.e_pad2 != {} ? tune.e_pad2[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
 				// The pad: a new chord swells in on its own bank.
 				f: [3]f32
-				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n)
+				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n + shift)
 				if f != m.pad_f[m.pad_on] {
 					m.pad_on = 1 - m.pad_on
 					m.pad_f[m.pad_on] = f
@@ -741,7 +792,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
 			}
 			if cc && tune.c_boom && s % 16 == 0 do m.boom_env = 1
-			if (tune.kick || (tune.b_kick && lift)) && (tune.kick_pat != 0 && (tune.kick_pat_in == {} || part in tune.kick_pat_in) ? tune.kick_pat & (1 << u16(s % 16)) != 0 : s % 4 == 0) && part not_in tune.kick_off && !(cc && tune.c_half) && !m.stopped {
+			if (tune.kick || (tune.b_kick && lift)) && (tune.kick_part[part] != 0 ? tune.kick_part[part] & (1 << u16(s % 16)) != 0 : tune.kick_pat != 0 && (tune.kick_pat_in == {} || part in tune.kick_pat_in) ? tune.kick_pat & (1 << u16(s % 16)) != 0 : s % 4 == 0) && part not_in tune.kick_off && !(cc && tune.c_half) && !m.stopped {
 				m.kick_env = 1
 				if m.kick_g < 0.05 do m.kick_ph = 0 // (from the sine's zero)
 			}
@@ -751,6 +802,15 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			if !cc && !m.stopped && part not_in tune.clank_off && tune.piston & (1 << u16(s % 16)) != 0 do m.pist_env = 1
 			if tune.hat && s % 2 == 0 && !m.stopped do m.hat_env = s % 4 == 2 ? 1 : 0.5
+			if tune.tick && s % 8 == 0 && !m.stopped do m.tick_f, m.tick_env, m.tick_ph = s % 16 == 0 ? 2300 : 1650, 1, 0
+			if part in tune.sing_in && !m.stopped {
+				sg := tune.sing_alt != {} && m.loop % 2 == 1 ? &tune.sing_alt : &tune.sing
+				if n := sg[s]; n != R do m.sing_f, m.sing_env, m.sing_age = semi(tune.root, n + shift), 1, 0
+			}
+			if bl := e2 && tune.e_bell2 != {} ? &tune.e_bell2 : ep && tune.e_bell != {} ? &tune.e_bell : &tune.bell; tune.bell != {} && bl[s] != R && !m.stopped {
+				m.bell_f, m.bell_env = semi(tune.root, bl[s] + shift), 1
+				if m.bell_g < 0.05 do m.bell_ph = 0
+			}
 			if tune.calypso {
 				switch CALYPSO[s] {
 				case 1: m.drum_f, m.drum_env = 520, 1
@@ -1013,7 +1073,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		// The pad: each bank's gain eases (in ~0.35 s, out ~0.6 s), two
 		// sines a note, a few cents apart (a slow shimmer).
 		for b in 0 ..< 2 {
-			want: f32 = b == m.pad_on && !m.ending ? 1 : 0
+			want: f32 = b == m.pad_on && !m.ending && !m.stopped ? 1 : 0
 			m.pad_g[b] += (want - m.pad_g[b]) * lp_k(want > m.pad_g[b] ? 0.45 : 0.27)
 			if m.pad_g[b] < 0.0005 do continue
 			x: f32
@@ -1040,6 +1100,37 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		x := math.sin(math.TAU * m.rip_ph) + 0.25 * math.sin(math.TAU * m.rip_ph * 2) * e
 		xtop += x * m.rip_g * 0.05 * (tune.ripple_lvl > 0 ? tune.ripple_lvl : 1)
 		m.rip_env *= 1 - 7 * dt
+	}
+	if m.sing_env > 0.001 {
+		// The singing tune: a sine with a little edge (its 2nd and 3rd),
+		// the vibrato creeping in as it holds.
+		m.sing_age += dt
+		m.sing_vph += tune.vib_hz * dt
+		m.sing_vph -= math.floor(m.sing_vph)
+		d := clamp((m.sing_age - tune.vib_delay) / max(tune.vib_ramp, 0.01), 0, 1)
+		m.sing_ph += m.sing_f * math.pow(2, tune.sing_vib * d * math.sin(math.TAU * m.sing_vph) / 12) * dt
+		m.sing_ph -= math.floor(m.sing_ph)
+		m.sing_g += (m.sing_env - m.sing_g) * lp_k(NOTE_EDGE / 3)
+		x := math.sin(math.TAU * m.sing_ph) + 0.22 * math.sin(math.TAU * m.sing_ph * 2) + 0.08 * math.sin(math.TAU * m.sing_ph * 3)
+		xtop += x * m.sing_g * 0.17
+		m.sing_env *= 1 - dt / max(tune.sing_decay, 0.01) * 2.5
+	}
+	if m.bell_env > 0.001 {
+		// A bell: a sine struck, its overtones (an octave, a twelfth) fading first.
+		m.bell_ph += m.bell_f * dt
+		m.bell_ph -= math.floor(m.bell_ph)
+		m.bell_g += (m.bell_env - m.bell_g) * lp_k(NOTE_EDGE)
+		e := m.bell_env
+		x := math.sin(math.TAU * m.bell_ph) + 0.35 * math.sin(math.TAU * m.bell_ph * 2) * e + 0.18 * math.sin(math.TAU * m.bell_ph * 3) * e * e
+		xbed += x * m.bell_g * 0.08
+		m.bell_env *= 1 - 1.6 * dt
+	}
+	if m.tick_env > 0.001 {
+		// The clock: a quick wooden click.
+		m.tick_ph += m.tick_f * dt
+		m.tick_ph -= math.floor(m.tick_ph)
+		xbed += (math.sin(math.TAU * m.tick_ph) * 0.8 + noise(sy) * 0.2 * m.tick_env) * m.tick_env * 0.07
+		m.tick_env *= 1 - 70 * dt
 	}
 	switch tune.stem {
 	case 1: return bed + xbed

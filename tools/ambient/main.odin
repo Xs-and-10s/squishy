@@ -15,23 +15,6 @@ import "core:strconv"
 import game "../../src/game"
 
 R :: game.R
-KICK :: 1.4 // Lantern's heartbeat, ~3 dB up (Mark: slightly louder)
-
-lantern_ambient :: proc() -> game.Song {
-	s := game.TITLE_SONGS[4] // Lantern, as on main
-	// The music box stops; a bell tolls each chord's root instead (Em C Am B).
-	s.melody = {0, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, 5, R, R, R, R, R, R, R, 7, R, R, R, R, R, R, R}
-	s.lead_decay, s.lead_lp, s.lead_lvl = 1.4, 1500, 0.55
-	// B's slow sine tune stays, as a held pad.
-	s.harm_decay = 2.6
-	s.bass_decay = 0.9
-	s.hat = false
-	// A heartbeat: lub-dub once a bar.
-	s.kick, s.kick_pat, s.kick_lvl = true, 1 << 0 | 1 << 3, KICK
-	s.form = {{.B, 1}, {}, {}, {}, {}, {}}
-	s.b_echo, s.bp_shift = 0, 0
-	return s
-}
 
 deep_ambient :: proc() -> game.Song {
 	s := game.RESERVE_SONGS[2] // Deep, developed: its bed (pad, bass) is the ambient
@@ -64,24 +47,17 @@ main :: proc() {
 	dir := len(os.args) > 1 ? os.args[1] : "."
 	t := game.DEFAULT_TUNING.sound
 	if len(os.args) > 2 do t.crush, _ = strconv.parse_f32(os.args[2])
+	which := len(os.args) > 3 ? os.args[3] : "lantern"
 
-	// Deep: the developed song, its ambient bed, and the layered handoff:
-	// the song with two more loops of A up front, its bed alone plus the
-	// anchor notes for those two, then the rest fades in over loop 3 as
-	// the anchors fade out. (A loop: 5.714 s.)
-	LOOP :: 60.0 / 84 * 8
-	full := game.RESERVE_SONGS[2]
-	write_wav(fmt.tprintf("%s/deep-full.wav", dir), render(t, full, 74))
-	{
-		// Deep without creatures (Mark, 2026-12-20): as it stands, and with
-		// the dorian glimmer in every B.
-		write_wav(fmt.tprintf("%s/deep-v6-as-it-stands.wav", dir), render(t, full, 74))
-		g := full
-		g.b2_all = true
-		write_wav(fmt.tprintf("%s/deep-v6-glimmer-in-every-B.wav", dir), render(t, g, 74))
-	}
-	write_wav(fmt.tprintf("%s/deep-ambient.wav", dir), render(t, deep_ambient(), 40))
-	{
+	if which == "deep" {
+		// Deep: the song, its ambient bed, and the layered handoff: the song
+		// with two more loops of A up front, its bed alone plus the anchor
+		// notes for those two, then the rest fades in over loop 3 as the
+		// anchors fade out. (A loop: 5.714 s.)
+		LOOP :: 60.0 / 84 * 8
+		full := game.RESERVE_SONGS[2]
+		write_wav(fmt.tprintf("%s/deep-full.wav", dir), render(t, full, 74))
+		write_wav(fmt.tprintf("%s/deep-ambient.wav", dir), render(t, deep_ambient(), 40))
 		long := full
 		long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}
 		bed := long; bed.stem = 1
@@ -95,22 +71,28 @@ main :: proc() {
 			a[i] += b[i] * x + c[i] * (1 - x)
 		}
 		write_wav(fmt.tprintf("%s/deep-ambient-into-full-layered.wav", dir), a)
+		return
 	}
-	// Lantern: its ambient bed stays in; the music box and hat (the full
-	// version's A, its bass left to the bed) fade in over loop 5.
-	{
-		LL :: 60.0 / 132 * 8
-		amb := render(t, lantern_ambient(), 40)
-		top := game.TITLE_SONGS[4]
-		top.form = {{.A, 1}, {}, {}, {}, {}, {}}
-		top.stem = 2
-		box := render(t, top, 40)
-		for i in 0 ..< len(amb) do amb[i] = amb[i] * 0.75 + box[i] * ramp(i, 4 * LL, LL)
-		write_wav(fmt.tprintf("%s/lantern-ambient-into-full-layered.wav", dir), amb)
-		solo := render(t, lantern_ambient(), 40)
-		for &x in solo do x *= 0.75
-		write_wav(fmt.tprintf("%s/lantern-ambient.wav", dir), solo)
-	}
+
+	// Lantern, developed (RESERVE_SONGS[3]): the song, its bed alone (part
+	// A's: pad, bass, bells, clock, heartbeat), and the layered handoff: the
+	// song with two more loops of A up front, the bed alone for those two,
+	// then the rest fades in over loop 3. (A loop: 3.636 s.)
+	LL :: 60.0 / 132 * 8
+	full := game.RESERVE_SONGS[3]
+	write_wav(fmt.tprintf("%s/lantern-full.wav", dir), render(t, full, 48))
+	amb := full
+	amb.form = {{.A, 1}, {}, {}, {}, {}, {}}
+	amb.stem = 1
+	write_wav(fmt.tprintf("%s/lantern-ambient.wav", dir), render(t, amb, 30))
+	long := full
+	long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}
+	bed := long; bed.stem = 1
+	rest := long; rest.stem = 2
+	a := render(t, bed, 56)
+	b := render(t, rest, 56)
+	for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * LL, LL)
+	write_wav(fmt.tprintf("%s/lantern-ambient-into-full-layered.wav", dir), a)
 }
 
 write_wav :: proc(out: string, f: []f32) {
