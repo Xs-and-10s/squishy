@@ -324,11 +324,45 @@ RESERVE_SONGS := [?]Song {
 	{bpm = 132, root = 523.25, lead = .Triangle, lead_decay = 0.22, bass = .Triangle, bass_decay = 0.3, hat = true,
 		melody = {0, R, 4, R, 7, R, 9, 7, 12, R, 9, R, 7, R, 4, R, 2, R, 4, R, 7, R, 4, 2, 0, R, R, R, -3, R, -5, R},
 		bass_line = {-24, R, R, R, -17, R, R, R, -24, R, R, R, -17, R, -19, R, -27, R, R, R, -20, R, R, R, -22, R, R, R, -17, R, R, R}},
-	// "Sunrise run": mixolydian, a hook that rises and answers itself over
-	// I - bVII - IV - I, a filtered pulse lead.
+	// "Sunrise run", developed (Mark, 2026-12-21, first draft): C
+	// mixolydian over C - Bb - F - C G (I - bVII - IV - I - V), a filtered
+	// pulse lead. Built on its own bed (a pad that swells like the light
+	// coming up, the bouncing bass, bells climbing E F A G, a soft kick on 1
+	// and 3), so a scene can start on the bed and let the rest come in. A:
+	// the hook over the bed; every second loop its answer climbs an octave
+	// higher and lands home on C (the sun clearing the hills). B: the full
+	// band: a second voice, an echo, a ripple of light, a clap on 2 and 4,
+	// the kick on every beat. E: the bridge, Am - Em - F - G, then Am - Em -
+	// Ab - Bb into C (bVI - bVII - I, the sunrise proper). B again, bright,
+	// then C: half time, the tune faint, high bells answering; a stop, and
+	// the bass walks up G A B into the hook.
 	{bpm = 120, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2000, bass = .Triangle, bass_decay = 0.2, hat = true,
 		melody = {0, R, 0, 2, 4, R, 7, R, 5, 4, 2, R, 0, R, R, R, 7, R, 7, 9, 10, R, 9, 7, 5, R, 4, R, 2, R, R, R},
-		bass_line = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -31, R, -19, R, -31, R, -19, R, -24, R, -12, R, -29, R, -17, R}},
+		alt_melody = {0, R, 0, 2, 4, R, 7, R, 5, 4, 2, R, 0, R, R, R, 12, R, 12, 14, 17, R, 16, 14, 12, R, R, R, R, R, R, R},
+		bass_line = {-24, R, -12, R, -24, R, -12, R, -26, R, -14, R, -26, R, -14, R, -31, R, -19, R, -31, R, -19, R, -24, R, -12, R, -29, R, -17, R},
+		harmony = {-8, R, R, R, 0, R, R, R, 2, R, R, R, -7, R, R, R, 0, R, R, R, 5, R, R, R, 0, R, R, R, -1, R, R, R},
+		pad = {{-12, -8, -5}, {}, {-10, -7, -2}, {}, {-12, -7, -3}, {}, {-12, -8, -5}, {-13, -10, -5}}, // (C, Bb/D, F/C, C, G/B)
+		tide = 0.4,
+		bell = {4, R, R, R, R, R, R, R, 5, R, R, R, R, R, R, R, 9, R, R, R, R, R, R, R, 7, R, R, R, R, R, R, R},
+		ripple = {12, 16, 19, 24, 19, 16, 12, 16, 10, 14, 17, 22, 17, 14, 10, 14, 9, 12, 17, 21, 17, 12, 9, 12, 12, 16, 19, 24, 11, 14, 19, 23}, ripple_in = {.B},
+		kick = true, kick_part = #partial {.A = 1 << 0 | 1 << 8, .B = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .E = 1 << 0 | 1 << 8},
+		clap = true, clap_hand = 2, clap_in = {.B}, stop = true,
+		b_echo = 12, b_echo_lag = 3, b_echo_from = 1, b_echo_lvl = 0.6, e_echo = 0.001, b2_bright = true,
+		e_melody = {12, R, R, R, 11, R, 9, R, 11, R, R, R, 7, R, 4, R, 5, R, 9, R, 12, R, R, R, 14, R, R, R, 11, R, 7, R},
+		e_harm = {9, R, R, R, R, R, R, R, 7, R, R, R, 4, R, R, R, 0, R, R, R, 9, R, R, R, 11, R, R, R, R, R, R, R},
+		e_bass = {-27, R, -15, R, -27, R, -15, R, -32, R, -20, R, -32, R, -20, R, -31, R, -19, R, -31, R, -19, R, -29, R, -17, R, -29, R, -17, R},
+		e_melody2 = {12, R, R, R, 11, R, 9, R, 11, R, R, R, 7, R, 4, R, 12, R, R, R, 15, R, R, R, 14, R, R, R, 17, R, 14, R},
+		e_harm2 = {9, R, R, R, R, R, R, R, 7, R, R, R, 4, R, R, R, 8, R, R, R, 12, R, R, R, 10, R, R, R, 14, R, R, R},
+		e_bass2 = {-27, R, -15, R, -27, R, -15, R, -32, R, -20, R, -32, R, -20, R, -28, R, -16, R, -28, R, -16, R, -26, R, -14, R, -26, R, -14, R},
+		e_pad = {{-15, -12, -8}, {}, {-13, -8, -5}, {}, {-12, -7, -3}, {}, {-13, -10, -5}, {}}, // (Am, Em, F, G)
+		e_pad2 = {{-15, -12, -8}, {}, {-13, -8, -5}, {}, {-16, -12, -9}, {}, {-14, -10, -7}, {}}, // (Am, Em, Ab, Bb: into C)
+		e_bell = {0, R, R, R, R, R, R, R, -1, R, R, R, R, R, R, R, -3, R, R, R, R, R, R, R, -1, R, R, R, R, R, R, R},
+		e_bell2 = {0, R, R, R, R, R, R, R, -1, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R},
+		e_ripple = {9, 12, 16, 21, 16, 12, 9, 12, 7, 11, 16, 19, 16, 11, 7, 11, 9, 12, 17, 21, 17, 12, 9, 12, 7, 11, 14, 19, 14, 11, 7, 11},
+		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, R, 19, 16, R, R, R, R, R, R, R, R, R, R, R, R, R, R, 17, 14, R}, c_answer_lvl = 0.6,
+		c_resolve = 12, lift_land = 3, resolve_cut = 4,
+		walk = #partial {.A = {-29, -27, -25, R}, .B = {-29, -27, -25, R}}, // (G A B up into the hook)
+		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}, c_lead = 0.3, c_half = true},
 	// "Deep": the first Lake tune, slow and wet, a soft sine lead with long
 	// tails. A natural minor over Am - F - G - Am: a hook that climbs A C E
 	// and drifts back, ending on E (a question). Developed (Mark, 2026-12-20,

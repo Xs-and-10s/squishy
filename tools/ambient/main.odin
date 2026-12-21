@@ -1,5 +1,5 @@
 /*
-Preview renders (not the game): Lantern, Deep and Squish Anthem, each as on main ("full")
+Preview renders (not the game): Lantern, Deep, Squish Anthem and Sunrise Run, each as on main ("full")
 and as an ambient bed on the same chords, tempo and loop ("ambient"), plus a
 demo crossfading ambient into full.
 
@@ -77,6 +77,32 @@ main :: proc() {
 			a[i] += b[i] * x + c[i] * (1 - x)
 		}
 		write_wav(fmt.tprintf("%s/deep-ambient-into-full-layered.wav", dir), a)
+		return
+	}
+
+	if which == "sunrise" {
+		// Sunrise Run, developed (RESERVE_SONGS[1]): the song, the old 2-bar
+		// tune as it was (to compare), its bed alone (part A's: pad, bass,
+		// bells, kick on 1 and 3), and the layered handoff: two more loops of
+		// A up front on the bed alone, then the rest fades in over loop 3.
+		// (A loop: 4 s.)
+		SL :: 60.0 / 120 * 8
+		full := game.RESERVE_SONGS[1]
+		write_wav(fmt.tprintf("%s/sunrise-full.wav", dir), render(t, full, 52))
+		old := game.Song{bpm = 120, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2000, bass = .Triangle, bass_decay = 0.2, hat = true, melody = full.melody, bass_line = full.bass_line}
+		write_wav(fmt.tprintf("%s/sunrise-as-it-was.wav", dir), render(t, old, 24))
+		amb := full
+		amb.form = {{.A, 1}, {}, {}, {}, {}, {}}
+		amb.stem = 1
+		write_wav(fmt.tprintf("%s/sunrise-ambient.wav", dir), render(t, amb, 32))
+		long := full
+		long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}
+		bed := long; bed.stem = 1
+		rest := long; rest.stem = 2
+		a := render(t, bed, 60)
+		b := render(t, rest, 60)
+		for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * SL, SL)
+		write_wav(fmt.tprintf("%s/sunrise-ambient-into-full-layered.wav", dir), a)
 		return
 	}
 
