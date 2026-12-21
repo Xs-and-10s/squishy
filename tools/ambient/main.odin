@@ -89,26 +89,13 @@ main :: proc() {
 		bed := full
 		bed.stem = 1
 		write_wav(fmt.tprintf("%s/brass-bed.wav", dir), render(t, bed, 100))
-		// Mark's blend: vibes lead, glockenspiel an octave over them, a
-		// marimba doubling the bass on 1 and 3; the whole song, and with
-		// the marimba alone left out (to compare).
-		bl := full
-		bl.lead_voice, bl.lead_decay, bl.lead_lp, bl.vib, bl.scoop, bl.mallet_bass = 7, 1.8, 0, 0, 0, true
-		write_wav(fmt.tprintf("%s/brass-blend-full.wav", dir), render(t, bl, 100))
-		// The section on mallets (Mark's pick), over the blend; no blast.
-		bl.mallet_bass, bl.section_voice, bl.section_gain = true, 5, 2
-		write_wav(fmt.tprintf("%s/brass-mallet-section-full.wav", dir), render(t, bl, 96))
-		// Staccato, rolling only where it held (Mark), ringing through an effect.
-		for fx in 0 ..= 2 {
-			bl.section_fx = u8(fx)
-			write_wav(fmt.tprintf("%s/brass-staccato-fx%d.wav", dir, fx), render(t, bl, 96))
+		// Round 8 trials (each its own chart), on the baked sounds.
+		TRIALS := [7]cstring{"0-as-it-stands", "1-leitmotif", "2-squish-kit", "3-picardy", "4-bass-break", "5-marimba-roll", "6-all-five"}
+		for name, i in TRIALS {
+			x := full
+			x.chart_id = u8(i + 1)
+			write_wav(fmt.tprintf("%s/brass-%s.wav", dir, name), render(t, x, i == 4 || i == 6 ? 92 : 87))
 		}
-		bl.section_fx = 0
-		if len(os.args) > 4 {
-			bl.stab_lvl = 0.0001
-			write_wav(fmt.tprintf("%s/nosection.wav", dir), render(t, bl, 96))
-		}
-
 		return
 	}
 

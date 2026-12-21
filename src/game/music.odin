@@ -515,8 +515,14 @@ RESERVE_SONGS := [?]Song {
 	// breakdown and fill, the shout, and back to the blast. One idea runs
 	// through it: the motif Eb D Ab (a b9 falling to the root, then a
 	// tritone down), from the blast's top line to the hook to the shout.
-	{bpm = 100, root = 293.66, swing = 0.56, chart_id = 1, lead = .Saw, lead_decay = 0.3, lead_lp = 1600, lead_lvl = 0.9, scoop = 1.2,
-		vib = 0.22, vib_delay = 0.14, vib_ramp = 0.2, vib_hz = 5.6, bass = .Triangle, bass_decay = 0.22, bass_bite = 0.35,
+	// Mark's sounds (2026-12-21): mallets, not horns. The lead: vibes, a
+	// glockenspiel doubling them an octave up; the section: vibes, its top
+	// doubled by the glockenspiel and its bottom by a marimba, staccato,
+	// rolling only held notes, ringing through a long reverb; a marimba
+	// doubling the bass on 1 and 3.
+	{bpm = 100, root = 293.66, swing = 0.56, chart_id = 1, lead = .Saw, lead_voice = 7, lead_decay = 1.8, lead_lvl = 0.9,
+		section_voice = 5, section_gain = 2, section_fx = 1, mallet_bass = true, clap_hand = 2, boing = -12,
+		bass = .Triangle, bass_decay = 0.22, bass_bite = 0.35,
 		stab_lvl = 1.5, pad_lvl = 0.8,
 		bongo = {3, 4, 5, 4, 3, 4, 4, 4, 3, 4, 5, 4, 3, 3, 4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 1, 2, 1, 2, 5, 1, 5, 4},
 		end_chord = {12, 7, 3, -24}}, // (D minor)
@@ -726,6 +732,10 @@ Music :: struct {
 	mar_f, mar_age, mar_env: f32, // the marimba doubling the bass
 	mar_pp:     [4]f32,
 	sec_pp:     [4][3][4]f32,
+	glk_f, glk_age, glk_env: f32, // a chart's glockenspiel line
+	glk_pp:     [4]f32,
+	mroll_f, mroll_wait, mroll_lvl: f32, // a chart's marimba roll
+	mroll_on:   bool,
 	sec_send:   f32, // the section's sample now, into its effect
 	sfx_comb:   [4][1500]f32, // its reverb...
 	sfx_ci:     [4]int,
@@ -1522,6 +1532,16 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		hold: f32 = m.stab_kind == 1 ? 0.05 : m.stab_kind == 2 ? 0.32 : m.stab_kind == 4 ? 1.15 : m.stab_kind == 5 ? 0 : 0.16
 		rate: f32 = m.stab_kind == 1 ? 24 : m.stab_kind == 2 ? 5 : m.stab_kind == 4 ? 3 : m.stab_kind == 5 ? (m.stab_rel ? 30 : 1.3) : 4
 		if t > hold do m.stab_env *= 1 - rate * dt
+	}
+	if m.glk_env > 0.001 {
+		m.glk_age += dt
+		xtop += mallet(sy, &m.glk_pp, 0, m.glk_f, m.glk_age, dt) * m.glk_env * 0.5
+		m.glk_env *= 1 - 0.8 * dt
+	}
+	if m.mroll_on && !m.ending {
+		// The roll: the marimba re-struck every 65 ms.
+		m.mroll_wait -= dt
+		if m.mroll_wait <= 0 do m.mar_f, m.mar_age, m.mar_env, m.mroll_wait = m.mroll_f, 0, m.mroll_lvl * 1.6, 0.065
 	}
 	if m.mar_env > 0.001 {
 		m.mar_age += dt
