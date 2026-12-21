@@ -246,19 +246,22 @@ section_voice :: proc(sy: ^Synth, tune: ^Song, k, t, dt: f32) -> f32 {
 			// Mallets (Mark's pick of a section): every note on the vibes, the
 			// top one doubled an octave up on the glockenspiel, the bottom one
 			// an octave down on the marimba, which rolls (re-strikes) a held note.
+			// Staccato (Mark): a hit is damped quickly; only a held note (a
+			// held stab, the big hit, a long line note) rolls, all three
+			// re-striking; the ring comes from the effect (section_fx).
 			if i == 4 do continue
 			top, bot := true, true
 			for g, j in m.stab_f do if g > 0 && j != i {
 				if g > f do top = false
 				if g < f do bot = false
 			}
-			x += mallet(sy, &m.sec_pp[i][0], 1, f, t, dt)
-			if top do x += 0.6 * mallet(sy, &m.sec_pp[i][1], 0, f * 2, t, dt)
-			if bot {
-				held := (m.stab_kind == 2 || m.stab_kind == 5 || m.stab_kind == 4) && t > 0.15
-				ta := held ? math.mod(t - 0.15, 0.075) : t
-				x += 0.9 * mallet(sy, &m.sec_pp[i][2], 2, f / 2, ta, dt) * (held ? 0.6 : 1)
-			}
+			held := (m.stab_kind == 2 || m.stab_kind == 4 || (m.stab_kind == 5 && !m.stab_rel)) && t > 0.15
+			ta := held ? math.mod(t - 0.15, 0.075) : t
+			damp: f32 = held ? 0.6 : math.exp(-max(0, t - 0.07) * 28)
+			y := mallet(sy, &m.sec_pp[i][0], 1, f, ta, dt)
+			if top do y += 0.6 * mallet(sy, &m.sec_pp[i][1], 0, f * 2, ta, dt)
+			if bot do y += 0.9 * mallet(sy, &m.sec_pp[i][2], 2, f / 2, ta, dt)
+			x += y * damp
 		case 4:
 			// An electric piano: a tine struck (FM, bright at the strike,
 			// mellowing), a bell-like ping on top.
@@ -272,4 +275,41 @@ section_voice :: proc(sy: ^Synth, tune: ^Song, k, t, dt: f32) -> f32 {
 	}
 	if tune.section_voice == 1 do x += noise(sy) * 0.6 * math.exp(-t * 400) // (the key click)
 	return x
+}
+
+// The section's effect (Song.section_fx): what it adds to the mix for this sample of the section's sound.
+section_fx :: proc(m: ^Music, tune: ^Song, x, step_len: f32) -> f32 {
+	switch tune.section_fx {
+	case 1:
+		// A long reverb (a hall): four combs, fed back hard and damped, into two allpasses.
+		COMB := [4]int{1116, 1188, 1277, 1356}
+		AP := [2]int{556, 441}
+		wet: f32
+		for k in 0 ..< 4 {
+			i := m.sfx_ci[k]
+			y := m.sfx_comb[k][i]
+			m.sfx_lp[k] = y * 0.55 + m.sfx_lp[k] * 0.45
+			m.sfx_comb[k][i] = x * 0.3 + m.sfx_lp[k] * 0.86
+			m.sfx_ci[k] = (i + 1) % COMB[k]
+			wet += y
+		}
+		for k in 0 ..< 2 {
+			i := m.sfx_ai[k]
+			b := m.sfx_ap[k][i]
+			m.sfx_ap[k][i] = wet + b * 0.5
+			m.sfx_ai[k] = (i + 1) % AP[k]
+			wet = b - wet
+		}
+		return wet * 0.55
+	case 2:
+		// An echo a beat late, fed back, each repeat duller.
+		n := min(int(2 * step_len * SYNTH_RATE), len(m.sfx_echo))
+		i := m.sfx_ei % n
+		y := m.sfx_echo[i]
+		m.sfx_ey += lp_k(2800) * (y - m.sfx_ey)
+		m.sfx_echo[i] = x + m.sfx_ey * 0.42
+		m.sfx_ei = (i + 1) % n
+		return m.sfx_ey * 0.7
+	}
+	return 0
 }

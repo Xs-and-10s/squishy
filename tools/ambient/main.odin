@@ -98,6 +98,12 @@ main :: proc() {
 		// The section on mallets (Mark's pick), over the blend; no blast.
 		bl.mallet_bass, bl.section_voice, bl.section_gain = true, 5, 2
 		write_wav(fmt.tprintf("%s/brass-mallet-section-full.wav", dir), render(t, bl, 96))
+		// Staccato, rolling only where it held (Mark), ringing through an effect.
+		for fx in 0 ..= 2 {
+			bl.section_fx = u8(fx)
+			write_wav(fmt.tprintf("%s/brass-staccato-fx%d.wav", dir, fx), render(t, bl, 96))
+		}
+		bl.section_fx = 0
 		if len(os.args) > 4 {
 			bl.stab_lvl = 0.0001
 			write_wav(fmt.tprintf("%s/nosection.wav", dir), render(t, bl, 96))
