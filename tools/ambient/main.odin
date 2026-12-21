@@ -80,6 +80,35 @@ main :: proc() {
 		return
 	}
 
+	if which == "brass" {
+		// Brass Attacks (RESERVE_SONGS[5]): the song, its bed alone (part
+		// A's: the bass ostinato, ride, bongos, kick, pad), and the layered
+		// handoff: two more loops of A up front on the bed alone, then the
+		// rest fades in over loop 3. (A loop: 6.4 s.)
+		BL :: 60.0 / 150 * 16
+		full := game.RESERVE_SONGS[5]
+		write_wav(fmt.tprintf("%s/brass-full.wav", dir), render(t, full, 74))
+		amb := full
+		amb.form = {{.A, 1}, {}, {}, {}, {}, {}}
+		amb.stem = 1
+		write_wav(fmt.tprintf("%s/brass-ambient.wav", dir), render(t, amb, 39))
+		long := full
+		long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 1}, {}}
+		bed := long; bed.stem = 1
+		rest := long; rest.stem = 2
+		a := render(t, bed, 87)
+		b := render(t, rest, 87)
+		for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * BL, BL)
+		write_wav(fmt.tprintf("%s/brass-ambient-into-full-layered.wav", dir), a)
+		// The swing, lighter (driving, nearly straight) and harder (triplets): A and B.
+		for sw in ([2]f32{0.55, 0.667}) {
+			v := full
+			v.swing = sw
+			write_wav(fmt.tprintf("%s/brass-swing-%.2f.wav", dir, sw), render(t, v, 39))
+		}
+		return
+	}
+
 	if which == "anthem" {
 		// Squish Anthem, developed (RESERVE_SONGS[4]): the song, the title
 		// candidate as it was (to compare), its bed alone (part A's: pad,
