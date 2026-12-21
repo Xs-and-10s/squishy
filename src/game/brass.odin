@@ -29,7 +29,8 @@ Section :: struct {
 	pad:      bool,      // the low reed pad (the chords)
 	double:   bool,      // a trumpet an octave over the sax (the echo voice)
 	congas:   u8,        // the song's conga pattern (Song.bongo): 1 soft, 2 loud (0: none)
-	glock:    [32]i8,    // a glockenspiel's own line, apart from the lead (R holds; CUT damps)
+	glock:    [32]i8,    // a glockenspiel's own line, apart from the lead (R holds; CUT damps)...
+	glock_lvl: f32,      // ...this loud (0: as usual; the leitmotif's hints are quieter)
 	mroll:    [32]i8,    // a marimba rolling this note, swelling across the section (R: on; CUT: stop)
 	boing:    u32,       // the goo boing (Squish Anthem's) on these steps
 	clap:     u32,       // hand claps (two people) on these steps
@@ -39,12 +40,6 @@ Section :: struct {
 chart_of :: proc(id: u8) -> []Section {
 	switch id {
 	case 1: return BRASS_CHART[:]
-	case 2: return BRASS_LEITMOTIF[:]
-	case 3: return BRASS_SQUISH_KIT[:]
-	case 4: return BRASS_PICARDY[:]
-	case 5: return BRASS_BASS_BREAK[:]
-	case 6: return BRASS_MARIMBA_ROLL[:]
-	case 7: return BRASS_ALL[:]
 	}
 	return nil
 }
@@ -116,7 +111,7 @@ chart_step :: proc(sy: ^Synth, tune: ^Song, s: int, step_len: f32) {
 	}
 	if sec.crash & (1 << u32(s)) != 0 do m.crash_env = 1
 	if n := sec.glock[s]; n == CUT do m.glk_env = min(m.glk_env, 0.03)
-	else if n != R do m.glk_f, m.glk_age, m.glk_env = semi(tune.root, n + sh), 0, 1
+	else if n != R do m.glk_f, m.glk_age, m.glk_env = semi(tune.root, n + sh), 0, sec.glock_lvl > 0 ? sec.glock_lvl : 1
 	if n := sec.mroll[s]; n == CUT do m.mroll_on = false
 	else if n != R do m.mroll_f, m.mroll_on, m.mroll_wait = semi(tune.root, n + sh), true, 0
 	if m.mroll_on do m.mroll_lvl = 0.25 + 0.75 * f32(s) / 31 // (swelling across the section)

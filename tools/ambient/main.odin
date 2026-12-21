@@ -85,17 +85,12 @@ main :: proc() {
 		// Brass Attacks (RESERVE_SONGS[5], a chart): once round and back into
 		// the blast, and its bed alone (the bass, kick, pad, ride, congas).
 		full := game.RESERVE_SONGS[5]
-		write_wav(fmt.tprintf("%s/brass-full.wav", dir), render(t, full, 100))
+		write_wav(fmt.tprintf("%s/brass-full.wav", dir), render(t, full, 92))
 		bed := full
 		bed.stem = 1
 		write_wav(fmt.tprintf("%s/brass-bed.wav", dir), render(t, bed, 100))
-		// Round 8 trials (each its own chart), on the baked sounds.
-		TRIALS := [7]cstring{"0-as-it-stands", "1-leitmotif", "2-squish-kit", "3-picardy", "4-bass-break", "5-marimba-roll", "6-all-five"}
-		for name, i in TRIALS {
-			x := full
-			x.chart_id = u8(i + 1)
-			write_wav(fmt.tprintf("%s/brass-%s.wav", dir, name), render(t, x, i == 4 || i == 6 ? 92 : 87))
-		}
+		// Twice round (the second lap, to hear the loop).
+		write_wav(fmt.tprintf("%s/brass-twice-round.wav", dir), render(t, full, 180))
 		return
 	}
 

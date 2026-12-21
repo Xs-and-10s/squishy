@@ -1541,7 +1541,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	if m.mroll_on && !m.ending {
 		// The roll: the marimba re-struck every 65 ms.
 		m.mroll_wait -= dt
-		if m.mroll_wait <= 0 do m.mar_f, m.mar_age, m.mar_env, m.mroll_wait = m.mroll_f, 0, m.mroll_lvl * 1.6, 0.065
+		if m.mroll_wait <= 0 do m.mar_f, m.mar_age, m.mar_env, m.mroll_wait = m.mroll_f, 0, m.mroll_lvl * 2.2, 0.065 // (Mark: a little more present)
 	}
 	if m.mar_env > 0.001 {
 		m.mar_age += dt
