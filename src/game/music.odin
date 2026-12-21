@@ -18,7 +18,7 @@ R :: 99 // a rest
 // A song's form (Mark, 2026-12-13: a 2-bar loop gets old): parts of a few
 // loops each, round and round. A: the tune. B: with its harmony. C: the
 // tune much quieter, alone (a breather before A comes back).
-Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, D, E, Blast, Riff, Scramble} // (Blast, Riff, Scramble: an intro (Brass Attacks): the horns alone (x_stab), the bass alone, the bass and congas); (D: the tune turned into another mode on the same root (turn), with B's harmony, for part of its run (turn_from .. turn_to)); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
+Part :: enum u8 {A, B, Bp, Bpp, C, Cp, Cpp, D, E} // (D: the tune turned into another mode on the same root (turn), with B's harmony, for part of its run (turn_from .. turn_to)); (Bp: B', part B in another key; Bpp: B'', another again; Cp: C', part C in B'''s key, with B's harmony; Cpp: C'', C' whose last two arpeggios step down a half step each, home)
 
 // A creature's rhythm: these hits (R: none) round a cycle this many sixteenths long.
 Cycle :: struct {
@@ -49,8 +49,7 @@ Song :: struct {
 	bass_line:  [32]i8,
 	b_bass:     [32]i8, // parts B, B' and B'': a bass line of their own (if set; a variation as the song builds)
 	harmony:    [32]i8, // part B's second voice (a soft sine; a pan's ring if the lead's a pan)
-	form:       [8]Form_Part, // (all zero: plain A, looped)
-	form_restart: u8,  // round the form, back to this part (0: the top; past an intro)
+	form:       [6]Form_Part, // (all zero: plain A, looped)
 	b_shift:    i8,  // part B: the tune and bass up this many semitones (a key change)
 	b_echo:     i8,  // part B: an echo voice plays the tune this many semitones off (0: none)...
 	b_echo_lag: i8,  // ...this many sixteenths late
@@ -192,38 +191,15 @@ Song :: struct {
 	b_echo_lvl: f32,      // part B's echo (b_echo_from) this loud of its usual (0: as usual)
 	fill_later: bool,     // the fill only from the second time round (not the first A)
 	b2_bright:  bool,     // the B after the bridge: the lead thins and opens like bp_bright (the peak)
-	// Brass Attacks (2026-12-21, a big-band nod): its steps are eighths (a loop: 4 bars), swung.
+	// Brass Attacks (2026-12-21; brass.odin): a chart song, its steps eighths (a loop: 4 bars), swung.
 	swing:      f32,      // each pair of steps' second one starts this far through the pair (0: straight; 0.667: triplets)
-	scoop:      f32,      // the lead bends up into each note from this many semitones under (a sax's scoop)
-	harm_lead:  bool,     // the harmony on the lead's wave, filtered like it (a section, not a sine)
-	alt_harm:   [32]i8,   // the harmony under alt_melody's loops (if set)
-	stab:       [32]u8,   // brass stabs (a section of detuned saws and pulses, a filter that blats open): 1 short, 2 held, 3 falling off...
-	stab_chord: [4][4]i8, // ...these chords, one a bar (4 bars a loop)...
-	e_stab:     [32]u8,   // ...and the bridge's (part E), its chords, its second loop's chords
-	e_stab_chord:  [4][4]i8,
-	e_stab_chord2: [4][4]i8,
-	stab_off:   bit_set[Part], // no stabs in these parts (nor the quiet C parts), but always in the stop
-	stab_lvl:   f32,      // (0: as usual)
-	stab_snare: bool,     // the drummer catches every stab (the old clap, a snare)
-	ride:       bool,     // a swung ride (ding, ding-a ding) and a hi-hat chick on 2 and 4, in the bed
-	bongo:      [32]u8,   // bongos in the bed: 1 high, 2 low, 3 a conga...
-	bongo_lvl:  f32,
-	bongo_loud: bit_set[Part], // ...louder in these parts (a break)
-	x_stab:     [32]u8,   // the Blast (an intro): its stabs (4: a long blast that shakes and falls off, with a crash and thunder)...
-	x_stab_chord: [4][4]i8,
-	x_bass:     [32]i8,   // ...and its bass, answering
-	lead_off:   bit_set[Part], // no tune in these parts
-	pad_off:    bit_set[Part], // no pad in these parts
-	ride_off:   bit_set[Part], // no ride in these parts
-	bongo_off:  bit_set[Part], // no bongos or congas in these parts
-	bass_up:    bit_set[Part], // the bass louder in these parts (it leads, alone)...
-	bass_down:  bit_set[Part], // ...and a touch softer in these (it follows, the room crowded)
+	stab_lvl:   f32,      // the section (stabs and lines; 0: as usual)
+	bongo:      [32]u8,   // the conga pattern a chart's sections call on: 1 high bongo, 2 low bongo, 3 low conga, 4 high conga, 5 a slap
 	bass_bite:  f32,      // a dulled square under the bass's triangle, this much (it cuts through on a phone)
-	lead_voice: u8,       // the lead as an instrument, not a chip wave: 1 a tenor sax, 2 a muted (Harmon) trumpet, 3 an FM reed, 4 a glockenspiel, 5 a vibraphone, 6 a marimba, 7 vibes doubled an octave up by a glockenspiel (0: the plain wave)
-	mallet_bass: bool,
-	section_voice: u8,    // the stabs, the blast and the brass lines on another instrument: 1 an organ, 2 strings, 3 a clavinet, 4 an electric piano, 5 mallets (vibes, the top doubled by a glockenspiel, the bottom by a marimba that rolls held notes) (0: the brass)
-	section_gain: f32,
-	section_fx: u8,       // the section rings through an effect: 1 a long reverb, 2 an echo a beat late (0: dry)    // (previews: its level, 0: as usual)    // a marimba doubles the bass on 1 and 3, an octave up (charts)
+	lead_voice: u8,       // the lead as a mallet instrument, not a chip wave: 1 a glockenspiel (an octave up), 2 a vibraphone, 3 a marimba, 4 vibes doubled an octave up by a glockenspiel (0: the plain wave)
+	mallet_bass: bool,    // a marimba doubles the bass on 1 and 3, an octave up (charts)
+	section_gain: f32,    // the mallet section's level (0: as usual)
+	section_verb: bool,   // the mallet section rings through its own long reverb
 	chart_id:   u8,       // a chart (brass.odin: chart_of): the song plays its sections in order, one a loop, round and round, instead of a form (0: none)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -247,7 +223,7 @@ TUNES := [Zone]Song {
 		// first F# back rings on. From the lift, octave-up bells on the
 		// half-bar notes, through the next B; the last (a G) rings out over
 		// the quiet C.
-		form = {{.A, 2}, {.B, 2}, {.D, 2}, {.B, 2}, {.C, 4}, {}, {}, {}}, c_lead = 0.3,
+		form = {{.A, 2}, {.B, 2}, {.D, 2}, {.B, 2}, {.C, 4}, {}}, c_lead = 0.3,
 		turn = {4 = -1, 6 = -1, 11 = -1}, turn_from = 16, turn_to = 48,
 		lift_ring = 6, lift_ring_s = 2, lift_echo = 12, lift_bells = true, lift_land = 4, land_early = true,
 		// The dip's harmony (Mark's pick 2026-12-19): the turned thirds, but
@@ -288,7 +264,7 @@ TUNES := [Zone]Song {
 		// round 8: C cut to one loop; B' brighter, the lead a thin open
 		// pulse, the peak; B and B' close the second time round, bar 2
 		// landing on D over Dm, not E over Am.)
-		form = {{.A, 2}, {.B, 2}, {.E, 2}, {.Bp, 2}, {.C, 1}, {}, {}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3, bp_shift = 3, stop = true, bp_bright = true,
+		form = {{.A, 2}, {.B, 2}, {.E, 2}, {.Bp, 2}, {.C, 1}, {}}, b_shift = 2, b_echo = 12, b_echo_lag = 3, bp_shift = 3, stop = true, bp_bright = true,
 		close_in = {.B, .Bp},
 		// The kick (Mark, round 10): on the beats where the tune needs room
 		// (A, the bridge), on 1, the and of 2, 3 and the and of 4 where the
@@ -318,7 +294,7 @@ TUNES := [Zone]Song {
 		// soca kick on every beat and a tenor pan's rolled counter-melody
 		// (G Ab G Eb | D F). E: a bridge in Eb major, its own tune, bass and
 		// strums (Eb Ab | Bb Eb). B': B up a fourth (F minor), still lifted.
-		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}, {}, {}}, c_harm = 0.5, bp_shift = 5,
+		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, c_harm = 0.5, bp_shift = 5,
 		comp = {{-9, -5, -2}, {-7, -4, 0}, {-9, -5, -2}, {-10, -7, -2}}, b_kick = true, b_lift = 2,
 		counter = {19, R, R, R, R, R, R, R, 20, R, R, R, R, R, 19, R, 15, R, R, R, R, R, R, R, 14, R, R, R, 17, R, R, R},
 		e_melody = {7, R, R, 10, R, 12, 10, R, 8, R, 12, 10, R, 8, R, 7, 5, R, R, 10, R, 14, R, 12, 10, R, R, 7, R, R, 3, R},
@@ -345,7 +321,7 @@ TUNES := [Zone]Song {
 		// C' the half-time breakdown a whole step up (B''s key) with the
 		// arpeggio, C'' the same but its last two arpeggios step down a half
 		// step each (+2, +1, home): a chromatic slide back into A.
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.Cp, 1}, {.Cpp, 1}, {}, {}, {}}, bp_shift = 1, bpp_shift = 2, c_half = true, c_boom = true,
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.Cp, 1}, {.Cpp, 1}, {}}, bp_shift = 1, bpp_shift = 2, c_half = true, c_boom = true,
 		// (the fall: F#3 E3 D3 C#3 | B2 A2 G2 F#2, then E2 as A comes round; C''s last note is written a step low for its slide)
 		c_bass = {-12, -14, -16, -17}, c_bass2 = {-19, -21, -23, -23},
 		clank = 1 << 4 | 1 << 12, clank_ghost = 1 << 10, piston = 1 << 2 | 1 << 6 | 1 << 10 | 1 << 14, clank_off = {.A}, bass_grit = true,
@@ -402,7 +378,7 @@ RESERVE_SONGS := [?]Song {
 		e_bass2 = {-21, R, R, R, R, R, -14, R, -28, R, R, R, R, R, -21, R, -26, R, R, R, R, R, -19, R, -29, R, R, R, -22, R, -17, R},
 		e_pad = {{-5, -2, 2}, {}, {-12, -9, -2}, {}, {-10, -7, 0}, {}, {-17, -13, -7}, {-12, -9, -5}}, // (Cmaj7, Fadd9, Gadd9, E7 then Fmaj7)
 		e_ripple = {15, 22, 27, 31, 27, 22, 19, 22, 8, 15, 20, 24, 20, 15, 12, 15, 10, 17, 22, 26, 22, 17, 14, 17, 7, 14, 19, 23, 19, 14, 11, 14},
-		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}, {}, {}}, c_lead = 0.4,
+		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}, c_lead = 0.4,
 		c_answer = {R, R, R, R, R, R, R, R, R, R, R, R, 19, R, 15, R, R, R, R, R, R, R, R, R, R, R, 14, R, R, R, 10, R}, c_answer_lvl = 0.6,
 		c_resolve = 12, lift_land = 4},
 	// "Lantern", developed (Mark, 2026-12-20, first draft): for tense moments
@@ -458,7 +434,7 @@ RESERVE_SONGS := [?]Song {
 		tick_fast = {.E, .Bp}, tick_freeze = true, tick_lvl = 2.5,
 		sing2 = {R, R, R, R, R, R, R, R, R, -2, R, -4, R, R, R, R, R, R, R, R, R, R, R, R, R, -7, R, -4, R, -5, R, R},
 		sing2_alt = {R, R, R, R, R, R, R, R, R, R, -2, R, 0, R, -2, R, R, R, R, R, R, R, R, R, R, R, 2, R, 3, R, 2, R},
-		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}, {}, {}}, bp_shift = 2, c_lead = 0.25},
+		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, bp_shift = 2, c_lead = 0.25},
 	// "Squish Anthem", developed (Mark, 2026-12-20, first draft; the title
 	// candidate, TITLE_SONGS[5], stays as it was). C major over C - Ab - F - G,
 	// built on its own bed (a pad, the bouncy bass, bells walking down E Eb C D,
@@ -505,23 +481,23 @@ RESERVE_SONGS := [?]Song {
 		close_bass = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -29, R, -17, R, -24, R, -12, R, -24, R, -17, -25},
 		close_harm = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -1, R, R, R, -5, R, R, R, R, R, R, R},
 		close_pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {-13, -10, -5}, {-12, -8, -5}, {}},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
 		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
-	// "Brass Attacks" (Mark, 2026-12-21, draft 3: "carbon into a diamond"):
-	// a wink at big-band TV jazz in chip clothes, its own tune, at 200 bpm.
-	// It plays a chart (brass_chart.odin), not a form: the blast, the bass
-	// alone, the congas, the head, the chase (sax and brass trading 4s, 2s,
-	// 1s, half bars, a key higher each time), the clash, the bridge, the
-	// breakdown and fill, the shout, and back to the blast. One idea runs
-	// through it: the motif Eb D Ab (a b9 falling to the root, then a
-	// tritone down), from the blast's top line to the hook to the shout.
-	// Mark's sounds (2026-12-21): mallets, not horns. The lead: vibes, a
-	// glockenspiel doubling them an octave up; the section: vibes, its top
-	// doubled by the glockenspiel and its bottom by a marimba, staccato,
-	// rolling only held notes, ringing through a long reverb; a marimba
-	// doubling the bass on 1 and 3.
-	{bpm = 100, root = 293.66, swing = 0.56, chart_id = 1, lead = .Saw, lead_voice = 7, lead_decay = 1.8, lead_lvl = 0.9,
-		section_voice = 5, section_gain = 2, section_fx = 1, verb = 0.12, mallet_bass = true, clap_hand = 2, boing = -12,
+	// "Brass Attacks" (Mark, 2026-12-21): a wink at big-band TV jazz, its own
+	// tune, at 200 bpm in D dorian, swung. It plays a chart (brass.odin,
+	// brass_chart.odin), not a form, an 86 s lap: the bass alone, the
+	// congas, the head (answered, then with the section's lines, a walking
+	// bass), the chase (trading 4s, 2s, 1s), the clash, a bass break, the
+	// bridge (hushed), the breakdown (the Squish Anthem hook on the glock),
+	// a fill, the shout (claps) and a turnaround back to the bass. Every
+	// second lap the head's roles turn round and the shout ends on D major (a
+	// Picardy turn). One idea runs through it: the motif Eb D Ab (a b9
+	// falling to the root, then a tritone down). The band is mallets (Mark):
+	// vibes and a glockenspiel lead; a staccato vibes, glock and marimba
+	// section ringing through a long reverb; a marimba doubling the bass on
+	// 1 and 3; a little room on the whole band.
+	{bpm = 100, root = 293.66, swing = 0.56, chart_id = 1, lead = .Saw, lead_voice = 4, lead_decay = 1.8, lead_lvl = 0.9,
+		section_gain = 2, section_verb = true, verb = 0.12, mallet_bass = true, clap_hand = 2, boing = -12,
 		bass = .Triangle, bass_decay = 0.22, bass_bite = 0.35,
 		stab_lvl = 1.5, pad_lvl = 0.8,
 		bongo = {3, 4, 5, 4, 3, 4, 4, 4, 3, 4, 5, 4, 3, 3, 4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 1, 2, 1, 2, 5, 1, 5, 4},
@@ -549,7 +525,7 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
 		bass_line = {-24, R, -24, -12, R, -24, -12, R, -24, R, -24, -12, R, -24, -14, -12, -28, R, -28, -16, R, -28, -16, R, -26, R, -26, -14, R, -26, -25, R},
 		harmony = {-5, R, R, R, R, R, -6, -5, 0, R, R, R, -2, R, R, R, -4, R, R, R, R, R, -6, -4, -9, R, R, R, -11, R, -12, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}, {}, {}}, b_echo = 7, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true,
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 7, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true,
 		// Tapped: a C major chord (D's flat seventh, and the Meadow's key: a
 		// pivot that opens the door to Dew) rings out with far thunder.
 		end_chord = {10, 5, 2, -26}},
@@ -563,7 +539,7 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		melody = {0, R, 0, R, 12, R, 11, 7, 8, R, 7, R, 3, R, 2, R, 0, R, 0, R, 12, R, 11, 7, 8, R, 11, R, 14, R, 12, R},
 		bass_line = {-24, R, -12, R, -24, R, -12, R, -24, R, -12, R, -24, R, -12, R, -28, R, -16, R, -28, R, -16, R, -29, R, -17, R, -29, R, -17, R},
 		harmony = {-9, R, R, R, -5, R, R, R, -4, R, R, R, -5, R, R, R, -4, R, R, R, -9, R, R, R, -1, R, R, R, -5, R, R, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 3, c_lead = 0.35, c_half = true, c_boom = true},
 	// 2 "Undertow": D, a rising tritone hook (D - G# - A) and a flat
 	// second (Eb) at the turn: the deep end. Bright triangle lead, a
 	// syncopated bass. B: an eerie echo a fifth up; C: the lead faint.
@@ -571,7 +547,7 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		melody = {0, R, R, 6, 7, R, R, R, 12, R, 10, R, 7, R, 6, R, 0, R, R, 6, 7, R, R, R, 3, R, 5, R, 1, R, R, R},
 		bass_line = {-24, R, R, -24, R, R, -12, R, -24, R, R, -24, R, R, -14, -12, -28, R, R, -28, R, R, -16, R, -26, R, R, -26, R, R, -25, R},
 		harmony = {-5, R, R, R, R, R, R, R, -2, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -5, R, R, R, -11, R, R, R},
-		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}, {}, {}}, b_echo = 7, b_echo_lag = 3, c_lead = 0.3},
+		form = {{.A, 4}, {.B, 4}, {.C, 2}, {}, {}, {}}, b_echo = 7, b_echo_lag = 3, c_lead = 0.3},
 	// 3 "Goo Rush": G minor-mixolydian, a racing anthem over G - F - Eb - D
 	// with sixteenth octave bass (the adrenaline). B: parallel fourths
 	// (old and strange) and an echo; B': up a whole step; C: half time.
@@ -579,7 +555,7 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		melody = {0, R, 0, R, 7, R, R, 5, R, 7, R, 10, R, 12, R, R, 12, R, 10, R, 7, R, R, 5, R, 3, R, 5, 7, R, R, R},
 		bass_line = {-24, -12, -24, -12, -24, -12, -24, -12, -26, -14, -26, -14, -26, -14, -26, -14, -28, -16, -28, -16, -28, -16, -28, -16, -29, -17, -29, -17, -29, -17, -27, -25},
 		harmony = {-5, R, -5, R, 2, R, R, 0, R, 2, R, 5, R, 7, R, R, 7, R, 5, R, 2, R, R, 0, R, -2, R, 0, 2, R, R, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 1}, {}, {}, {}, {}}, b_echo = 12, b_echo_lag = 2, bp_shift = 2, c_lead = 0.5, c_half = true, c_boom = true},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 1}, {}, {}}, b_echo = 12, b_echo_lag = 2, bp_shift = 2, c_lead = 0.5, c_half = true, c_boom = true},
 	// 4 "Lantern": E minor, a music-box arpeggio that never stops (the
 	// hook is the pattern itself) over Em - C - Am - B7; the D# in B7 is the
 	// mystery. B: a slow sine tune rises over it; B': a whole step up; C:
@@ -588,7 +564,7 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		melody = {0, 7, 12, 15, 14, 12, 7, 12, -4, 3, 8, 12, 15, 12, 8, 3, 5, 12, 17, 20, 19, 17, 12, 8, 7, 11, 14, 17, 19, 17, 14, 11},
 		bass_line = {-24, R, R, R, R, R, -24, R, -28, R, R, R, R, R, -28, R, -19, R, R, R, R, R, -19, R, -17, R, R, R, -17, R, -13, R},
 		harmony = {7, R, R, R, R, R, R, R, 8, R, R, R, R, R, 7, R, 5, R, R, R, R, R, R, R, -1, R, R, R, 2, R, R, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}, {}, {}}, bp_shift = 2, c_lead = 0.25, c_harm = 1},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, bp_shift = 2, c_lead = 0.25, c_harm = 1},
 	// 5 "Squish Anthem": C major with a sly chromatic turn (G#, D#) over
 	// C - Ab - F - G: bright and cheeky, a mascot's tune. B: an echo an
 	// octave up and chord tones; B': up a fourth, to F (the IV: a lift
@@ -599,7 +575,7 @@ TITLE_SONGS := [len(TITLE_NAMES)]Song {
 		melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, R, 0, R, 2, R, 3, R, 4, R, 7, R, R},
 		bass_line = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -31, R, -19, -31, -29, R, -17, R, -29, R, -17, -25},
 		harmony = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -3, R, R, R, -1, R, R, R, 2, R, R, R},
-		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.C, 2}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
 		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
 }
 
@@ -709,42 +685,34 @@ Music :: struct {
 	bub_base:   f32, // Hz: the cluster's pitch (0: at random)
 	swamp_ph:   f32, // the swamp bed's slow cicada swell
 	boing_t, boing_f, boing_ph, boing_env: f32,
-	stab_f:     [4]f32,
-	stab_ph:    [4][2]f32,
-	blast_ph:   [5][3]f32, // the blast's section: three saws a note, and the bottom an octave down
+	stab_f:     [4]f32, // the section's notes (a chart's stab chord, or a line's block chord)
 	stab_env, stab_g, stab_t, stab_y, stab_z: f32,
 	stab_kind:  u8,
 	ride_env, ride_y, chick_env, chick_y: f32,
 	ride_ph:    [3]f32,
 	bng_f, bng_ph, bng_env, bng_g: f32,
 	bng_slap:   bool,
-	harm_y:     f32,
 	crash_env, crash_y: f32,
 	bass_y, bass_lvl: f32,
 	pad_mute:   bool,
 	snare_env, snare_y, snare_z, snare_ph, snare_lvl: f32,
 	roll_wait:  f32,  // s to the roll's second hit (0: none)...
 	roll_lvl:   f32,  // ...this loud
-	stab_rel:   bool, // the brass line's note let go (a cut)
-	lead_sv:    [3][2]f32, // the lead's formant filters (low, band)
-	lead_pw, lead_mph: f32, // the sax's pulse width wobble; the FM reed's modulator
+	stab_rel:   bool, // the section line's note let go (a cut)
 	lead_pp, lead_pp2: [4]f32, // the mallets' partials (2: the doubling glockenspiel)
 	mar_f, mar_age, mar_env: f32, // the marimba doubling the bass
 	mar_pp:     [4]f32,
-	sec_pp:     [4][3][4]f32,
+	sec_pp:     [4][3][4]f32, // the mallet section: each note's vibes, glockenspiel and marimba partials
 	glk_f, glk_age, glk_env: f32, // a chart's glockenspiel line
 	glk_pp:     [4]f32,
 	mroll_f, mroll_wait, mroll_lvl: f32, // a chart's marimba roll
 	mroll_on:   bool,
 	sec_send:   f32, // the section's sample now, into its effect
-	sfx_comb:   [4][1500]f32, // its reverb...
+	sfx_comb:   [4][1500]f32, // its reverb (section_verb)
 	sfx_ci:     [4]int,
 	sfx_lp:     [4]f32,
 	sfx_ap:     [2][620]f32,
 	sfx_ai:     [2]int,
-	sfx_echo:   [24000]f32, // ...or its echo (a beat long, up to 0.5 s)
-	sfx_ei:     int,
-	sfx_ey:     f32, // the mallet section: a note's vibes, glockenspiel and marimba partials
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -834,7 +802,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.loop = 0
 					m.part += 1
 					if m.part >= len(tune.form) || tune.form[m.part].loops == 0 {
-						m.part = int(tune.form_restart)
+						m.part = 0
 						m.pass += 1
 					}
 				}
@@ -892,7 +860,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if m.stopped {
 			} else if part == .C && tune.c_arp != {} {
 				if n := tune.c_arp[s]; n != R do m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
-			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : glim && tune.b2_harm_q != {} && (tune.alt_melody == {} || m.loop % 2 == 0) ? tune.b2_harm_q[s] : glim && tune.b2_harm != {} ? tune.b2_harm[s] : tune.alt_harm != {} && tune.alt_melody != {} && part not_in tune.alt_off && m.loop % 2 == 1 ? tune.alt_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) && !(ep && tune.e_harm_off) {
+			} else if n := closing ? tune.close_harm[s] : e2 ? tune.e_harm2[s] : ep ? tune.e_harm[s] : turned && tune.turn_harm != {} ? tune.turn_harm[s] : glim && tune.b2_harm_q != {} && (tune.alt_melody == {} || m.loop % 2 == 0) ? tune.b2_harm_q[s] : glim && tune.b2_harm != {} ? tune.b2_harm[s] : tn(tune, tune.harmony[s], turned); n != R && (b || part == .Cp || part == .Cpp || (part == .C && tune.c_harm > 0)) && !(ep && tune.e_harm_off) {
 				m.harm_f, m.harm_env = semi(tune.root, n + shift), 1
 			}
 			mel := part == .Bp && tune.bp_melody != {} ? &tune.bp_melody : &tune.melody
@@ -929,7 +897,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					if tune.b_echo_from > 0 && part == .B do m.echo_lvl, m.landing = (after_e ? 0.85 : 0.6 + 0.25 * f32(m.loop - int(tune.b_echo_from))) * (tune.b_echo_lvl > 0 ? tune.b_echo_lvl : 1), false
 				}
 			}
-			if n := tn(tune, mel[s], turned); n != R && (part not_in tune.lead_off || m.stopped) {
+			if n := tn(tune, mel[s], turned); n != R {
 				if part == .D && !turned && !m.rang && tune.lift_ring_s > 0 && tune.turn_to > 0 && m.loop * 32 + s >= int(tune.turn_to) && ((int(n) % 12) + 12) % 12 == int(tune.lift_ring) {
 					// The lift's note, let ring on its own voice (the lead
 					// moves on over it).
@@ -946,30 +914,6 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ring_f, m.ring_env, m.ring_lvl = semi(tune.root, tune.fill[s] + shift), 1, tune.fill_lvl
 			}
 			if tune.clap && (tune.clap_in == {} || part in tune.clap_in) && s % 8 == 4 && !m.stopped do m.clap_env, m.clap_t = 1, 0
-			xp := part == .Blast && tune.x_stab != {}
-			if st := xp ? &tune.x_stab : ep && tune.e_stab != {} ? &tune.e_stab : &tune.stab; st[s] != 0 && (m.stopped || xp || (!cc && part not_in tune.stab_off)) {
-				// The brass: a stab (the section hits the chord).
-				ch := xp ? tune.x_stab_chord[s / 8] : ep ? (e2 && tune.e_stab_chord2 != {} ? tune.e_stab_chord2 : tune.e_stab_chord)[s / 8] : tune.stab_chord[s / 8]
-				if st[s] == 4 do m.crash_env, m.boom_env = 1, 1
-				for n, i in ch do m.stab_f[i] = n == R ? 0 : semi(tune.root, n + shift)
-				m.stab_env, m.stab_t, m.stab_kind = 1, 0, st[s]
-				if tune.stab_snare do m.clap_env, m.clap_t = 1, 0
-			}
-			m.pad_mute = part in tune.pad_off
-			m.bass_lvl = part in tune.bass_up ? 1.35 : part in tune.bass_down ? 0.88 : 1
-			if tune.ride && !m.stopped && part not_in tune.ride_off {
-				// Ding, ding-a ding: the ride on the beats and the swung skip
-				// notes, the hat's foot on 2 and 4.
-				RIDE := [8]f32{0.75, 0, 1, 0.5, 0.75, 0, 1, 0.5}
-				if r := RIDE[s % 8]; r > 0 do m.ride_env = r
-				if s % 4 == 2 do m.chick_env = 1
-			}
-			if tune.bongo[s] != 0 && !m.stopped && part not_in tune.bongo_off {
-				BONGO := [6]f32{0, 640, 430, 215, 330, 300} // (high and low bongo; low and high conga; a slap)
-				m.bng_f, m.bng_env = BONGO[min(tune.bongo[s], 5)], part in tune.bongo_loud ? 1 : 0.55
-				m.bng_slap = tune.bongo[s] == 5
-				if m.bng_g < 0.05 do m.bng_ph = 0
-			}
 			if tune.comp != {} && lift {
 				if s % 4 == 2 || s % 8 == 7 {
 					for n, i in (ep ? tune.e_comp : tune.comp)[s / 8] do m.comp_f[i] = semi(tune.root, n + shift)
@@ -983,7 +927,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.ctr_roll = 2 * d - 1
 				m.sub = int(m.clock / (step_len / 2)) % 64
 			} else if !lift do m.ctr_roll = 0
-			if ch := closing && tune.close_pad != {} ? tune.close_pad[s / 4] : glim && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : e2 && tune.e_pad2 != {} ? tune.e_pad2[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} && !m.pad_mute {
+			if ch := closing && tune.close_pad != {} ? tune.close_pad[s / 4] : glim && tune.b2_pad[s / 4] != {} ? tune.b2_pad[s / 4] : e2 && tune.e_pad2 != {} ? tune.e_pad2[s / 4] : ep && tune.e_pad != {} ? tune.e_pad[s / 4] : tune.pad[s / 4]; tune.pad != {} && s % 4 == 0 && ch != {} {
 				// The pad: a new chord swells in on its own bank.
 				f: [3]f32
 				for n, i in ch do f[i] = n == R ? 0 : semi(tune.root, n + shift)
@@ -1035,8 +979,6 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if wk != {} {
 				// The bass walks into the next part (in the stop too).
 				if n := wk[s - 28]; n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
-			} else if part == .Blast && tune.x_bass != {} {
-				if n := tune.x_bass[s]; n != R do m.bass_f, m.bass_env = semi(tune.root, n), 1
 			} else if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
 				// bass line's passing G# held there sounded major, Mark).
@@ -1131,15 +1073,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			d := clamp((m.lead_age - tune.vib_delay) / max(tune.vib_ramp, 0.01), 0, 1)
 			f *= math.pow(2, tune.vib * d * math.sin(math.TAU * m.vib_ph) / 12)
 		}
-		if tune.scoop > 0 {
-			// The scoop: up into the note from under it.
-			if tune.vib <= 0 do m.lead_age += dt
-			f *= math.pow(2, -tune.scoop * max(0, 1 - m.lead_age / 0.07) / 12)
-		}
 		m.lead_ph += f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
 		x := osc(tune.lead, m.lead_ph, sy)
-		if tune.lead_voice != 0 && tune.vib <= 0 && tune.scoop <= 0 do m.lead_age += dt // (the note's age: the voices' envelopes)
+		if tune.lead_voice != 0 && tune.vib <= 0 do m.lead_age += dt // (the note's age: the voices' envelopes)
 		if tune.lead_voice != 0 do x = lead_voice(sy, tune, f, dt)
 		if m.bright do x = m.lead_ph < 0.25 ? 1 : -1
 		if tune.pan {
@@ -1164,10 +1101,6 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.harm_ph -= math.floor(m.harm_ph)
 		m.harm_g += (m.harm_env - m.harm_g) * lp_k(NOTE_EDGE)
 		x := math.sin(math.TAU * m.harm_ph)
-		if tune.harm_lead {
-			m.harm_y += lp_k(tune.lead_lp > 0 ? tune.lead_lp : 2000) * (osc(tune.lead, m.harm_ph, sy) * 0.8 - m.harm_y)
-			x = m.harm_y
-		}
 		if tune.pan {
 			e := m.harm_env
 			x += 0.5 * math.sin(math.TAU * m.harm_ph * 2) * e * e + 0.3 * math.sin(math.TAU * m.harm_ph * 3) * e * e * e
@@ -1474,55 +1407,16 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.sing2_env *= 1 - dt / max(tune.sing_decay, 0.01) * 2.5
 	}
 	if m.stab_env > 0.001 {
-		// A brass stab: per note a saw and a narrow pulse, detuned, lipped up
-		// into pitch; a filter that blats open on the hit and darkens as it
-		// fades; a fall-off slides down after its hold.
+		// The section (a chart's stabs and lines), on mallets: 1 a short hit,
+		// 2 held, 3 a short hit held a little longer, 4 the big hit (it drops
+		// back and swells again), 5 a line's note (held till let go).
 		m.stab_t += dt
 		t := m.stab_t
-		bend := -0.7 * max(0, 1 - t / 0.035)
-		if m.stab_kind == 3 && t > 0.16 do bend -= 7 * min((t - 0.16) * (t - 0.16) / 0.12, 1)
 		swell: f32 = 1
-		if m.stab_kind == 4 {
-			// The blast (Mark: less chip): a big section, not a chip stab. It
-			// rips up into the chord from a fourth under, hits (forte), drops
-			// back (piano) and swells again with a slow, wide vibrato, then
-			// falls off a cliff.
-			bend = -5 * max(0, 1 - t / 0.09) * max(0, 1 - t / 0.09)
-			if t > 0.35 do bend += 0.3 * math.sin(math.TAU * 5.4 * t) * min((t - 0.35) / 0.3, 1)
-			if t > 1.15 do bend -= 9 * min((t - 1.15) * (t - 1.15) / 0.15, 1)
-			swell = t < 0.1 ? 1 : t < 0.25 ? 1 - 0.45 * (t - 0.1) / 0.15 : min(0.55 + 0.45 * (t - 0.25) / 0.7, 1)
-		}
-		if tune.section_voice == 1 || tune.section_voice >= 3 do bend = 0 // (keys don't bend)
-		k := math.pow(2, bend / 12)
-		x: f32
-		if tune.section_voice != 0 {
-			x = section_voice(sy, tune, k, t, dt)
-		} else if m.stab_kind == 4 {
-			lo: f32 = 1e9
-			for f in m.stab_f do if f > 0 do lo = min(lo, f)
-			DET := [3]f32{0.993, 1, 1.0068}
-			for i in 0 ..< 5 {
-				f := i < 4 ? m.stab_f[i] : lo / 2
-				if f == 0 || f >= 1e9 do continue
-				for d in 0 ..< 3 {
-					m.blast_ph[i][d] += f * k * DET[d] * dt
-					m.blast_ph[i][d] -= math.floor(m.blast_ph[i][d])
-					x += (2 * m.blast_ph[i][d] - 1) * (i < 4 ? 0.62 : 0.8)
-				}
-			}
-			x = math.tanh(0.5 * x) * 2.2 // (pushed a little: brass edge)
-		} else do for f, i in m.stab_f {
-			if f == 0 do continue
-			for d in 0 ..< 2 {
-				m.stab_ph[i][d] += f * k * (d == 0 ? 0.9965 : 1.0035) * dt
-				m.stab_ph[i][d] -= math.floor(m.stab_ph[i][d])
-				x += d == 0 ? 2 * m.stab_ph[i][d] - 1 : (m.stab_ph[i][d] < 0.3 ? 0.8 : -0.8)
-			}
-		}
+		if m.stab_kind == 4 do swell = t < 0.1 ? 1 : t < 0.25 ? 1 - 0.45 * (t - 0.1) / 0.15 : min(0.55 + 0.45 * (t - 0.25) / 0.7, 1)
+		x := section_voice(sy, t, dt)
 		e := m.stab_env
-		cut := 450 + 2600 * e * e + 3200 * math.exp(-28 * t)
-		if m.stab_kind == 4 do cut = 500 + 3800 * swell * swell * e // (the tone opens and closes with the swell)
-		if tune.section_voice != 0 do cut = 9000
+		cut: f32 = 9000
 		m.stab_y += lp_k(cut) * (x - m.stab_y)
 		m.stab_z += lp_k(cut) * (m.stab_y - m.stab_z)
 		m.stab_g += (e * swell * min(t / 0.008, 1) - m.stab_g) * lp_k(NOTE_EDGE)
@@ -1548,8 +1442,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		xbed += mallet(sy, &m.mar_pp, 2, m.mar_f, m.mar_age, dt) * m.mar_env * 0.22
 		m.mar_env *= 1 - 2 * dt
 	}
-	if tune.section_fx != 0 {
-		xtop += section_fx(m, tune, m.sec_send, step_len)
+	if tune.section_verb {
+		xtop += section_verb(m, m.sec_send)
 		m.sec_send = 0
 	}
 	if m.roll_wait > 0 {
@@ -1600,7 +1494,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bng_ph += m.bng_f * (0.86 + 0.14 * m.bng_env) * dt
 		m.bng_ph -= math.floor(m.bng_ph)
 		m.bng_g += (m.bng_env - m.bng_g) * lp_k(NOTE_EDGE)
-		xbed += (math.sin(math.TAU * m.bng_ph) + noise(sy) * (m.bng_slap ? 1.1 : 0.25) * m.bng_env * m.bng_env * m.bng_env) * m.bng_g * 0.17 * (tune.bongo_lvl > 0 ? tune.bongo_lvl : 1)
+		xbed += (math.sin(math.TAU * m.bng_ph) + noise(sy) * (m.bng_slap ? 1.1 : 0.25) * m.bng_env * m.bng_env * m.bng_env) * m.bng_g * 0.17
 		m.bng_env *= 1 - 24 * dt
 	}
 	dry: f32

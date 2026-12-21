@@ -2,7 +2,7 @@ package game
 
 // Brass Attacks (Mark, 2026-12-21): its charts, a section a loop (4 bars of
 // swung eighths), round and round (chart_step). Generated from note names
-// (brass_compose.py in the project files).
+// (tools/brass_compose.py: python3 tools/brass_compose.py src/game/brass_chart.odin).
 
 // Mark's picks: the leitmotif (and its hints), Squishy's kit, the Picardy lift and the head's roles turned round (every second lap), the bass break, the marimba roll, a hushed bridge
 BRASS_CHART := [?]Section {

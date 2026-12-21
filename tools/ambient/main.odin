@@ -21,7 +21,7 @@ deep_ambient :: proc() -> game.Song {
 	// The tune's four anchor notes only, long and soft.
 	s.melody = {0, R, R, R, R, R, 7, R, R, R, R, R, R, R, R, R, 0, R, R, R, R, R, 3, R, R, R, R, R, R, R, R, R}
 	s.lead_decay, s.lead_lvl = 1.8, 0.55
-	s.form = {{.A, 1}, {}, {}, {}, {}, {}, {}, {}}
+	s.form = {{.A, 1}, {}, {}, {}, {}, {}}
 	return s
 }
 
@@ -66,7 +66,7 @@ main :: proc() {
 		g.b2_all_answers = true
 		write_wav(fmt.tprintf("%s/deep-glimmer-every-B-answers-only.wav", dir), render(t, g, 74))
 		long := full
-		long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}, {}, {}}
+		long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.B, 2}, {.C, 2}, {}}
 		bed := long; bed.stem = 1
 		rest := long; rest.stem = 2
 		anchors := deep_ambient(); anchors.stem = 2
@@ -82,8 +82,8 @@ main :: proc() {
 	}
 
 	if which == "brass" {
-		// Brass Attacks (RESERVE_SONGS[5], a chart): once round and back into
-		// the blast, and its bed alone (the bass, kick, pad, ride, congas).
+		// Brass Attacks (RESERVE_SONGS[5], a chart): once round, and its bed
+		// alone (the bass, kick, pad, ride, congas).
 		full := game.RESERVE_SONGS[5]
 		write_wav(fmt.tprintf("%s/brass-full.wav", dir), render(t, full, 92))
 		bed := full
@@ -105,11 +105,11 @@ main :: proc() {
 		write_wav(fmt.tprintf("%s/anthem-full.wav", dir), render(t, full, 46))
 		write_wav(fmt.tprintf("%s/anthem-title-as-it-was.wav", dir), render(t, game.TITLE_SONGS[5], 38))
 		amb := full
-		amb.form = {{.A, 1}, {}, {}, {}, {}, {}, {}, {}}
+		amb.form = {{.A, 1}, {}, {}, {}, {}, {}}
 		amb.stem = 1
 		write_wav(fmt.tprintf("%s/anthem-ambient.wav", dir), render(t, amb, 28))
 		long := full
-		long.form = {{.A, 4}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}, {}, {}}
+		long.form = {{.A, 4}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}
 		bed := long; bed.stem = 1
 		rest := long; rest.stem = 2
 		a := render(t, bed, 53)
@@ -132,11 +132,11 @@ main :: proc() {
 
 
 	amb := full
-	amb.form = {{.A, 1}, {}, {}, {}, {}, {}, {}, {}}
+	amb.form = {{.A, 1}, {}, {}, {}, {}, {}}
 	amb.stem = 1
 	write_wav(fmt.tprintf("%s/lantern-ambient.wav", dir), render(t, amb, 30))
 	long := full
-	long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}, {}, {}}
+	long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}
 	bed := long; bed.stem = 1
 	rest := long; rest.stem = 2
 	a := render(t, bed, 56)

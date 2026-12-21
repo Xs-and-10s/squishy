@@ -3,22 +3,24 @@ package game
 import "core:math"
 
 /*
-Charts (Brass Attacks, draft 3, 2026-12-21): a song that doesn't go round a
-form of parts but through a list of sections, one a loop, in order, then
-from the top again (Song.chart_id). Each section is written out whole: its
-tune, its brass, its bass, its drums. Its steps are eighths (a loop: 4 bars),
-swung by the song (Song.swing). The voices are the song's own (the lead, the
-stabs, the bass, the ride, the congas); the section only says what they play.
+Charts (Brass Attacks, 2026-12-21): a song that doesn't go round a form of
+parts but through a list of sections, one a loop, in order, then from the top
+again (Song.chart_id). Each section is written out whole: its tune, its
+section's line and hits, its bass, its drums. Its steps are eighths (a loop: 4
+bars), swung by the song (Song.swing). The band is mallets (Mark): the lead on
+vibes doubled by a glockenspiel (Song.lead_voice), the section on vibes,
+glockenspiel and marimba, ringing through its own reverb (section_voice,
+Song.section_verb), a marimba doubling the bass (Song.mallet_bass).
 */
 
 CUT :: -100 // a note let go (in a lead or brass line; R holds on)
 
 Section :: struct {
 	shift:    i8,        // the whole section this many semitones up
-	chords:   [4][4]i8,  // a chord a bar: the stabs' voicing, the brass line's chord tones, the pad (its first three)
-	lead:     [32]i8,    // the sax (R: holds on; CUT: let go)
-	brass:    [32]i8,    // the brass section's line, in block chords (each note over the bar's chord tones under it)
-	stab:     [32]u8,    // stabs on the bar's chord (1 short, 2 held, 3 falling off, 4 the blast)
+	chords:   [4][4]i8,  // a chord a bar: the stabs' voicing, the section line's chord tones, the pad (its first three)
+	lead:     [32]i8,    // the lead (R: holds on; CUT: let go)
+	brass:    [32]i8,    // the section's line, in block chords (each note over the bar's chord tones under it)
+	stab:     [32]u8,    // the section hits the bar's chord (1 short, 2 held, 3 a little longer, 4 the big hit, with a crash and thunder)
 	bass:     [32]i8,
 	bass_lvl: f32,       // (0: as usual)
 	kick:     u32,       // on these steps (bit n: step n)
@@ -26,8 +28,8 @@ Section :: struct {
 	crash:    u32,       // a crash on these steps
 	ride:     bool,      // the swung ride
 	chick:    bool,      // the hat's foot on 2 and 4
-	pad:      bool,      // the low reed pad (the chords)
-	double:   bool,      // a trumpet an octave over the sax (the echo voice)
+	pad:      bool,      // the pad (the chords)
+	double:   bool,      // the echo voice an octave over the lead
 	congas:   u8,        // the song's conga pattern (Song.bongo): 1 soft, 2 loud (0: none)
 	glock:    [32]i8,    // a glockenspiel's own line, apart from the lead (R holds; CUT damps)...
 	glock_lvl: f32,      // ...this loud (0: as usual; the leitmotif's hints are quieter)
@@ -35,7 +37,6 @@ Section :: struct {
 	boing:    u32,       // the goo boing (Squish Anthem's) on these steps
 	clap:     u32,       // hand claps (two people) on these steps
 	lap:      u8,        // 1: only the 1st, 3rd... time round; 2: only the 2nd, 4th... (0: every lap); a lap's variants pair up, so every lap is as long
-	hush:     u8,        // from this step on, silence: everything let go (a breath before what comes next; 0: none)
 }
 
 chart_of :: proc(id: u8) -> []Section {
@@ -66,13 +67,6 @@ chart_step :: proc(sy: ^Synth, tune: ^Song, s: int, step_len: f32) {
 	sh := sec.shift
 	m.stopped = false
 	m.pad_mute = !sec.pad
-	if sec.hush > 0 && s >= int(sec.hush) {
-		// A breath: everything let go, nothing new.
-		m.stopped, m.pad_mute, m.stab_rel = true, true, true
-		m.lead_env, m.echo_env, m.bass_env = min(m.lead_env, 0.02), min(m.echo_env, 0.02), min(m.bass_env, 0.02)
-		m.stab_env, m.crash_env, m.ride_env = min(m.stab_env, 0.02), min(m.crash_env, 0.05), 0
-		return
-	}
 	m.echo_dim = 1
 	ch := sec.chords[s / 8]
 	if n := sec.lead[s]; n == CUT {
@@ -150,56 +144,18 @@ chart_step :: proc(sy: ^Synth, tune: ^Song, s: int, step_len: f32) {
 	}
 }
 
-// A state-variable band (Chamberlin): the band-pass of x at fc, resonance 1/q.
-svf_band :: proc(st: ^[2]f32, x, fc, q, dt: f32) -> f32 {
-	g := 2 * math.sin(math.PI * min(fc * dt, 0.24))
-	st[0] += g * st[1]
-	hi := x - st[0] - st[1] / q
-	st[1] += g * hi
-	return st[1]
-}
-
-// The lead as an instrument (Song.lead_voice; Mark, 2026-12-21: the chip
-// lead sounded cartoony): the note's phase is m.lead_ph, f its pitch now.
+// The lead as a mallet instrument (Song.lead_voice; Mark, 2026-12-21: the chip
+// lead sounded cartoony; let the band be the brass and the lead something of
+// its own): f its pitch now.
 lead_voice :: proc(sy: ^Synth, tune: ^Song, f, dt: f32) -> f32 {
 	m := &sy.music
-	ph := m.lead_ph
 	age := m.lead_age
 	switch tune.lead_voice {
-	case 1:
-		// A tenor sax: a saw and a slowly wobbling pulse, a breath at the
-		// start of each note, through two formants (the body, ~500 Hz, and
-		// the reed's honk, ~1.5 kHz), a little of the raw sound kept.
-		m.lead_pw += 0.6 * dt
-		m.lead_pw -= math.floor(m.lead_pw)
-		pw := 0.42 + 0.08 * math.sin(math.TAU * m.lead_pw)
-		src := 0.65 * (2 * ph - 1) + 0.35 * (ph < pw ? f32(1) : -1)
-		src += noise(sy) * (0.05 + 0.35 * math.exp(-age * 25))
-		a := svf_band(&m.lead_sv[0], src, 520, 1.6, dt)
-		b := svf_band(&m.lead_sv[1], src, 1450, 2.6, dt)
-		c := svf_band(&m.lead_sv[2], src, 2600, 3, dt)
-		return (a * 1.1 + b * 0.9 + c * 0.35 + src * 0.12) * 0.9 * min(age / 0.018, 1)
-	case 2:
-		// A muted trumpet (a Harmon mute, the cool sound): a bright saw
-		// squeezed through a narrow buzz around 1.6 kHz; the lows thin.
-		src := 2 * ph - 1 + noise(sy) * 0.06
-		a := svf_band(&m.lead_sv[0], src, 1600, 4.5, dt)
-		b := svf_band(&m.lead_sv[1], src, 800, 1.5, dt)
-		return (a * 1.0 + b * 0.45) * 0.75 * min(age / 0.012, 1)
-	case 3:
-		// An FM reed: a sine whose phase another sine (the same pitch) bends,
-		// hard at the attack (a bright bite), easing to a warm hollow tone.
-		m.lead_mph += f * dt
-		m.lead_mph -= math.floor(m.lead_mph)
-		idx := 0.9 + 1.6 * math.exp(-age * 9)
-		return math.sin(math.TAU * ph + idx * math.sin(math.TAU * m.lead_mph)) * 0.95 * min(age / 0.015, 1)
-	case 4, 5, 6:
-		// Mallets (Mark: let the band be the brass, and the lead something
-		// of its own): 4 a glockenspiel (an octave up), 5 a vibraphone, 6 a
-		// marimba.
-		v := int(tune.lead_voice) - 4
+	case 1, 2, 3:
+		// 1 a glockenspiel (an octave up), 2 a vibraphone, 3 a marimba.
+		v := int(tune.lead_voice) - 1
 		return mallet(sy, &m.lead_pp, v, v == 0 ? f * 2 : f, age, dt)
-	case 7:
+	case 4:
 		// Mark's blend: the vibes lead, a glockenspiel doubling them an octave up.
 		return mallet(sy, &m.lead_pp, 1, f, age, dt) + 0.55 * mallet(sy, &m.lead_pp2, 0, f * 2, age, dt)
 	}
@@ -227,114 +183,53 @@ mallet :: proc(sy: ^Synth, pp: ^[4]f32, v: int, f, age, dt: f32) -> f32 {
 	return x * GAIN[v] * min(age / 0.002, 1)
 }
 
-// The section on another instrument (Song.section_voice; Mark, 2026-12-21:
-// not the saw-chip horns): the chord's notes (m.stab_f, the blast's bottom an
-// octave down too), bent by k, t s into the hit.
-section_voice :: proc(sy: ^Synth, tune: ^Song, k, t, dt: f32) -> f32 {
+// The section on mallets (Mark's pick, 2026-12-21): every note of its chord
+// (m.stab_f) on the vibes, the top one doubled an octave up on the
+// glockenspiel, the bottom one an octave down on the marimba; t s into the hit.
+// Staccato (Mark): a hit is damped quickly; only a held note (a held stab, the
+// big hit, a long line note) rolls, all three re-striking; the ring comes from
+// the reverb (section_verb).
+section_voice :: proc(sy: ^Synth, t, dt: f32) -> f32 {
 	m := &sy.music
-	lo: f32 = 1e9
-	for f in m.stab_f do if f > 0 do lo = min(lo, f)
 	x: f32
-	for i in 0 ..< 5 {
-		f := i < 4 ? m.stab_f[i] : (m.stab_kind == 4 && lo < 1e9 ? lo / 2 : 0)
+	for f, i in m.stab_f {
 		if f == 0 do continue
-		ph := &m.blast_ph[i]
-		switch tune.section_voice {
-		case 1:
-			// An organ: drawbars (16', 8', 5 1/3', 4', 2 2/3'), a rotating
-			// speaker's wobble, a key click.
-			ph[0] += f * k * dt * (1 + 0.0015 * math.sin(math.TAU * 6.4 * m.clock))
-			ph[0] -= math.floor(ph[0])
-			ph[1] += f * k * 0.5 * dt
-			ph[1] -= math.floor(ph[1])
-			p := ph[0]
-			y := math.sin(math.TAU * ph[1]) * 0.6 + math.sin(math.TAU * p) + 0.55 * math.sin(math.TAU * p * 2) + 0.45 * math.sin(math.TAU * p * 3) + 0.2 * math.sin(math.TAU * p * 4)
-			x += y * (1 - 0.18 * (0.5 + 0.5 * math.sin(math.TAU * 6.4 * m.clock + f32(i))))
-		case 2:
-			// Strings (a spy film's section): three soft detuned saws and a
-			// triangle, bowed in (a quick swell), a slow vibrato.
-			DET := [3]f32{0.991, 1.0, 1.009}
-			vib := math.pow(2, 0.12 * math.sin(math.TAU * 5.3 * t + f32(i)) * min(t / 0.25, 1) / 12)
-			for d in 0 ..< 3 {
-				ph[d] += f * k * DET[d] * vib * dt
-				ph[d] -= math.floor(ph[d])
-				x += (d == 1 ? (4 * abs(ph[d] - 0.5) - 1) * 1.2 : (2 * ph[d] - 1) * 0.45) * min(t / 0.03, 1)
-			}
-		case 3:
-			// A clavinet: a narrow pulse, plucked, its brightness snapping shut.
-			ph[0] += f * k * dt
-			ph[0] -= math.floor(ph[0])
-			y := ph[0] < 0.2 ? f32(1) : -0.25
-			ph[1] += (1 - math.exp(-dt * (900 + 5000 * math.exp(-t * 14)) * math.TAU)) * (y - ph[1]) // (ph[1] here: a one-pole, the bright edge closing)
-			x += ph[1] * math.exp(-t * 6) * 1.8
-		case 5:
-			// Mallets (Mark's pick of a section): every note on the vibes, the
-			// top one doubled an octave up on the glockenspiel, the bottom one
-			// an octave down on the marimba, which rolls (re-strikes) a held note.
-			// Staccato (Mark): a hit is damped quickly; only a held note (a
-			// held stab, the big hit, a long line note) rolls, all three
-			// re-striking; the ring comes from the effect (section_fx).
-			if i == 4 do continue
-			top, bot := true, true
-			for g, j in m.stab_f do if g > 0 && j != i {
-				if g > f do top = false
-				if g < f do bot = false
-			}
-			held := (m.stab_kind == 2 || m.stab_kind == 4 || (m.stab_kind == 5 && !m.stab_rel)) && t > 0.15
-			ta := held ? math.mod(t - 0.15, 0.075) : t
-			damp: f32 = held ? 0.6 : math.exp(-max(0, t - 0.07) * 28)
-			y := mallet(sy, &m.sec_pp[i][0], 1, f, ta, dt)
-			if top do y += 0.6 * mallet(sy, &m.sec_pp[i][1], 0, f * 2, ta, dt)
-			if bot do y += 0.9 * mallet(sy, &m.sec_pp[i][2], 2, f / 2, ta, dt)
-			x += y * damp
-		case 4:
-			// An electric piano: a tine struck (FM, bright at the strike,
-			// mellowing), a bell-like ping on top.
-			ph[0] += f * k * dt
-			ph[0] -= math.floor(ph[0])
-			ph[1] += f * k * 14 * dt
-			ph[1] -= math.floor(ph[1])
-			idx := 0.4 + 1.8 * math.exp(-t * 7)
-			x += math.sin(math.TAU * ph[0] + idx * math.sin(math.TAU * ph[0])) * math.exp(-t * 1.6) + 0.15 * math.sin(math.TAU * ph[1]) * math.exp(-t * 30)
+		top, bot := true, true
+		for g, j in m.stab_f do if g > 0 && j != i {
+			if g > f do top = false
+			if g < f do bot = false
 		}
+		held := (m.stab_kind == 2 || m.stab_kind == 4 || (m.stab_kind == 5 && !m.stab_rel)) && t > 0.15
+		ta := held ? math.mod(t - 0.15, 0.075) : t
+		damp: f32 = held ? 0.6 : math.exp(-max(0, t - 0.07) * 28)
+		y := mallet(sy, &m.sec_pp[i][0], 1, f, ta, dt)
+		if top do y += 0.6 * mallet(sy, &m.sec_pp[i][1], 0, f * 2, ta, dt)
+		if bot do y += 0.9 * mallet(sy, &m.sec_pp[i][2], 2, f / 2, ta, dt)
+		x += y * damp
 	}
-	if tune.section_voice == 1 do x += noise(sy) * 0.6 * math.exp(-t * 400) // (the key click)
 	return x
 }
 
-// The section's effect (Song.section_fx): what it adds to the mix for this sample of the section's sound.
-section_fx :: proc(m: ^Music, tune: ^Song, x, step_len: f32) -> f32 {
-	switch tune.section_fx {
-	case 1:
-		// A long reverb (a hall): four combs, fed back hard and damped, into two allpasses.
-		COMB := [4]int{1116, 1188, 1277, 1356}
-		AP := [2]int{556, 441}
-		wet: f32
-		for k in 0 ..< 4 {
-			i := m.sfx_ci[k]
-			y := m.sfx_comb[k][i]
-			m.sfx_lp[k] = y * 0.55 + m.sfx_lp[k] * 0.45
-			m.sfx_comb[k][i] = x * 0.3 + m.sfx_lp[k] * 0.86
-			m.sfx_ci[k] = (i + 1) % COMB[k]
-			wet += y
-		}
-		for k in 0 ..< 2 {
-			i := m.sfx_ai[k]
-			b := m.sfx_ap[k][i]
-			m.sfx_ap[k][i] = wet + b * 0.5
-			m.sfx_ai[k] = (i + 1) % AP[k]
-			wet = b - wet
-		}
-		return wet * 0.55
-	case 2:
-		// An echo a beat late, fed back, each repeat duller.
-		n := min(int(2 * step_len * SYNTH_RATE), len(m.sfx_echo))
-		i := m.sfx_ei % n
-		y := m.sfx_echo[i]
-		m.sfx_ey += lp_k(2800) * (y - m.sfx_ey)
-		m.sfx_echo[i] = x + m.sfx_ey * 0.42
-		m.sfx_ei = (i + 1) % n
-		return m.sfx_ey * 0.7
+// The section's long reverb (Song.section_verb; a hall): four combs, fed back
+// hard and damped, into two allpasses. x: the section's sample now.
+section_verb :: proc(m: ^Music, x: f32) -> f32 {
+	COMB := [4]int{1116, 1188, 1277, 1356}
+	AP := [2]int{556, 441}
+	wet: f32
+	for k in 0 ..< 4 {
+		i := m.sfx_ci[k]
+		y := m.sfx_comb[k][i]
+		m.sfx_lp[k] = y * 0.55 + m.sfx_lp[k] * 0.45
+		m.sfx_comb[k][i] = x * 0.3 + m.sfx_lp[k] * 0.86
+		m.sfx_ci[k] = (i + 1) % COMB[k]
+		wet += y
 	}
-	return 0
+	for k in 0 ..< 2 {
+		i := m.sfx_ai[k]
+		b := m.sfx_ap[k][i]
+		m.sfx_ap[k][i] = wet + b * 0.5
+		m.sfx_ai[k] = (i + 1) % AP[k]
+		wet = b - wet
+	}
+	return wet * 0.55
 }
