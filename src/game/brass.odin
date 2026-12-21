@@ -188,7 +188,8 @@ lead_voice :: proc(sy: ^Synth, tune: ^Song, f, dt: f32) -> f32 {
 			m.lead_mph -= math.floor(m.lead_mph)
 			x *= 1 - 0.3 * (0.5 + 0.5 * math.sin(math.TAU * m.lead_mph))
 		}
-		return x * ([3]f32{0.55, 0.7, 0.8})[v] * min(age / 0.002, 1)
+		GAIN := [3]f32{0.55, 0.7, 0.8}
+		return x * GAIN[v] * min(age / 0.002, 1)
 	}
 	return 0
 }
