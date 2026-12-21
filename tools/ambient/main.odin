@@ -89,16 +89,17 @@ main :: proc() {
 		bed := full
 		bed.stem = 1
 		write_wav(fmt.tprintf("%s/brass-bed.wav", dir), render(t, bed, 100))
-		// The lead as an instrument (Mark: the chip lead sounds cartoony):
-		// the head and the chase (0:14 to 0:53), as it is and three voices.
-		LEADS := [4]cstring{"0-as-it-is", "1-tenor-sax", "2-muted-trumpet", "3-fm-reed"}
-		for name, v in LEADS {
+		// The lead as mallets (Mark: let the band be the brass): the head and
+		// the chase (0:14 to 0:53), as it is and three mallet voices.
+		LEADS := [4]cstring{"0-as-it-is", "4-glockenspiel", "5-vibraphone", "6-marimba"}
+		DECAY := [4]f32{0, 1.6, 1.8, 0.6}
+		for name, i in LEADS {
 			l := full
-			l.lead_voice = u8(v)
-			if v > 0 do l.lead_decay, l.lead_lp = 1.0, v == 1 ? 4000 : 0
+			if i > 0 do l.lead_voice, l.lead_decay, l.lead_lp, l.vib, l.scoop = u8(i + 3), DECAY[i], 0, 0, 0
 			x := render(t, l, 53)
 			write_wav(fmt.tprintf("%s/lead-%s.wav", dir, name), x[int(14.2 * f32(game.SYNTH_RATE)):])
 		}
+
 		return
 	}
 

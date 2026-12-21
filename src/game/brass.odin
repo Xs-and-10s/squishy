@@ -164,6 +164,31 @@ lead_voice :: proc(sy: ^Synth, tune: ^Song, f, dt: f32) -> f32 {
 		m.lead_mph -= math.floor(m.lead_mph)
 		idx := 0.9 + 1.6 * math.exp(-age * 9)
 		return math.sin(math.TAU * ph + idx * math.sin(math.TAU * m.lead_mph)) * 0.95 * min(age / 0.015, 1)
+	case 4, 5, 6:
+		// Mallets (Mark: let the band be the brass, and the lead something
+		// of its own): struck bars, each partial (inharmonic, as a bar
+		// rings) fading at its own pace, a soft knock at the strike.
+		// 4 a glockenspiel (an octave up, bright, ringing), 5 a vibraphone
+		// (warm, its motor's tremolo), 6 a marimba (wooden, short).
+		P := [3][4]f32{{1, 2.76, 5.4, 8.93}, {1, 4, 10, 0}, {1, 3.93, 9.2, 0}}
+		A := [3][4]f32{{1, 0.45, 0.22, 0.1}, {1, 0.18, 0.05, 0}, {1, 0.3, 0.08, 0}}
+		D := [3][4]f32{{0.8, 6, 14, 30}, {0.5, 5, 18, 0}, {3, 14, 30, 0}}
+		v := int(tune.lead_voice) - 4
+		base := v == 0 ? f * 2 : f
+		x: f32
+		for i in 0 ..< 4 {
+			if P[v][i] == 0 do continue
+			m.lead_pp[i] += base * P[v][i] * dt
+			m.lead_pp[i] -= math.floor(m.lead_pp[i])
+			x += math.sin(math.TAU * m.lead_pp[i]) * A[v][i] * math.exp(-age * D[v][i])
+		}
+		x += noise(sy) * 0.25 * math.exp(-age * 300) // (the mallet)
+		if v == 1 {
+			m.lead_mph += 5.2 * dt // (the motor)
+			m.lead_mph -= math.floor(m.lead_mph)
+			x *= 1 - 0.3 * (0.5 + 0.5 * math.sin(math.TAU * m.lead_mph))
+		}
+		return x * ([3]f32{0.55, 0.7, 0.8})[v] * min(age / 0.002, 1)
 	}
 	return 0
 }
