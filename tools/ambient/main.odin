@@ -91,14 +91,6 @@ main :: proc() {
 		write_wav(fmt.tprintf("%s/brass-bed.wav", dir), render(t, bed, 100))
 		// Twice round (the second lap, to hear the loop).
 		write_wav(fmt.tprintf("%s/brass-twice-round.wav", dir), render(t, full, 176))
-		// Round 10 trials (twice round each).
-		TRIALS := [4]cstring{"1-roles-turned", "2-hushed-bridge", "3-both", "4-room"}
-		for name, i in TRIALS {
-			x := full
-			if i < 3 do x.chart_id = u8(i + 2)
-			else do x.verb = 0.12
-			write_wav(fmt.tprintf("%s/brass-%s.wav", dir, name), render(t, x, 176))
-		}
 		return
 	}
 

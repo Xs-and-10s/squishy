@@ -521,7 +521,7 @@ RESERVE_SONGS := [?]Song {
 	// rolling only held notes, ringing through a long reverb; a marimba
 	// doubling the bass on 1 and 3.
 	{bpm = 100, root = 293.66, swing = 0.56, chart_id = 1, lead = .Saw, lead_voice = 7, lead_decay = 1.8, lead_lvl = 0.9,
-		section_voice = 5, section_gain = 2, section_fx = 1, mallet_bass = true, clap_hand = 2, boing = -12,
+		section_voice = 5, section_gain = 2, section_fx = 1, verb = 0.12, mallet_bass = true, clap_hand = 2, boing = -12,
 		bass = .Triangle, bass_decay = 0.22, bass_bite = 0.35,
 		stab_lvl = 1.5, pad_lvl = 0.8,
 		bongo = {3, 4, 5, 4, 3, 4, 4, 4, 3, 4, 5, 4, 3, 3, 4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 1, 2, 1, 2, 5, 1, 5, 4},

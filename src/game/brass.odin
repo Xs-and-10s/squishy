@@ -41,9 +41,6 @@ Section :: struct {
 chart_of :: proc(id: u8) -> []Section {
 	switch id {
 	case 1: return BRASS_CHART[:]
-	case 2: return BRASS_SWAP[:]
-	case 3: return BRASS_SOFT_BRIDGE[:]
-	case 4: return BRASS_BOTH[:]
 	}
 	return nil
 }
