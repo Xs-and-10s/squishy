@@ -105,6 +105,7 @@ Song :: struct {
 	fill:       [32]i8, // part A: a short answering riff in the tune's gaps, on the ring voice (the lead's wave, unfiltered)...
 	fill_lvl:   f32,    // ...this loud (of the ring's usual)
 	clap:       bool,
+	clap_hand:  u8,     // the clap as hands, not a snare-like clap: 1 one person (dry, bright, a few quick snaps), 2 two people a hair apart (0: the old clap)
 	kick_pat:   u16,    // the kick on these sixteenths of each bar (bit n: sixteenth n; 0: on the beats)...
 	kick_pat_in: bit_set[Part], // ...in these parts (empty: all); the rest keep it on the beats
 	kick_off:   bit_set[Part], // no kick in these parts
@@ -137,6 +138,7 @@ Song :: struct {
 	b2_all:     bool,
 	b2_all_answers: bool, // ...but only on its answer loops (alt_melody), where the tune holds A over the D     // the b2_ pad, harmony, tune and ripple in every B, not just the one after the bridge
 	b_echo_from: u8,      // part B: the echo (b_echo) from this loop on, louder each loop, and all along in the B after the bridge (0: all along, as usual)
+	bp_bridge:  bool,     // a B' counts as the bridge for the B after it (as E does: the echo all along there)
 	drip:       [32]i8,   // drips: high plinks that fall in pitch, in these parts...
 	drip_in:    bit_set[Part],
 	drip_lvl:   f32,
@@ -183,6 +185,12 @@ Song :: struct {
 	tick_fast:  bit_set[Part], // the clock ticks every beat in these parts
 	tick_freeze: bool,    // the clock stops dead for the half bar into a stop, and restarts hard on the downbeat after
 	verb:       f32,      // a reverb on the song (its wet level; 0: dry)
+	boing:      i8,       // the stop: a goo spring's boing on this note (from the root) as it drops out (0: none)
+	walk:       [Part][4]i8, // the bass walks into a part: these notes on the last four sixteenths of the part before it (R: none; all 0: none), in the stop too
+	resolve_cut: u8,      // c_resolve's ring is damped quickly on this sixteenth (0: it rings out)
+	b_echo_lvl: f32,      // part B's echo (b_echo_from) this loud of its usual (0: as usual)
+	fill_later: bool,     // the fill only from the second time round (not the first A)
+	b2_bright:  bool,     // the B after the bridge: the lead thins and opens like bp_bright (the peak)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -417,6 +425,54 @@ RESERVE_SONGS := [?]Song {
 		sing2 = {R, R, R, R, R, R, R, R, R, -2, R, -4, R, R, R, R, R, R, R, R, R, R, R, R, R, -7, R, -4, R, -5, R, R},
 		sing2_alt = {R, R, R, R, R, R, R, R, R, R, -2, R, 0, R, -2, R, R, R, R, R, R, R, R, R, R, R, 2, R, 3, R, 2, R},
 		form = {{.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 2}, {}}, bp_shift = 2, c_lead = 0.25},
+	// "Squish Anthem", developed (Mark, 2026-12-20, first draft; the title
+	// candidate, TITLE_SONGS[5], stays as it was). C major over C - Ab - F - G,
+	// built on its own bed (a pad, the bouncy bass, bells walking down E Eb C D,
+	// a soft kick on 1 and 3), so a scene can start on the bed and let the
+	// rest come in. A: the hook over the bed. B: the full band: every second
+	// loop the hook's answer (it drops calmly to G instead of climbing), the
+	// echo, chord tones, a goo-bubble ripple, a clap on 2 and 4, the kick on
+	// every beat. B': the lydian bridge in F. B again, then C: half time, the
+	// tune faint; its last beat stops dead but for the pickup into the hook.
+	{bpm = 140, root = 523.25, lead = .Square, lead_decay = 0.18, lead_lp = 2600, bass = .Triangle, bass_decay = 0.2, hat = true,
+		melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, R, 0, R, 2, R, 3, R, 4, R, 7, R, R},
+		alt_melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, 9, R, 12, R, 14, R, 11, R, 7, R, R, R}, alt_off = {.A, .Bp},
+		bass_line = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -31, R, -19, -31, -29, R, -17, R, -29, R, -17, -25},
+		harmony = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -3, R, R, R, -1, R, R, R, 2, R, R, R},
+		pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {}, {-13, -10, -5}, {-13, -7, -5}}, // (C, Ab, F, G to G7)
+		bell = {4, R, R, R, R, R, R, R, 3, R, R, R, R, R, R, R, 0, R, R, R, R, R, R, R, 2, R, R, R, R, R, R, R},
+		ripple = {12, 16, 19, 24, 19, 16, 12, 16, 8, 12, 15, 20, 15, 12, 8, 12, 9, 12, 17, 21, 17, 12, 9, 12, 11, 14, 17, 19, 17, 14, 11, 14}, ripple_in = {.B, .Bp},
+		kick = true, kick_part = #partial {.A = 1 << 0 | 1 << 8, .B = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .Bp = 1 << 0 | 1 << 6 | 1 << 8 | 1 << 14},
+		clap = true, clap_hand = 2, clap_in = {.B, .Bp}, stop = true, // (two people clapping: Mark's pick)
+		// Round 2 (Mark's picks): the echo builds, starry (from B's second
+		// loop, louder each loop; all along in the B after the bridge); a
+		// subtle voice under the bridge climbing C Db D E; and a second
+		// ending, B's last loop landing on C, only on the way into the bridge
+		// or C.
+		b_echo_from = 1, bp_bridge = true,
+		sing = {-5, R, R, R, R, R, R, R, -4, R, R, R, R, R, R, R, -3, R, R, R, R, R, R, R, -1, R, R, R, R, R, R, R},
+		sing_in = {.Bp}, sing_decay = 1.1, sing_vib = 0.25, vib_delay = 0.15, vib_ramp = 0.3, vib_hz = 5.5,
+		// Round 3 (Mark's picks): a goo boing as the stop drops out; the kick
+		// pushed (1, &2, 3, &4) in the bridge, on the beats in B; bells
+		// answering in C (falling the first loop, rising the second) and a
+		// high E ringing as the hook comes back; a gap fill in A from the
+		// second time round; the B after the bridge thin and bright (a nod to
+		// the old consoles); the bass walking up G A B into the hook.
+		boing = -12,
+		c_answer = {R, R, R, R, R, R, R, R, R, R, 19, R, R, 15, R, R, R, R, R, R, 17, R, R, R, 14, R, 11, R, R, R, R, R},
+		c_answer2 = {R, R, R, R, R, R, R, R, R, R, 12, R, R, 15, R, R, R, R, R, R, 17, R, R, R, 19, R, R, R, R, R, R, R}, c_answer2_from = 1,
+		c_answer_lvl = 0.6, c_resolve = 16, lift_land = 3, resolve_cut = 4, // (round 4: back to 0.6; the high E stopped on beat 2 of the hook)
+		fill = {R, R, R, R, R, R, R, R, R, R, 7, 4, R, R, R, R, R, R, R, 12, 9, R, R, R, R, R, R, R, R, R, 11, 12}, fill_lvl = 0.45, fill_later = true,
+		b2_bright = true,
+		walk = #partial {.A = {-29, -27, -25, R}, .Bp = {-24, -22, -20, R}, .B = {-34, -32, -30, R}, .C = {-29, -27, -25, R}}, // (round 4: up C D E into the bridge in F, G A B back into B (written in the bridge's key) and into C)
+		b_echo_lvl = 0.6, // (round 4: the starry echo lighter, under the lead)
+		close_in = {.B},
+		close_melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, 7, R, 2, R, 0, R, R, R, R, R, -5, R},
+		close_bass = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -29, R, -17, R, -24, R, -12, R, -24, R, -17, -25},
+		close_harm = {4, R, R, R, 7, R, R, R, 3, R, R, R, 0, R, R, R, 0, R, R, R, -1, R, R, R, -5, R, R, R, R, R, R, R},
+		close_pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {-13, -10, -5}, {-12, -8, -5}, {}},
+		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
+		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
 }
 
 // Title themes (Mark, 2026-12-16): Dew took too long to draw you in. Each of
@@ -544,10 +600,12 @@ Music :: struct {
 	stopped:    bool,
 	ring_lvl:   f32,  // the ring voice's level (0: full)
 	clap_env, clap_y, clap_z, clap_t: f32,
+	hc_y, hc_z: [2]f32, // the hand clap's two clappers (clap_hand)
 	bright:     bool, // the lead's thin and open (Song.bp_bright, in B') // in the stop before the hook (Song.stop)
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
 	landing:    bool, // the echo voice is ringing the landing (lift_land)
+	echo_damp:  bool, // ...damped now (resolve_cut)
 	rang:       bool, // the lift's ring has played (lift_ring), this pass
 	ring_f, ring_ph, ring_env, ring_g: f32,
 	tempo:      f32, // now (0: 1)
@@ -597,6 +655,7 @@ Music :: struct {
 	cic_env:    f32, // a buzz (the swamp's cicadas)
 	bub_base:   f32, // Hz: the cluster's pitch (0: at random)
 	swamp_ph:   f32, // the swamp bed's slow cicada swell
+	boing_t, boing_f, boing_ph, boing_env: f32,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -704,8 +763,9 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				closing = tune.close_melody != {} && (tune.close_in != {} ? part in tune.close_in : (part == .A || part == .B || part == .Bp)) && fp.loops >= 2 && m.loop == int(fp.loops) - 1
 			}
 			after_e := false
-			if part == .B do for f, i in tune.form do if f.part == .E && f.loops > 0 && i < m.part do after_e = true
+			if part == .B do for f, i in tune.form do if (f.part == .E || (tune.bp_bridge && f.part == .Bp)) && f.loops > 0 && i < m.part do after_e = true
 			m.after_e = after_e
+			if tune.b2_bright && after_e do m.bright = true
 			glim := after_e || (part == .B && tune.b2_all && (!tune.b2_all_answers || m.loop % 2 == 1)) // (the glimmer: the b2_ pad, harmony, tune and ripple)
 			turned := false
 			m.lifted = false
@@ -748,9 +808,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			prev := m.part - 1
 			if prev < 0 do for f, i in tune.form do if f.loops > 0 do prev = i
 			after_c := tune.c_resolve != 0 && s == 0 && m.loop == 0 && m.step_count > 0 && part != .C && tune.form[prev].part == .C
+			if tune.resolve_cut > 0 && s == int(tune.resolve_cut) && m.landing && m.loop == 0 do m.echo_damp = true // (the ring stopped, like a hand on a bell)
 			if after_c {
 				// The answers resolve as the tune starts again: one note, left to ring.
 				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, tune.c_resolve + shift), 1, true, tune.c_answer_lvl
+				m.echo_damp = false
 			} else			if part == .C && ans^ != {} && m.loop >= int(tune.c_answer_from) && ans[s] != R {
 				// The answers: high, quiet, overlapping the tune's phrase ends.
 				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, ans[s] + shift), 1, false, tune.c_answer_lvl
@@ -766,7 +828,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			} else if b && tune.b_echo != 0 && (part != .B || after_e || m.loop >= int(tune.b_echo_from)) {
 				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
 					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
-					if tune.b_echo_from > 0 && part == .B do m.echo_lvl, m.landing = after_e ? 0.85 : 0.6 + 0.25 * f32(m.loop - int(tune.b_echo_from)), false
+					if tune.b_echo_from > 0 && part == .B do m.echo_lvl, m.landing = (after_e ? 0.85 : 0.6 + 0.25 * f32(m.loop - int(tune.b_echo_from))) * (tune.b_echo_lvl > 0 ? tune.b_echo_lvl : 1), false
 				}
 			}
 			if n := tn(tune, mel[s], turned); n != R {
@@ -781,7 +843,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 					m.lead_age = 0
 				}
 			}
-			if part == .A && tune.fill != {} && tune.fill[s] != R && !m.stopped {
+			if part == .A && tune.fill != {} && tune.fill[s] != R && !m.stopped && !(tune.fill_later && m.pass == 0) {
 				// The fill: an answer in the hook's gaps.
 				m.ring_f, m.ring_env, m.ring_lvl = semi(tune.root, tune.fill[s] + shift), 1, tune.fill_lvl
 			}
@@ -842,7 +904,16 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				}
 			}
 			half := cc && tune.c_half
-			if half && s % 8 == 0 {
+			wk: [4]i8
+			if fp := tune.form[m.part]; s >= 28 && fp.loops > 0 && m.loop == int(fp.loops) - 1 {
+				ni := m.part + 1
+				if ni >= len(tune.form) || tune.form[ni].loops == 0 do ni = 0
+				wk = tune.walk[tune.form[ni].part]
+			}
+			if wk != {} {
+				// The bass walks into the next part (in the stop too).
+				if n := wk[s - 28]; n != R do m.bass_f, m.bass_env = semi(tune.root, n + shift), 1
+			} else if half && s % 8 == 0 {
 				// Half time: the bass on the half bar only (in the minor: the
 				// bass line's passing G# held there sounded major, Mark).
 				n := part == .Cpp && tune.c_bass2 != {} ? tune.c_bass2[s / 8] : tune.c_bass != {} ? tune.c_bass[s / 8] : tune.bass_line[s]
@@ -865,6 +936,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				m.tick_f, m.tick_env, m.tick_ph = s % 16 == 0 ? 2300 : s % 8 == 0 ? 1650 : 1950, s % 8 == 0 ? 1 : 0.6, 0
 				if tune.tick_freeze && m.was_stopped && s == 0 do m.tick_env = 1.8 // (time starts again)
 			}
+			if tune.boing != 0 && m.stopped && !m.was_stopped do m.boing_f, m.boing_t, m.boing_env, m.boing_ph = semi(tune.root, tune.boing + shift), 0, 1, 0
 			m.was_stopped = m.stopped
 			m.drone_on = part in tune.drone_in
 			m.drone_f = semi(tune.root, tune.drone + shift)
@@ -976,6 +1048,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(NOTE_EDGE)
 		out += m.echo_y * m.echo_g * 0.12 * (m.echo_lvl > 0 ? m.echo_lvl : 1) * (m.echo_dim > 0 ? m.echo_dim : 1)
+		if m.echo_damp do m.echo_env *= 1 - 30 * dt
 		m.echo_env *= 1 - dt / max(m.landing ? tune.lift_land : tune.lead_decay * ((tune.lift_bells && m.lifted) || (m.echo_lvl > 0 && m.echo_lvl != 1) ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.ring_env > 0.001 {
@@ -1019,7 +1092,29 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	bed := out - top1
-	if m.clap_env > 0.001 {
+	if tune.clap_hand > 0 {
+		// Hands clapping: a brighter band of noise (~1.2 to 4 kHz), a few
+		// quick ragged snaps (the palms don't meet at once) and almost no
+		// tail; a second person a hair late, a little lower and softer.
+		if m.clap_env > 0.001 {
+			m.clap_t += dt
+			x := noise(sy)
+			SNAPS :: [4]f32{0, 0.006, 0.013, 0.021}
+			for p in 0 ..< int(tune.clap_hand) {
+				t := m.clap_t - f32(p) * 0.017
+				if t < 0 do continue
+				e: f32
+				for o, i in SNAPS do if t >= o do e = max(e, (i == 3 ? 1 : 0.55) * math.exp(-(i == 3 ? 90 : 420) * (t - o)))
+				y := p == 0 ? x : noise(sy)
+				lo: f32 = p == 0 ? 4200 : 3300
+				hi: f32 = p == 0 ? 1250 : 950
+				m.hc_y[p] += lp_k(lo) * (y - m.hc_y[p])
+				m.hc_z[p] += lp_k(hi) * (m.hc_y[p] - m.hc_z[p])
+				out += (m.hc_y[p] - m.hc_z[p]) * e * (p == 0 ? 0.42 : 0.3)
+			}
+			if m.clap_t > 0.12 do m.clap_env = 0
+		}
+	} else if m.clap_env > 0.001 {
 		// A hand clap: a band of noise (~1 to 2.5 kHz), three quick snaps
 		// (hands don't meet all at once), then a short tail.
 		x := noise(sy)
@@ -1213,6 +1308,18 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.tick_ph -= math.floor(m.tick_ph)
 		xbed += (math.sin(math.TAU * m.tick_ph) * 0.8 + noise(sy) * 0.2 * m.tick_env) * m.tick_env * 0.07 * (tune.tick_lvl > 0 ? tune.tick_lvl : 1)
 		m.tick_env *= 1 - 70 * dt
+	}
+	if m.boing_env > 0.001 {
+		// A goo spring: a sine that scoops up from a fourth under and
+		// wobbles fast, the wobble dying away (boing-g-g).
+		m.boing_t += dt
+		t := m.boing_t
+		n := -5 * math.exp(-30 * t) + 2.2 * math.sin(math.TAU * 17 * t) * math.exp(-9 * t)
+		m.boing_ph += m.boing_f * math.pow(2, n / 12) * dt
+		m.boing_ph -= math.floor(m.boing_ph)
+		x := math.sin(math.TAU * m.boing_ph) + 0.3 * math.sin(math.TAU * m.boing_ph * 2)
+		xtop += x * m.boing_env * min(t / 0.004, 1) * 0.45
+		m.boing_env *= 1 - 5 * dt
 	}
 	if m.sing2_env > 0.001 {
 		// The second voice: the same singer's build, a little brighter, its
