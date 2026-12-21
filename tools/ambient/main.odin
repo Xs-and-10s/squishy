@@ -30,6 +30,7 @@ render :: proc(t: game.Sound_Tuning, song: game.Song, secs: int) -> []f32 {
 	sy := new(game.Synth)
 	game.synth_init(sy, t)
 	sy.bed = {tune = f32(game.Zone.Lake), music = 1}
+	if song.chart_id > 0 do sy.bed.music_fade = 0.01 // (a chart starts on a hit: no fade in, as the boss song cuts in)
 	out := make([]f32, secs * game.SYNTH_RATE)
 	sec := make([]f32, game.SYNTH_RATE)
 	for i in 0 ..< secs {
@@ -77,6 +78,19 @@ main :: proc() {
 			a[i] += b[i] * x + c[i] * (1 - x)
 		}
 		write_wav(fmt.tprintf("%s/deep-ambient-into-full-layered.wav", dir), a)
+		return
+	}
+
+	if which == "brass" {
+		// Brass Attacks (RESERVE_SONGS[5], a chart): once round, and its bed
+		// alone (the bass, kick, pad, ride, congas).
+		full := game.RESERVE_SONGS[5]
+		write_wav(fmt.tprintf("%s/brass-full.wav", dir), render(t, full, 92))
+		bed := full
+		bed.stem = 1
+		write_wav(fmt.tprintf("%s/brass-bed.wav", dir), render(t, bed, 100))
+		// Twice round (the second lap, to hear the loop).
+		write_wav(fmt.tprintf("%s/brass-twice-round.wav", dir), render(t, full, 176))
 		return
 	}
 

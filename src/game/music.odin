@@ -191,6 +191,16 @@ Song :: struct {
 	b_echo_lvl: f32,      // part B's echo (b_echo_from) this loud of its usual (0: as usual)
 	fill_later: bool,     // the fill only from the second time round (not the first A)
 	b2_bright:  bool,     // the B after the bridge: the lead thins and opens like bp_bright (the peak)
+	// Brass Attacks (2026-12-21; brass.odin): a chart song, its steps eighths (a loop: 4 bars), swung.
+	swing:      f32,      // each pair of steps' second one starts this far through the pair (0: straight; 0.667: triplets)
+	stab_lvl:   f32,      // the section (stabs and lines; 0: as usual)
+	bongo:      [32]u8,   // the conga pattern a chart's sections call on: 1 high bongo, 2 low bongo, 3 low conga, 4 high conga, 5 a slap
+	bass_bite:  f32,      // a dulled square under the bass's triangle, this much (it cuts through on a phone)
+	lead_voice: u8,       // the lead as a mallet instrument, not a chip wave: 1 a glockenspiel (an octave up), 2 a vibraphone, 3 a marimba, 4 vibes doubled an octave up by a glockenspiel (0: the plain wave)
+	mallet_bass: bool,    // a marimba doubles the bass on 1 and 3, an octave up (charts)
+	section_gain: f32,    // the mallet section's level (0: as usual)
+	section_verb: bool,   // the mallet section rings through its own long reverb
+	chart_id:   u8,       // a chart (brass.odin: chart_of): the song plays its sections in order, one a loop, round and round, instead of a form (0: none)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -473,6 +483,25 @@ RESERVE_SONGS := [?]Song {
 		close_pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {-13, -10, -5}, {-12, -8, -5}, {}},
 		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
 		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
+	// "Brass Attacks" (Mark, 2026-12-21): a wink at big-band TV jazz, its own
+	// tune, at 200 bpm in D dorian, swung. It plays a chart (brass.odin,
+	// brass_chart.odin), not a form, an 86 s lap: the bass alone, the
+	// congas, the head (answered, then with the section's lines, a walking
+	// bass), the chase (trading 4s, 2s, 1s), the clash, a bass break, the
+	// bridge (hushed), the breakdown (the Squish Anthem hook on the glock),
+	// a fill, the shout (claps) and a turnaround back to the bass. Every
+	// second lap the head's roles turn round and the shout ends on D major (a
+	// Picardy turn). One idea runs through it: the motif Eb D Ab (a b9
+	// falling to the root, then a tritone down). The band is mallets (Mark):
+	// vibes and a glockenspiel lead; a staccato vibes, glock and marimba
+	// section ringing through a long reverb; a marimba doubling the bass on
+	// 1 and 3; a little room on the whole band.
+	{bpm = 100, root = 293.66, swing = 0.56, chart_id = 1, lead = .Saw, lead_voice = 4, lead_decay = 1.8, lead_lvl = 0.9,
+		section_gain = 2, section_verb = true, verb = 0.12, mallet_bass = true, clap_hand = 2, boing = -12,
+		bass = .Triangle, bass_decay = 0.22, bass_bite = 0.35,
+		stab_lvl = 1.5, pad_lvl = 0.8,
+		bongo = {3, 4, 5, 4, 3, 4, 4, 4, 3, 4, 5, 4, 3, 3, 4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 1, 2, 1, 2, 5, 1, 5, 4},
+		end_chord = {12, 7, 3, -24}}, // (D minor)
 }
 
 // Title themes (Mark, 2026-12-16): Dew took too long to draw you in. Each of
@@ -656,6 +685,34 @@ Music :: struct {
 	bub_base:   f32, // Hz: the cluster's pitch (0: at random)
 	swamp_ph:   f32, // the swamp bed's slow cicada swell
 	boing_t, boing_f, boing_ph, boing_env: f32,
+	stab_f:     [4]f32, // the section's notes (a chart's stab chord, or a line's block chord)
+	stab_env, stab_g, stab_t, stab_y, stab_z: f32,
+	stab_kind:  u8,
+	ride_env, ride_y, chick_env, chick_y: f32,
+	ride_ph:    [3]f32,
+	bng_f, bng_ph, bng_env, bng_g: f32,
+	bng_slap:   bool,
+	crash_env, crash_y: f32,
+	bass_y, bass_lvl: f32,
+	pad_mute:   bool,
+	snare_env, snare_y, snare_z, snare_ph, snare_lvl: f32,
+	roll_wait:  f32,  // s to the roll's second hit (0: none)...
+	roll_lvl:   f32,  // ...this loud
+	stab_rel:   bool, // the section line's note let go (a cut)
+	lead_pp, lead_pp2: [4]f32, // the mallets' partials (2: the doubling glockenspiel)
+	mar_f, mar_age, mar_env: f32, // the marimba doubling the bass
+	mar_pp:     [4]f32,
+	sec_pp:     [4][3][4]f32, // the mallet section: each note's vibes, glockenspiel and marimba partials
+	glk_f, glk_age, glk_env: f32, // a chart's glockenspiel line
+	glk_pp:     [4]f32,
+	mroll_f, mroll_wait, mroll_lvl: f32, // a chart's marimba roll
+	mroll_on:   bool,
+	sec_send:   f32, // the section's sample now, into its effect
+	sfx_comb:   [4][1500]f32, // its reverb (section_verb)
+	sfx_ci:     [4]int,
+	sfx_lp:     [4]f32,
+	sfx_ap:     [2][620]f32,
+	sfx_ai:     [2]int,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -711,7 +768,14 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 	// counting up (the title, left playing) lost the sample's dt to rounding,
 	// so the tune drifted slow or fast and, after ~40 min, stopped (Mark).
 	if loop_len := 32 * step_len; m.clock >= loop_len do m.clock -= loop_len
-	if s := int(m.clock / step_len) % 32; s != m.step {
+	pos := m.clock / step_len
+	if tune.swing > 0 {
+		// Swung: the second step of each pair comes late.
+		pr := math.floor(pos / 2)
+		f := pos / 2 - pr
+		pos = 2 * pr + (f < tune.swing ? f / tune.swing : 1 + (f - tune.swing) / (1 - tune.swing))
+	}
+	if s := int(pos) % 32; s != m.step {
 		if sy.bed.music_end && !m.ending && tune.end_chord != {} {
 			// Tapped to play: the ending, on this sixteenth. A chord that
 			// rings out over his way out (end_chord), with far thunder;
@@ -745,6 +809,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			m.step = s
 			defer m.step_count += 1
+			if tune.chart_id > 0 do chart_step(sy, tune, s, step_len)
+			else {
 			part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
 			b := part == .B || part == .Bp || part == .Bpp || part == .E
 			lift := (part == .B && m.loop >= int(tune.b_lift)) || part == .Bp || part == .Bpp || part == .E
@@ -961,6 +1027,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				if CALYPSO[s] != 0 && m.drum_g < 0.05 do m.drum_ph = 0 // (from the sine's zero)
 				m.shake_env = s % 4 == 2 ? 1 : 0.45
 			}
+			} // (not a chart)
 		}
 	}
 	if tune.counter != {} && !m.ending {
@@ -1009,6 +1076,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.lead_ph += f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
 		x := osc(tune.lead, m.lead_ph, sy)
+		if tune.lead_voice != 0 && tune.vib <= 0 do m.lead_age += dt // (the note's age: the voices' envelopes)
+		if tune.lead_voice != 0 do x = lead_voice(sy, tune, f, dt)
 		if m.bright do x = m.lead_ph < 0.25 ? 1 : -1
 		if tune.pan {
 			// Steel pan: the 2nd and 3rd partials ring bright, then fade first.
@@ -1088,6 +1157,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			w := 0.5 - 0.38 * m.bass_env
 			x := (m.bass_ph < w ? f32(1) : -1) + 0.5 * (2 * math.mod(m.bass_ph * 2, 1) - 1)
 			out += math.tanh(1.8 * x) * m.bass_g * 0.21
+		} else if tune.bass_bite > 0 {
+			// With bite: a dulled square under the triangle, louder or softer by part.
+			m.bass_y += lp_k(700) * ((m.bass_ph < 0.5 ? f32(1) : -1) - m.bass_y)
+			out += (osc(tune.bass, m.bass_ph, sy) + tune.bass_bite * m.bass_y) * m.bass_g * 0.25 * (m.bass_lvl > 0 ? m.bass_lvl : 1)
 		} else do out += osc(tune.bass, m.bass_ph, sy) * m.bass_g * 0.25
 		m.bass_env *= 1 - dt / max(tune.bass_decay, m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
@@ -1233,11 +1306,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		xtop += math.sin(math.TAU * m.drip_ph) * m.drip_g * 0.06 * (tune.drip_lvl > 0 ? tune.drip_lvl : 1)
 		m.drip_env *= 1 - 10 * dt
 	}
-	if tune.pad != {} {
+	if tune.pad != {} || tune.chart_id > 0 {
 		// The pad: each bank's gain eases (in ~0.35 s, out ~0.6 s), two
 		// sines a note, a few cents apart (a slow shimmer).
 		for b in 0 ..< 2 {
-			want: f32 = b == m.pad_on && !m.ending && !m.stopped ? 1 : 0
+			want: f32 = b == m.pad_on && !m.ending && !m.stopped && !m.pad_mute ? 1 : 0
 			m.pad_g[b] += (want - m.pad_g[b]) * lp_k(want > m.pad_g[b] ? 0.45 : 0.27)
 			if m.pad_g[b] < 0.0005 do continue
 			x: f32
@@ -1332,6 +1405,97 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		x := math.sin(math.TAU * m.sing2_ph) + 0.35 * math.sin(math.TAU * m.sing2_ph * 2) + 0.12 * math.sin(math.TAU * m.sing2_ph * 3)
 		xtop += x * m.sing2_g * 0.13
 		m.sing2_env *= 1 - dt / max(tune.sing_decay, 0.01) * 2.5
+	}
+	if m.stab_env > 0.001 {
+		// The section (a chart's stabs and lines), on mallets: 1 a short hit,
+		// 2 held, 3 a short hit held a little longer, 4 the big hit (it drops
+		// back and swells again), 5 a line's note (held till let go).
+		m.stab_t += dt
+		t := m.stab_t
+		swell: f32 = 1
+		if m.stab_kind == 4 do swell = t < 0.1 ? 1 : t < 0.25 ? 1 - 0.45 * (t - 0.1) / 0.15 : min(0.55 + 0.45 * (t - 0.25) / 0.7, 1)
+		x := section_voice(sy, t, dt)
+		e := m.stab_env
+		cut: f32 = 9000
+		m.stab_y += lp_k(cut) * (x - m.stab_y)
+		m.stab_z += lp_k(cut) * (m.stab_y - m.stab_z)
+		m.stab_g += (e * swell * min(t / 0.008, 1) - m.stab_g) * lp_k(NOTE_EDGE)
+		y := m.stab_z * m.stab_g * 0.05 * (tune.stab_lvl > 0 ? tune.stab_lvl : 1) * (m.stab_kind == 4 ? 1.35 : 1) * (tune.section_gain > 0 ? tune.section_gain : 1)
+		xtop += y
+		m.sec_send = y
+		hold: f32 = m.stab_kind == 1 ? 0.05 : m.stab_kind == 2 ? 0.32 : m.stab_kind == 4 ? 1.15 : m.stab_kind == 5 ? 0 : 0.16
+		rate: f32 = m.stab_kind == 1 ? 24 : m.stab_kind == 2 ? 5 : m.stab_kind == 4 ? 3 : m.stab_kind == 5 ? (m.stab_rel ? 30 : 1.3) : 4
+		if t > hold do m.stab_env *= 1 - rate * dt
+	}
+	if m.glk_env > 0.001 {
+		m.glk_age += dt
+		xtop += mallet(sy, &m.glk_pp, 0, m.glk_f, m.glk_age, dt) * m.glk_env * 0.5
+		m.glk_env *= 1 - 0.8 * dt
+	}
+	if m.mroll_on && !m.ending {
+		// The roll: the marimba re-struck every 65 ms.
+		m.mroll_wait -= dt
+		if m.mroll_wait <= 0 do m.mar_f, m.mar_age, m.mar_env, m.mroll_wait = m.mroll_f, 0, m.mroll_lvl * 2.2, 0.065 // (Mark: a little more present)
+	}
+	if m.mar_env > 0.001 {
+		m.mar_age += dt
+		xbed += mallet(sy, &m.mar_pp, 2, m.mar_f, m.mar_age, dt) * m.mar_env * 0.22
+		m.mar_env *= 1 - 2 * dt
+	}
+	if tune.section_verb {
+		xtop += section_verb(m, m.sec_send)
+		m.sec_send = 0
+	}
+	if m.roll_wait > 0 {
+		m.roll_wait -= dt
+		if m.roll_wait <= 0 do m.snare_env, m.snare_lvl, m.roll_wait = 1, m.roll_lvl, 0
+	}
+	if m.snare_env > 0.001 {
+		// A snare: a band of noise (the wires) over a quick low thump (the head).
+		x := noise(sy)
+		m.snare_y += lp_k(6000) * (x - m.snare_y)
+		m.snare_z += lp_k(900) * (m.snare_y - m.snare_z)
+		m.snare_ph += 185 * (0.8 + 0.2 * m.snare_env) * dt
+		m.snare_ph -= math.floor(m.snare_ph)
+		e := m.snare_env
+		xtop += ((m.snare_y - m.snare_z) * 0.9 + math.sin(math.TAU * m.snare_ph) * 0.5 * e * e) * e * m.snare_lvl * 0.16
+		m.snare_env *= 1 - 22 * dt
+	}
+	if m.crash_env > 0.001 {
+		// A crash: a wash of high noise, a long tail.
+		x := noise(sy)
+		m.crash_y += lp_k(3000) * (x - m.crash_y)
+		xtop += (x - m.crash_y) * m.crash_env * 0.08
+		m.crash_env *= 1 - 2.2 * dt
+	}
+	if m.ride_env > 0.001 {
+		// The ride: high noise and three inharmonic square partials (its
+		// bell), highs only, a long shimmer.
+		RATIOS :: [3]f32{1, 1.38, 1.83}
+		x := noise(sy)
+		for r, i in RATIOS {
+			m.ride_ph[i] += 2900 * r * dt
+			m.ride_ph[i] -= math.floor(m.ride_ph[i])
+			x += (m.ride_ph[i] < 0.5 ? 0.3 : -0.3)
+		}
+		m.ride_y += lp_k(4500) * (x - m.ride_y)
+		xbed += (x - m.ride_y) * m.ride_env * 0.045
+		m.ride_env *= 1 - 9 * dt
+	}
+	if m.chick_env > 0.001 {
+		// The hat's foot: a tight chick.
+		x := noise(sy)
+		m.chick_y += lp_k(6000) * (x - m.chick_y)
+		xbed += (x - m.chick_y) * m.chick_env * 0.05
+		m.chick_env *= 1 - 70 * dt
+	}
+	if m.bng_env > 0.001 {
+		// A bongo: a sine that drops a little as it fades, a slap of noise on the hit.
+		m.bng_ph += m.bng_f * (0.86 + 0.14 * m.bng_env) * dt
+		m.bng_ph -= math.floor(m.bng_ph)
+		m.bng_g += (m.bng_env - m.bng_g) * lp_k(NOTE_EDGE)
+		xbed += (math.sin(math.TAU * m.bng_ph) + noise(sy) * (m.bng_slap ? 1.1 : 0.25) * m.bng_env * m.bng_env * m.bng_env) * m.bng_g * 0.17
+		m.bng_env *= 1 - 24 * dt
 	}
 	dry: f32
 	switch tune.stem {
