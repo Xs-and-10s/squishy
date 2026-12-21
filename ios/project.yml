@@ -57,6 +57,11 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        # Purpose strings App Store Connect demands because SDL3 links the
+        # camera API (SDL_camera) and Bluetooth (HIDAPI game controllers).
+        # The game never opens the camera, so iOS never shows this text.
+        NSCameraUsageDescription: Squishy does not use the camera.
+        NSBluetoothAlwaysUsageDescription: Squishy uses Bluetooth only to connect game controllers.
         UILaunchScreen: {}                # full-screen launch without a storyboard
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
@@ -77,7 +82,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xsand10s.squishy
         MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "2"
         TARGETED_DEVICE_FAMILY: "1,2"     # iPhone and iPad
         # Link the Odin library the pre-build script just made.
         LIBRARY_SEARCH_PATHS: "$(SRCROOT)/../build/ios/$(PLATFORM_NAME)"
