@@ -30,6 +30,7 @@ render :: proc(t: game.Sound_Tuning, song: game.Song, secs: int) -> []f32 {
 	sy := new(game.Synth)
 	game.synth_init(sy, t)
 	sy.bed = {tune = f32(game.Zone.Lake), music = 1}
+	if song.chart_id > 0 do sy.bed.music_fade = 0.01 // (a chart starts on a hit: no fade in, as the boss song cuts in)
 	out := make([]f32, secs * game.SYNTH_RATE)
 	sec := make([]f32, game.SYNTH_RATE)
 	for i in 0 ..< secs {

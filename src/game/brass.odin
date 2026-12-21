@@ -27,6 +27,7 @@ Section :: struct {
 	pad:      bool,      // the low reed pad (the chords)
 	double:   bool,      // a trumpet an octave over the sax (the echo voice)
 	congas:   u8,        // the song's conga pattern (Song.bongo): 1 soft, 2 loud (0: none)
+	hush:     u8,        // from this step on, silence: everything let go (a breath before what comes next; 0: none)
 }
 
 chart_of :: proc(id: u8) -> []Section {
@@ -45,6 +46,13 @@ chart_step :: proc(sy: ^Synth, tune: ^Song, s: int, step_len: f32) {
 	sh := sec.shift
 	m.stopped = false
 	m.pad_mute = !sec.pad
+	if sec.hush > 0 && s >= int(sec.hush) {
+		// A breath: everything let go, nothing new.
+		m.stopped, m.pad_mute, m.stab_rel = true, true, true
+		m.lead_env, m.echo_env, m.bass_env = min(m.lead_env, 0.02), min(m.echo_env, 0.02), min(m.bass_env, 0.02)
+		m.stab_env, m.crash_env, m.ride_env = min(m.stab_env, 0.02), min(m.crash_env, 0.05), 0
+		return
+	}
 	m.echo_dim = 1
 	ch := sec.chords[s / 8]
 	if n := sec.lead[s]; n == CUT {

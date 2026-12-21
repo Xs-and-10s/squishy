@@ -700,6 +700,7 @@ Music :: struct {
 	boing_t, boing_f, boing_ph, boing_env: f32,
 	stab_f:     [4]f32,
 	stab_ph:    [4][2]f32,
+	blast_ph:   [5][3]f32, // the blast's section: three saws a note, and the bottom an octave down
 	stab_env, stab_g, stab_t, stab_y, stab_z: f32,
 	stab_kind:  u8,
 	ride_env, ride_y, chick_env, chick_y: f32,
@@ -1448,14 +1449,34 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		t := m.stab_t
 		bend := -0.7 * max(0, 1 - t / 0.035)
 		if m.stab_kind == 3 && t > 0.16 do bend -= 7 * min((t - 0.16) * (t - 0.16) / 0.12, 1)
+		swell: f32 = 1
 		if m.stab_kind == 4 {
-			// The blast: it holds, starts to shake, then falls off a cliff.
-			if t > 0.5 do bend += 0.55 * math.sin(math.TAU * 7 * t) * min((t - 0.5) / 0.3, 1)
+			// The blast (Mark: less chip): a big section, not a chip stab. It
+			// rips up into the chord from a fourth under, hits (forte), drops
+			// back (piano) and swells again with a slow, wide vibrato, then
+			// falls off a cliff.
+			bend = -5 * max(0, 1 - t / 0.09) * max(0, 1 - t / 0.09)
+			if t > 0.35 do bend += 0.3 * math.sin(math.TAU * 5.4 * t) * min((t - 0.35) / 0.3, 1)
 			if t > 1.15 do bend -= 9 * min((t - 1.15) * (t - 1.15) / 0.15, 1)
+			swell = t < 0.1 ? 1 : t < 0.25 ? 1 - 0.45 * (t - 0.1) / 0.15 : min(0.55 + 0.45 * (t - 0.25) / 0.7, 1)
 		}
 		k := math.pow(2, bend / 12)
 		x: f32
-		for f, i in m.stab_f {
+		if m.stab_kind == 4 {
+			lo: f32 = 1e9
+			for f in m.stab_f do if f > 0 do lo = min(lo, f)
+			DET := [3]f32{0.993, 1, 1.0068}
+			for i in 0 ..< 5 {
+				f := i < 4 ? m.stab_f[i] : lo / 2
+				if f == 0 || f >= 1e9 do continue
+				for d in 0 ..< 3 {
+					m.blast_ph[i][d] += f * k * DET[d] * dt
+					m.blast_ph[i][d] -= math.floor(m.blast_ph[i][d])
+					x += (2 * m.blast_ph[i][d] - 1) * (i < 4 ? 0.62 : 0.8)
+				}
+			}
+			x = math.tanh(0.5 * x) * 2.2 // (pushed a little: brass edge)
+		} else do for f, i in m.stab_f {
 			if f == 0 do continue
 			for d in 0 ..< 2 {
 				m.stab_ph[i][d] += f * k * (d == 0 ? 0.9965 : 1.0035) * dt
@@ -1465,9 +1486,10 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		}
 		e := m.stab_env
 		cut := 450 + 2600 * e * e + 3200 * math.exp(-28 * t)
+		if m.stab_kind == 4 do cut = 500 + 3800 * swell * swell * e // (the tone opens and closes with the swell)
 		m.stab_y += lp_k(cut) * (x - m.stab_y)
 		m.stab_z += lp_k(cut) * (m.stab_y - m.stab_z)
-		m.stab_g += (e * min(t / 0.008, 1) - m.stab_g) * lp_k(NOTE_EDGE)
+		m.stab_g += (e * swell * min(t / 0.008, 1) - m.stab_g) * lp_k(NOTE_EDGE)
 		xtop += m.stab_z * m.stab_g * 0.05 * (tune.stab_lvl > 0 ? tune.stab_lvl : 1) * (m.stab_kind == 4 ? 1.35 : 1)
 		hold: f32 = m.stab_kind == 1 ? 0.05 : m.stab_kind == 2 ? 0.32 : m.stab_kind == 4 ? 1.15 : m.stab_kind == 5 ? 0 : 0.16
 		rate: f32 = m.stab_kind == 1 ? 24 : m.stab_kind == 2 ? 5 : m.stab_kind == 4 ? 3 : m.stab_kind == 5 ? (m.stab_rel ? 30 : 1.3) : 4
