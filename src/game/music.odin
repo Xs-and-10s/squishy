@@ -219,6 +219,7 @@ Song :: struct {
 	bass_up:    bit_set[Part], // the bass louder in these parts (it leads, alone)...
 	bass_down:  bit_set[Part], // ...and a touch softer in these (it follows, the room crowded)
 	bass_bite:  f32,      // a dulled square under the bass's triangle, this much (it cuts through on a phone)
+	lead_voice: u8,       // the lead as an instrument, not a chip wave: 1 a tenor sax, 2 a muted (Harmon) trumpet, 3 an FM reed (0: the plain wave)
 	chart_id:   u8,       // a chart (brass.odin: chart_of): the song plays its sections in order, one a loop, round and round, instead of a form (0: none)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -715,6 +716,8 @@ Music :: struct {
 	roll_wait:  f32,  // s to the roll's second hit (0: none)...
 	roll_lvl:   f32,  // ...this loud
 	stab_rel:   bool, // the brass line's note let go (a cut)
+	lead_sv:    [3][2]f32, // the lead's formant filters (low, band)
+	lead_pw, lead_mph: f32, // the sax's pulse width wobble; the FM reed's modulator
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -1109,6 +1112,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.lead_ph += f * dt
 		m.lead_ph -= math.floor(m.lead_ph)
 		x := osc(tune.lead, m.lead_ph, sy)
+		if tune.lead_voice != 0 do x = lead_voice(sy, tune, f, dt)
 		if m.bright do x = m.lead_ph < 0.25 ? 1 : -1
 		if tune.pan {
 			// Steel pan: the 2nd and 3rd partials ring bright, then fade first.

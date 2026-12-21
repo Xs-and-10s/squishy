@@ -1,5 +1,7 @@
 package game
 
+import "core:math"
+
 /*
 Charts (Brass Attacks, draft 3, 2026-12-21): a song that doesn't go round a
 form of parts but through a list of sections, one a loop, in order, then
@@ -117,4 +119,51 @@ chart_step :: proc(sy: ^Synth, tune: ^Song, s: int, step_len: f32) {
 			m.pad_f[m.pad_on] = f
 		}
 	}
+}
+
+// A state-variable band (Chamberlin): the band-pass of x at fc, resonance 1/q.
+svf_band :: proc(st: ^[2]f32, x, fc, q, dt: f32) -> f32 {
+	g := 2 * math.sin(math.PI * min(fc * dt, 0.24))
+	st[0] += g * st[1]
+	hi := x - st[0] - st[1] / q
+	st[1] += g * hi
+	return st[1]
+}
+
+// The lead as an instrument (Song.lead_voice; Mark, 2026-12-21: the chip
+// lead sounded cartoony): the note's phase is m.lead_ph, f its pitch now.
+lead_voice :: proc(sy: ^Synth, tune: ^Song, f, dt: f32) -> f32 {
+	m := &sy.music
+	ph := m.lead_ph
+	age := m.lead_age
+	switch tune.lead_voice {
+	case 1:
+		// A tenor sax: a saw and a slowly wobbling pulse, a breath at the
+		// start of each note, through two formants (the body, ~500 Hz, and
+		// the reed's honk, ~1.5 kHz), a little of the raw sound kept.
+		m.lead_pw += 0.6 * dt
+		m.lead_pw -= math.floor(m.lead_pw)
+		pw := 0.42 + 0.08 * math.sin(math.TAU * m.lead_pw)
+		src := 0.65 * (2 * ph - 1) + 0.35 * (ph < pw ? f32(1) : -1)
+		src += noise(sy) * (0.05 + 0.35 * math.exp(-age * 25))
+		a := svf_band(&m.lead_sv[0], src, 520, 1.6, dt)
+		b := svf_band(&m.lead_sv[1], src, 1450, 2.6, dt)
+		c := svf_band(&m.lead_sv[2], src, 2600, 3, dt)
+		return (a * 1.1 + b * 0.9 + c * 0.35 + src * 0.12) * 0.9 * min(age / 0.018, 1)
+	case 2:
+		// A muted trumpet (a Harmon mute, the cool sound): a bright saw
+		// squeezed through a narrow buzz around 1.6 kHz; the lows thin.
+		src := 2 * ph - 1 + noise(sy) * 0.06
+		a := svf_band(&m.lead_sv[0], src, 1600, 4.5, dt)
+		b := svf_band(&m.lead_sv[1], src, 800, 1.5, dt)
+		return (a * 1.0 + b * 0.45) * 0.75 * min(age / 0.012, 1)
+	case 3:
+		// An FM reed: a sine whose phase another sine (the same pitch) bends,
+		// hard at the attack (a bright bite), easing to a warm hollow tone.
+		m.lead_mph += f * dt
+		m.lead_mph -= math.floor(m.lead_mph)
+		idx := 0.9 + 1.6 * math.exp(-age * 9)
+		return math.sin(math.TAU * ph + idx * math.sin(math.TAU * m.lead_mph)) * 0.95 * min(age / 0.015, 1)
+	}
+	return 0
 }
