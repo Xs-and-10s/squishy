@@ -187,6 +187,8 @@ Song :: struct {
 	verb:       f32,      // a reverb on the song (its wet level; 0: dry)
 	boing:      i8,       // the stop: a goo spring's boing on this note (from the root) as it drops out (0: none)
 	walk:       [Part][4]i8, // the bass walks into a part: these notes on the last four sixteenths of the part before it (R: none; all 0: none), in the stop too
+	resolve_cut: u8,      // c_resolve's ring is damped quickly on this sixteenth (0: it rings out)
+	b_echo_lvl: f32,      // part B's echo (b_echo_from) this loud of its usual (0: as usual)
 	fill_later: bool,     // the fill only from the second time round (not the first A)
 	b2_bright:  bool,     // the B after the bridge: the lead thins and opens like bp_bright (the peak)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
@@ -459,10 +461,11 @@ RESERVE_SONGS := [?]Song {
 		boing = -12,
 		c_answer = {R, R, R, R, R, R, R, R, R, R, 19, R, R, 15, R, R, R, R, R, R, 17, R, R, R, 14, R, 11, R, R, R, R, R},
 		c_answer2 = {R, R, R, R, R, R, R, R, R, R, 12, R, R, 15, R, R, R, R, R, R, 17, R, R, R, 19, R, R, R, R, R, R, R}, c_answer2_from = 1,
-		c_answer_lvl = 0.8, c_resolve = 16, lift_land = 3,
+		c_answer_lvl = 0.6, c_resolve = 16, lift_land = 3, resolve_cut = 4, // (round 4: back to 0.6; the high E stopped on beat 2 of the hook)
 		fill = {R, R, R, R, R, R, R, R, R, R, 7, 4, R, R, R, R, R, R, R, 12, 9, R, R, R, R, R, R, R, R, R, 11, 12}, fill_lvl = 0.45, fill_later = true,
 		b2_bright = true,
-		walk = #partial {.A = {-29, -27, -25, R}},
+		walk = #partial {.A = {-29, -27, -25, R}, .Bp = {-24, -22, -20, R}, .B = {-34, -32, -30, R}, .C = {-29, -27, -25, R}}, // (round 4: up C D E into the bridge in F, G A B back into B (written in the bridge's key) and into C)
+		b_echo_lvl = 0.6, // (round 4: the starry echo lighter, under the lead)
 		close_in = {.B},
 		close_melody = {0, R, 4, 7, R, 12, R, 11, R, 12, R, R, 8, R, 7, R, 9, R, 5, R, 7, R, 2, R, 0, R, R, R, R, R, -5, R},
 		close_bass = {-24, R, -12, R, -24, R, -12, -24, -28, R, -16, R, -28, R, -16, -28, -31, R, -19, R, -29, R, -17, R, -24, R, -12, R, -24, R, -17, -25},
@@ -602,6 +605,7 @@ Music :: struct {
 	step_count: int, // sixteenths played (0: the very start: nothing to resolve)
 	echo_lvl:   f32, // the echo voice's level now (0: 1)
 	landing:    bool, // the echo voice is ringing the landing (lift_land)
+	echo_damp:  bool, // ...damped now (resolve_cut)
 	rang:       bool, // the lift's ring has played (lift_ring), this pass
 	ring_f, ring_ph, ring_env, ring_g: f32,
 	tempo:      f32, // now (0: 1)
@@ -804,9 +808,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			prev := m.part - 1
 			if prev < 0 do for f, i in tune.form do if f.loops > 0 do prev = i
 			after_c := tune.c_resolve != 0 && s == 0 && m.loop == 0 && m.step_count > 0 && part != .C && tune.form[prev].part == .C
+			if tune.resolve_cut > 0 && s == int(tune.resolve_cut) && m.landing && m.loop == 0 do m.echo_damp = true // (the ring stopped, like a hand on a bell)
 			if after_c {
 				// The answers resolve as the tune starts again: one note, left to ring.
 				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, tune.c_resolve + shift), 1, true, tune.c_answer_lvl
+				m.echo_damp = false
 			} else			if part == .C && ans^ != {} && m.loop >= int(tune.c_answer_from) && ans[s] != R {
 				// The answers: high, quiet, overlapping the tune's phrase ends.
 				m.echo_f, m.echo_env, m.landing, m.echo_lvl = semi(tune.root, ans[s] + shift), 1, false, tune.c_answer_lvl
@@ -822,7 +828,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			} else if b && tune.b_echo != 0 && (part != .B || after_e || m.loop >= int(tune.b_echo_from)) {
 				if n := mel[(s - int(tune.b_echo_lag) + 32) % 32]; n != R {
 					m.echo_f, m.echo_env = semi(tune.root, n + shift + tune.b_echo), 1
-					if tune.b_echo_from > 0 && part == .B do m.echo_lvl, m.landing = after_e ? 0.85 : 0.6 + 0.25 * f32(m.loop - int(tune.b_echo_from)), false
+					if tune.b_echo_from > 0 && part == .B do m.echo_lvl, m.landing = (after_e ? 0.85 : 0.6 + 0.25 * f32(m.loop - int(tune.b_echo_from))) * (tune.b_echo_lvl > 0 ? tune.b_echo_lvl : 1), false
 				}
 			}
 			if n := tn(tune, mel[s], turned); n != R {
@@ -1042,6 +1048,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.echo_y += lp_k(1800) * (osc(tune.lead, m.echo_ph, sy) - m.echo_y)
 		m.echo_g += (m.echo_env - m.echo_g) * lp_k(NOTE_EDGE)
 		out += m.echo_y * m.echo_g * 0.12 * (m.echo_lvl > 0 ? m.echo_lvl : 1) * (m.echo_dim > 0 ? m.echo_dim : 1)
+		if m.echo_damp do m.echo_env *= 1 - 30 * dt
 		m.echo_env *= 1 - dt / max(m.landing ? tune.lift_land : tune.lead_decay * ((tune.lift_bells && m.lifted) || (m.echo_lvl > 0 && m.echo_lvl != 1) ? 3 : 1), m.ending ? f32(END_RING) : 0, 0.01) * 2.5
 	}
 	if m.ring_env > 0.001 {

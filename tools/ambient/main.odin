@@ -102,15 +102,8 @@ main :: proc() {
 		b := render(t, rest, 53)
 		for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * AL, AL)
 		write_wav(fmt.tprintf("%s/anthem-ambient-into-full-layered.wav", dir), a)
-		// Round 4: twice round (the fill waits for the second A), as it
-		// stands, and with the walk-up reused: C D E into the bridge (F),
-		// G A B back into B and into C.
-		write_wav(fmt.tprintf("%s/anthem-r4-1-twice-round.wav", dir), render(t, full, 84))
-		w := full
-		w.walk[.Bp] = {-24, -22, -20, R}
-		w.walk[.B] = {-34, -32, -30, R} // (written in the bridge's key)
-		w.walk[.C] = {-29, -27, -25, R}
-		write_wav(fmt.tprintf("%s/anthem-r4-2-twice-round-more-walk-ups.wav", dir), render(t, w, 84))
+		// Twice round (the fill waits for the second A).
+		write_wav(fmt.tprintf("%s/anthem-twice-round.wav", dir), render(t, full, 84))
 		return
 	}
 
