@@ -34,12 +34,16 @@ Section :: struct {
 	mroll:    [32]i8,    // a marimba rolling this note, swelling across the section (R: on; CUT: stop)
 	boing:    u32,       // the goo boing (Squish Anthem's) on these steps
 	clap:     u32,       // hand claps (two people) on these steps
+	lap:      u8,        // 1: only the 1st, 3rd... time round; 2: only the 2nd, 4th... (0: every lap); a lap's variants pair up, so every lap is as long
 	hush:     u8,        // from this step on, silence: everything let go (a breath before what comes next; 0: none)
 }
 
 chart_of :: proc(id: u8) -> []Section {
 	switch id {
 	case 1: return BRASS_CHART[:]
+	case 2: return BRASS_SWAP[:]
+	case 3: return BRASS_SOFT_BRIDGE[:]
+	case 4: return BRASS_BOTH[:]
 	}
 	return nil
 }
@@ -49,7 +53,19 @@ chart_step :: proc(sy: ^Synth, tune: ^Song, s: int, step_len: f32) {
 	m := &sy.music
 	chart := chart_of(tune.chart_id)
 	if len(chart) == 0 do return
-	sec := &chart[m.loop % len(chart)]
+	// This lap's sections: those for every lap and those for its parity.
+	n := 0
+	for c in chart do if c.lap <= 1 do n += 1
+	lap, pos := m.loop / n, m.loop % n
+	sec := &chart[0]
+	for &c in chart {
+		if c.lap != 0 && int(c.lap) != 1 + lap % 2 do continue
+		if pos == 0 {
+			sec = &c
+			break
+		}
+		pos -= 1
+	}
 	sh := sec.shift
 	m.stopped = false
 	m.pad_mute = !sec.pad
