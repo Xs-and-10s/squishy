@@ -201,3 +201,58 @@ mallet :: proc(sy: ^Synth, pp: ^[4]f32, v: int, f, age, dt: f32) -> f32 {
 	if v == 1 do x *= 1 - 0.3 * (0.5 + 0.5 * math.sin(math.TAU * 5.2 * sy.music.clock)) // (the motor)
 	return x * GAIN[v] * min(age / 0.002, 1)
 }
+
+// The section on another instrument (Song.section_voice; Mark, 2026-12-21:
+// not the saw-chip horns): the chord's notes (m.stab_f, the blast's bottom an
+// octave down too), bent by k, t s into the hit.
+section_voice :: proc(sy: ^Synth, tune: ^Song, k, t, dt: f32) -> f32 {
+	m := &sy.music
+	lo: f32 = 1e9
+	for f in m.stab_f do if f > 0 do lo = min(lo, f)
+	x: f32
+	for i in 0 ..< 5 {
+		f := i < 4 ? m.stab_f[i] : (m.stab_kind == 4 && lo < 1e9 ? lo / 2 : 0)
+		if f == 0 do continue
+		ph := &m.blast_ph[i]
+		switch tune.section_voice {
+		case 1:
+			// An organ: drawbars (16', 8', 5 1/3', 4', 2 2/3'), a rotating
+			// speaker's wobble, a key click.
+			ph[0] += f * k * dt * (1 + 0.0015 * math.sin(math.TAU * 6.4 * m.clock))
+			ph[0] -= math.floor(ph[0])
+			ph[1] += f * k * 0.5 * dt
+			ph[1] -= math.floor(ph[1])
+			p := ph[0]
+			y := math.sin(math.TAU * ph[1]) * 0.6 + math.sin(math.TAU * p) + 0.55 * math.sin(math.TAU * p * 2) + 0.45 * math.sin(math.TAU * p * 3) + 0.2 * math.sin(math.TAU * p * 4)
+			x += y * (1 - 0.18 * (0.5 + 0.5 * math.sin(math.TAU * 6.4 * m.clock + f32(i))))
+		case 2:
+			// Strings (a spy film's section): three soft detuned saws and a
+			// triangle, bowed in (a quick swell), a slow vibrato.
+			DET := [3]f32{0.991, 1.0, 1.009}
+			vib := math.pow(2, 0.12 * math.sin(math.TAU * 5.3 * t + f32(i)) * min(t / 0.25, 1) / 12)
+			for d in 0 ..< 3 {
+				ph[d] += f * k * DET[d] * vib * dt
+				ph[d] -= math.floor(ph[d])
+				x += (d == 1 ? (4 * abs(ph[d] - 0.5) - 1) * 1.2 : (2 * ph[d] - 1) * 0.45) * min(t / 0.03, 1)
+			}
+		case 3:
+			// A clavinet: a narrow pulse, plucked, its brightness snapping shut.
+			ph[0] += f * k * dt
+			ph[0] -= math.floor(ph[0])
+			y := ph[0] < 0.2 ? f32(1) : -0.25
+			ph[1] += (1 - math.exp(-dt * (900 + 5000 * math.exp(-t * 14)) * math.TAU)) * (y - ph[1]) // (ph[1] here: a one-pole, the bright edge closing)
+			x += ph[1] * math.exp(-t * 6) * 1.8
+		case 4:
+			// An electric piano: a tine struck (FM, bright at the strike,
+			// mellowing), a bell-like ping on top.
+			ph[0] += f * k * dt
+			ph[0] -= math.floor(ph[0])
+			ph[1] += f * k * 14 * dt
+			ph[1] -= math.floor(ph[1])
+			idx := 0.4 + 1.8 * math.exp(-t * 7)
+			x += math.sin(math.TAU * ph[0] + idx * math.sin(math.TAU * ph[0])) * math.exp(-t * 1.6) + 0.15 * math.sin(math.TAU * ph[1]) * math.exp(-t * 30)
+		}
+	}
+	if tune.section_voice == 1 do x += noise(sy) * 0.6 * math.exp(-t * 400) // (the key click)
+	return x
+}

@@ -95,8 +95,19 @@ main :: proc() {
 		bl := full
 		bl.lead_voice, bl.lead_decay, bl.lead_lp, bl.vib, bl.scoop, bl.mallet_bass = 7, 1.8, 0, 0, 0, true
 		write_wav(fmt.tprintf("%s/brass-blend-full.wav", dir), render(t, bl, 100))
-		bl.mallet_bass = false
-		write_wav(fmt.tprintf("%s/brass-blend-no-marimba-clip.wav", dir), render(t, bl, 53)[int(14.2 * f32(game.SYNTH_RATE)):])
+		// The section on other instruments (Mark: not the saw-chip horns), over the blend.
+		bl.mallet_bass = true
+		SECTIONS := [5]cstring{"0-brass-as-it-is", "1-organ", "2-strings", "3-clavinet", "4-electric-piano"}
+		GAINS := [5]f32{1, 1, 1.25, 1.8, 2}
+		for name, v in SECTIONS {
+			x := bl
+			x.section_voice, x.section_gain = u8(v), GAINS[v]
+			write_wav(fmt.tprintf("%s/section-%s.wav", dir, name), render(t, x, 100))
+			if len(os.args) > 4 {
+				x.stab_lvl = 0.0001
+				write_wav(fmt.tprintf("%s/nosection-%s.wav", dir, name), render(t, x, 100))
+			}
+		}
 
 		return
 	}

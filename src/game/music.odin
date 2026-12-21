@@ -220,7 +220,9 @@ Song :: struct {
 	bass_down:  bit_set[Part], // ...and a touch softer in these (it follows, the room crowded)
 	bass_bite:  f32,      // a dulled square under the bass's triangle, this much (it cuts through on a phone)
 	lead_voice: u8,       // the lead as an instrument, not a chip wave: 1 a tenor sax, 2 a muted (Harmon) trumpet, 3 an FM reed, 4 a glockenspiel, 5 a vibraphone, 6 a marimba, 7 vibes doubled an octave up by a glockenspiel (0: the plain wave)
-	mallet_bass: bool,    // a marimba doubles the bass on 1 and 3, an octave up (charts)
+	mallet_bass: bool,
+	section_voice: u8,    // the stabs, the blast and the brass lines on another instrument: 1 an organ, 2 strings, 3 a clavinet, 4 an electric piano (0: the brass)
+	section_gain: f32,    // (previews: its level, 0: as usual)    // a marimba doubles the bass on 1 and 3, an octave up (charts)
 	chart_id:   u8,       // a chart (brass.odin: chart_of): the song plays its sections in order, one a loop, round and round, instead of a form (0: none)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -1469,9 +1471,12 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			if t > 1.15 do bend -= 9 * min((t - 1.15) * (t - 1.15) / 0.15, 1)
 			swell = t < 0.1 ? 1 : t < 0.25 ? 1 - 0.45 * (t - 0.1) / 0.15 : min(0.55 + 0.45 * (t - 0.25) / 0.7, 1)
 		}
+		if tune.section_voice == 1 || tune.section_voice >= 3 do bend = 0 // (keys don't bend)
 		k := math.pow(2, bend / 12)
 		x: f32
-		if m.stab_kind == 4 {
+		if tune.section_voice != 0 {
+			x = section_voice(sy, tune, k, t, dt)
+		} else if m.stab_kind == 4 {
 			lo: f32 = 1e9
 			for f in m.stab_f do if f > 0 do lo = min(lo, f)
 			DET := [3]f32{0.993, 1, 1.0068}
@@ -1496,10 +1501,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		e := m.stab_env
 		cut := 450 + 2600 * e * e + 3200 * math.exp(-28 * t)
 		if m.stab_kind == 4 do cut = 500 + 3800 * swell * swell * e // (the tone opens and closes with the swell)
+		if tune.section_voice != 0 do cut = 9000
 		m.stab_y += lp_k(cut) * (x - m.stab_y)
 		m.stab_z += lp_k(cut) * (m.stab_y - m.stab_z)
 		m.stab_g += (e * swell * min(t / 0.008, 1) - m.stab_g) * lp_k(NOTE_EDGE)
-		xtop += m.stab_z * m.stab_g * 0.05 * (tune.stab_lvl > 0 ? tune.stab_lvl : 1) * (m.stab_kind == 4 ? 1.35 : 1)
+		xtop += m.stab_z * m.stab_g * 0.05 * (tune.stab_lvl > 0 ? tune.stab_lvl : 1) * (m.stab_kind == 4 ? 1.35 : 1) * (tune.section_gain > 0 ? tune.section_gain : 1)
 		hold: f32 = m.stab_kind == 1 ? 0.05 : m.stab_kind == 2 ? 0.32 : m.stab_kind == 4 ? 1.15 : m.stab_kind == 5 ? 0 : 0.16
 		rate: f32 = m.stab_kind == 1 ? 24 : m.stab_kind == 2 ? 5 : m.stab_kind == 4 ? 3 : m.stab_kind == 5 ? (m.stab_rel ? 30 : 1.3) : 4
 		if t > hold do m.stab_env *= 1 - rate * dt
