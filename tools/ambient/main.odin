@@ -89,16 +89,14 @@ main :: proc() {
 		bed := full
 		bed.stem = 1
 		write_wav(fmt.tprintf("%s/brass-bed.wav", dir), render(t, bed, 100))
-		// The lead as mallets (Mark: let the band be the brass): the head and
-		// the chase (0:14 to 0:53), as it is and three mallet voices.
-		LEADS := [4]cstring{"0-as-it-is", "4-glockenspiel", "5-vibraphone", "6-marimba"}
-		DECAY := [4]f32{0, 1.6, 1.8, 0.6}
-		for name, i in LEADS {
-			l := full
-			if i > 0 do l.lead_voice, l.lead_decay, l.lead_lp, l.vib, l.scoop = u8(i + 3), DECAY[i], 0, 0, 0
-			x := render(t, l, 53)
-			write_wav(fmt.tprintf("%s/lead-%s.wav", dir, name), x[int(14.2 * f32(game.SYNTH_RATE)):])
-		}
+		// Mark's blend: vibes lead, glockenspiel an octave over them, a
+		// marimba doubling the bass on 1 and 3; the whole song, and with
+		// the marimba alone left out (to compare).
+		bl := full
+		bl.lead_voice, bl.lead_decay, bl.lead_lp, bl.vib, bl.scoop, bl.mallet_bass = 7, 1.8, 0, 0, 0, true
+		write_wav(fmt.tprintf("%s/brass-blend-full.wav", dir), render(t, bl, 100))
+		bl.mallet_bass = false
+		write_wav(fmt.tprintf("%s/brass-blend-no-marimba-clip.wav", dir), render(t, bl, 53)[int(14.2 * f32(game.SYNTH_RATE)):])
 
 		return
 	}

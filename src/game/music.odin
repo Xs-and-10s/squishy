@@ -219,7 +219,8 @@ Song :: struct {
 	bass_up:    bit_set[Part], // the bass louder in these parts (it leads, alone)...
 	bass_down:  bit_set[Part], // ...and a touch softer in these (it follows, the room crowded)
 	bass_bite:  f32,      // a dulled square under the bass's triangle, this much (it cuts through on a phone)
-	lead_voice: u8,       // the lead as an instrument, not a chip wave: 1 a tenor sax, 2 a muted (Harmon) trumpet, 3 an FM reed, 4 a glockenspiel, 5 a vibraphone, 6 a marimba (0: the plain wave)
+	lead_voice: u8,       // the lead as an instrument, not a chip wave: 1 a tenor sax, 2 a muted (Harmon) trumpet, 3 an FM reed, 4 a glockenspiel, 5 a vibraphone, 6 a marimba, 7 vibes doubled an octave up by a glockenspiel (0: the plain wave)
+	mallet_bass: bool,    // a marimba doubles the bass on 1 and 3, an octave up (charts)
 	chart_id:   u8,       // a chart (brass.odin: chart_of): the song plays its sections in order, one a loop, round and round, instead of a form (0: none)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
@@ -718,7 +719,9 @@ Music :: struct {
 	stab_rel:   bool, // the brass line's note let go (a cut)
 	lead_sv:    [3][2]f32, // the lead's formant filters (low, band)
 	lead_pw, lead_mph: f32, // the sax's pulse width wobble; the FM reed's modulator
-	lead_pp:    [4]f32, // the mallets' partials
+	lead_pp, lead_pp2: [4]f32, // the mallets' partials (2: the doubling glockenspiel)
+	mar_f, mar_age, mar_env: f32, // the marimba doubling the bass
+	mar_pp:     [4]f32,
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -1500,6 +1503,11 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		hold: f32 = m.stab_kind == 1 ? 0.05 : m.stab_kind == 2 ? 0.32 : m.stab_kind == 4 ? 1.15 : m.stab_kind == 5 ? 0 : 0.16
 		rate: f32 = m.stab_kind == 1 ? 24 : m.stab_kind == 2 ? 5 : m.stab_kind == 4 ? 3 : m.stab_kind == 5 ? (m.stab_rel ? 30 : 1.3) : 4
 		if t > hold do m.stab_env *= 1 - rate * dt
+	}
+	if m.mar_env > 0.001 {
+		m.mar_age += dt
+		xbed += mallet(sy, &m.mar_pp, 2, m.mar_f, m.mar_age, dt) * m.mar_env * 0.22
+		m.mar_env *= 1 - 2 * dt
 	}
 	if m.roll_wait > 0 {
 		m.roll_wait -= dt

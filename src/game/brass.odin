@@ -90,6 +90,10 @@ chart_step :: proc(sy: ^Synth, tune: ^Song, s: int, step_len: f32) {
 		if k == 4 do m.crash_env, m.boom_env = 1, 1
 	}
 	if n := sec.bass[s]; n != R do m.bass_f, m.bass_env = semi(tune.root, n + sh), 1
+	if tune.mallet_bass && s % 4 == 0 && m.bass_env > 0.1 {
+		// A marimba doubles the bass on 1 and 3, an octave up (Mark's blend).
+		m.mar_f, m.mar_age, m.mar_env = m.bass_f * 2, 0, 1
+	}
 	m.bass_lvl = sec.bass_lvl > 0 ? sec.bass_lvl : 1
 	if sec.kick & (1 << u32(s)) != 0 {
 		m.kick_env = 1
@@ -166,30 +170,34 @@ lead_voice :: proc(sy: ^Synth, tune: ^Song, f, dt: f32) -> f32 {
 		return math.sin(math.TAU * ph + idx * math.sin(math.TAU * m.lead_mph)) * 0.95 * min(age / 0.015, 1)
 	case 4, 5, 6:
 		// Mallets (Mark: let the band be the brass, and the lead something
-		// of its own): struck bars, each partial (inharmonic, as a bar
-		// rings) fading at its own pace, a soft knock at the strike.
-		// 4 a glockenspiel (an octave up, bright, ringing), 5 a vibraphone
-		// (warm, its motor's tremolo), 6 a marimba (wooden, short).
-		P := [3][4]f32{{1, 2.76, 5.4, 8.93}, {1, 4, 10, 0}, {1, 3.93, 9.2, 0}}
-		A := [3][4]f32{{1, 0.45, 0.22, 0.1}, {1, 0.18, 0.05, 0}, {1, 0.3, 0.08, 0}}
-		D := [3][4]f32{{0.8, 6, 14, 30}, {0.5, 5, 18, 0}, {3, 14, 30, 0}}
+		// of its own): 4 a glockenspiel (an octave up), 5 a vibraphone, 6 a
+		// marimba.
 		v := int(tune.lead_voice) - 4
-		base := v == 0 ? f * 2 : f
-		x: f32
-		for i in 0 ..< 4 {
-			if P[v][i] == 0 do continue
-			m.lead_pp[i] += base * P[v][i] * dt
-			m.lead_pp[i] -= math.floor(m.lead_pp[i])
-			x += math.sin(math.TAU * m.lead_pp[i]) * A[v][i] * math.exp(-age * D[v][i])
-		}
-		x += noise(sy) * 0.25 * math.exp(-age * 300) // (the mallet)
-		if v == 1 {
-			m.lead_mph += 5.2 * dt // (the motor)
-			m.lead_mph -= math.floor(m.lead_mph)
-			x *= 1 - 0.3 * (0.5 + 0.5 * math.sin(math.TAU * m.lead_mph))
-		}
-		GAIN := [3]f32{0.55, 0.7, 0.8}
-		return x * GAIN[v] * min(age / 0.002, 1)
+		return mallet(sy, &m.lead_pp, v, v == 0 ? f * 2 : f, age, dt)
+	case 7:
+		// Mark's blend: the vibes lead, a glockenspiel doubling them an octave up.
+		return mallet(sy, &m.lead_pp, 1, f, age, dt) + 0.55 * mallet(sy, &m.lead_pp2, 0, f * 2, age, dt)
 	}
 	return 0
+}
+
+// A struck bar: its partials (inharmonic, as a bar rings) each fading at its
+// own pace, a soft knock at the strike. v: 0 a glockenspiel (bright,
+// ringing), 1 a vibraphone (warm, its motor's tremolo), 2 a marimba (wooden,
+// short). pp: the partials' phases.
+mallet :: proc(sy: ^Synth, pp: ^[4]f32, v: int, f, age, dt: f32) -> f32 {
+	P := [3][4]f32{{1, 2.76, 5.4, 8.93}, {1, 4, 10, 0}, {1, 3.93, 9.2, 0}}
+	A := [3][4]f32{{1, 0.45, 0.22, 0.1}, {1, 0.18, 0.05, 0}, {1, 0.3, 0.08, 0}}
+	D := [3][4]f32{{0.8, 6, 14, 30}, {0.5, 5, 18, 0}, {3, 14, 30, 0}}
+	GAIN := [3]f32{0.55, 0.7, 0.8}
+	x: f32
+	for i in 0 ..< 4 {
+		if P[v][i] == 0 do continue
+		pp[i] += f * P[v][i] * dt
+		pp[i] -= math.floor(pp[i])
+		x += math.sin(math.TAU * pp[i]) * A[v][i] * math.exp(-age * D[v][i])
+	}
+	x += noise(sy) * 0.25 * math.exp(-age * 300) // (the mallet)
+	if v == 1 do x *= 1 - 0.3 * (0.5 + 0.5 * math.sin(math.TAU * 5.2 * sy.music.clock)) // (the motor)
+	return x * GAIN[v] * min(age / 0.002, 1)
 }
