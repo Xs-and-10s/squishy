@@ -219,6 +219,7 @@ Song :: struct {
 	bass_up:    bit_set[Part], // the bass louder in these parts (it leads, alone)...
 	bass_down:  bit_set[Part], // ...and a touch softer in these (it follows, the room crowded)
 	bass_bite:  f32,      // a dulled square under the bass's triangle, this much (it cuts through on a phone)
+	chart_id:   u8,       // a chart (brass.odin: chart_of): the song plays its sections in order, one a loop, round and round, instead of a form (0: none)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
 	end_chord:  [4]i8, // the ending when the title is tapped (or a run quit to the title): lead, harmony, echo, bass (all 0: none, it just fades)
 }
@@ -501,56 +502,18 @@ RESERVE_SONGS := [?]Song {
 		close_pad = {{-12, -8, -5}, {}, {-12, -9, -4}, {}, {-12, -7, -3}, {-13, -10, -5}, {-12, -8, -5}, {}},
 		form = {{.A, 2}, {.B, 4}, {.Bp, 2}, {.B, 2}, {.C, 2}, {}, {}, {}}, b_echo = 12, b_echo_lag = 3, bp_shift = 5, c_lead = 0.3, c_half = true,
 		bp_melody = {4, R, 6, R, 7, R, R, R, 12, R, R, R, 10, R, 8, R, 9, R, R, 11, R, R, 12, R, 14, R, R, R, 11, R, R, R}},
-	// "Brass Attacks" (Mark, 2026-12-21, draft 2: faster, an intro that
-	// attacks): a wink at big-band TV jazz in chip clothes, its own tune. Its
-	// steps are swung eighths (a loop: 4 bars at 176 bpm). The intro, once:
-	// the horns blast a chord that screams danger (Ab C# F Eb over D), shake
-	// and fall off, punch twice; the bass answers alone (D dorian, driving,
-	// the anchor); the congas scramble in. Then the story: over Dm9 | Dm9 |
-	// Bb7#11 | A7#9 a saxy saw calls (the heroes) and the brass answers (the
-	// enemies), the drummer catching every hit. B: the bass walks, a second
-	// sax under the tune. E: the bridge (Gm7 C7 Fmaj7 Bbmaj7 | Em7b5 A7 Dm7
-	// C7#9), Charleston brass. B': the shout chorus, up a minor third, a
-	// trumpet an octave over the tune. C: the conga break; then the stop:
-	// only the brass, falling off, into the hook (round to A, not the intro).
-	{bpm = 88, root = 293.66, swing = 0.56, lead = .Saw, lead_decay = 0.3, lead_lp = 1600, lead_lvl = 0.9, scoop = 1.2,
-		vib = 0.22, vib_delay = 0.14, vib_ramp = 0.2, vib_hz = 5.6, bass = .Triangle, bass_decay = 0.22, bass_bite = 0.35, harm_lead = true, harm_decay = 0.35,
-		melody = {0, 7, R, 10, 12, R, 10, 7, 6, 5, 3, R, R, R, R, R, R, 5, 8, 12, R, 10, 8, 5, 2, 1, -1, R, R, R, R, R},
-		alt_melody = {0, 7, R, 10, 12, R, 15, 14, 12, 10, 12, R, R, R, R, R, R, 14, 12, 8, R, 5, 3, 2, -1, 1, 2, R, R, R, R, R},
-		harmony = {-5, 3, R, 7, 7, R, 7, 3, 3, 2, 0, R, R, R, R, R, R, 2, 5, 8, R, 6, 5, 2, -2, -3, -5, R, R, R, R, R},
-		alt_harm = {-5, 3, R, 7, 7, R, 12, 10, 9, 7, 9, R, R, R, R, R, R, 10, 8, 5, R, 2, 0, -2, -5, -2, -1, R, R, R, R, R},
-		// The anchor: D dorian (the B natural), driving eighths, sure of itself; louder alone, a touch back when the band's in.
-		bass_line = {-24, R, -24, -17, R, -12, -14, -15, -17, R, -19, -21, R, -22, -21, -19, -28, R, -28, -21, R, -16, -18, -19, -29, R, -29, -22, R, -17, -19, -25},
-		b_bass = {-24, R, -21, R, -17, R, -14, R, -12, R, -14, R, -17, R, -15, R, -16, R, -18, R, -21, R, -24, R, -29, R, -22, R, -19, R, -25, R},
-		bass_up = {.Riff}, bass_down = {.B, .Bp},
-		stab = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 3, 0},
-		stab_chord = {{-9, -5, -2, 2}, {-9, -5, -2, 2}, {-6, -2, 0, 2}, {-7, -1, 3, 10}}, // (Dm9, Dm9, Bb7#11, A7#9b13)
-		stab_snare = true, stab_lvl = 1.5, stab_off = {.Riff, .Scramble},
-		// The blast: BWAAAH (held, shaking, falling off), then BAP BAP BWAH; the bass answers, then runs up into its riff.
-		x_stab = {4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		x_stab_chord = {{-6, -1, 3, 13}, {-6, -1, 3, 13}, {-6, -1, 3, 13}, {-6, -1, 3, 13}}, // (Ab C# F Eb over D: danger)
-		x_bass = {-24, R, R, R, R, R, R, R, R, R, R, -24, -24, R, -12, R, -24, -24, R, -21, -19, -17, R, -15, -14, R, -12, R, -29, -27, -26, -25},
-		lead_off = {.Blast, .Riff, .Scramble}, pad_off = {.Blast, .Riff, .Scramble}, ride_off = {.Blast, .Riff}, bongo_off = {.Blast, .Riff},
-		pad = {{-9, -5, -2}, {}, {}, {}, {-6, 0, 2}, {}, {-7, -1, 3}, {}}, pad_lvl = 0.8,
-		// The congas, scrambling (low, high, slap, open tones; a bongo flurry into each turn), loud in the intro and the break.
-		ride = true, bongo_loud = {.Scramble, .C},
+	// "Brass Attacks" (Mark, 2026-12-21, draft 3: "carbon into a diamond"):
+	// a wink at big-band TV jazz in chip clothes, its own tune, at 200 bpm.
+	// It plays a chart (brass_chart.odin), not a form: the blast, the bass
+	// alone, the congas, the head, the chase (sax and brass trading 4s, 2s,
+	// 1s, half bars, a key higher each time), the clash, the bridge, the
+	// breakdown and fill, the shout, and back to the blast. One idea runs
+	// through it: the motif Eb D Ab (a b9 falling to the root, then a
+	// tritone down), from the blast's top line to the hook to the shout.
+	{bpm = 100, root = 293.66, swing = 0.56, chart_id = 1, lead = .Saw, lead_decay = 0.3, lead_lp = 1600, lead_lvl = 0.9, scoop = 1.2,
+		vib = 0.22, vib_delay = 0.14, vib_ramp = 0.2, vib_hz = 5.6, bass = .Triangle, bass_decay = 0.22, bass_bite = 0.35,
+		stab_lvl = 1.5, pad_lvl = 0.8,
 		bongo = {3, 4, 5, 4, 3, 4, 4, 4, 3, 4, 5, 4, 3, 3, 4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 1, 2, 1, 2, 5, 1, 5, 4},
-		kick = true, kick_lvl = 0.85, kick_off = {.Blast, .Riff},
-		kick_part = #partial {.A = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .Scramble = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12, .B = 1 << 0 | 1 << 3 | 1 << 4 | 1 << 8 | 1 << 11 | 1 << 12, .Bp = 1 << 0 | 1 << 3 | 1 << 4 | 1 << 8 | 1 << 11 | 1 << 12, .E = 1 << 0 | 1 << 8, .C = 1 << 0 | 1 << 4 | 1 << 8 | 1 << 12},
-		// The bridge: a sax line over walking quarters, the brass on 1 and the and of 2 (the Charleston).
-		e_melody = {5, R, 8, 12, R, 15, R, 14, R, 13, 14, R, 12, 10, R, R, 7, R, R, R, R, 5, 7, 10, 14, R, R, R, 12, R, R, R},
-		e_melody2 = {R, 5, 8, 10, 12, R, 10, R, 11, R, R, 8, 7, R, 5, R, 3, R, R, R, R, R, R, R, R, R, R, R, R, R, R, 2},
-		e_bass = {-19, R, -17, R, -16, R, -15, R, -14, R, -16, R, -17, R, -19, R, -21, R, -17, R, -14, R, -15, R, -16, R, -17, R, -19, R, -21, R},
-		e_bass2 = {-22, R, -19, R, -16, R, -18, R, -17, R, -13, R, -10, R, -11, R, -12, R, -14, R, -17, R, -13, R, -14, R, -16, R, -19, R, -22, R},
-		e_harm_off = true, e_echo = 0.001,
-		e_stab = {2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0},
-		e_stab_chord = {{-4, 0, 3, 7}, {-4, 0, 2, 7}, {-5, -2, 2, 3}, {-5, 0, 3, 8}}, // (Gm9, C9, Fmaj7, Bbmaj7)
-		e_stab_chord2 = {{-7, -4, 0, 2}, {-7, -1, 3, 7}, {-9, -5, -2, 2}, {-10, -4, 1, 5}}, // (Em7b5, A7b13, Dm9, C7#9)
-		e_pad = {{-7, -4, 0}, {}, {-4, 0, 2}, {}, {-5, -2, 2}, {}, {-4, 0, 3}, {}},
-		e_pad2 = {{-7, -4, 0}, {}, {-7, -1, 3}, {}, {-9, -5, -2}, {}, {-10, -4, 1}, {}},
-		form = {{.Blast, 1}, {.Riff, 1}, {.Scramble, 1}, {.A, 2}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 1}}, form_restart = 3,
-		bp_shift = 3, b_echo = 12, b_echo_lag = 0, b_echo_from = 99,
-		c_lead = 0.001, stop = true,
 		end_chord = {12, 7, 3, -24}}, // (D minor)
 }
 
@@ -747,6 +710,10 @@ Music :: struct {
 	crash_env, crash_y: f32,
 	bass_y, bass_lvl: f32,
 	pad_mute:   bool,
+	snare_env, snare_y, snare_z, snare_ph, snare_lvl: f32,
+	roll_wait:  f32,  // s to the roll's second hit (0: none)...
+	roll_lvl:   f32,  // ...this loud
+	stab_rel:   bool, // the brass line's note let go (a cut)
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)
@@ -843,6 +810,8 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 			}
 			m.step = s
 			defer m.step_count += 1
+			if tune.chart_id > 0 do chart_step(sy, tune, s, step_len)
+			else {
 			part := tune.form[m.part].loops > 0 ? tune.form[m.part].part : .A
 			b := part == .B || part == .Bp || part == .Bpp || part == .E
 			lift := (part == .B && m.loop >= int(tune.b_lift)) || part == .Bp || part == .Bpp || part == .E
@@ -1085,6 +1054,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 				if CALYPSO[s] != 0 && m.drum_g < 0.05 do m.drum_ph = 0 // (from the sine's zero)
 				m.shake_env = s % 4 == 2 ? 1 : 0.45
 			}
+			} // (not a chart)
 		}
 	}
 	if tune.counter != {} && !m.ending {
@@ -1370,7 +1340,7 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		xtop += math.sin(math.TAU * m.drip_ph) * m.drip_g * 0.06 * (tune.drip_lvl > 0 ? tune.drip_lvl : 1)
 		m.drip_env *= 1 - 10 * dt
 	}
-	if tune.pad != {} {
+	if tune.pad != {} || tune.chart_id > 0 {
 		// The pad: each bank's gain eases (in ~0.35 s, out ~0.6 s), two
 		// sines a note, a few cents apart (a slow shimmer).
 		for b in 0 ..< 2 {
@@ -1499,9 +1469,24 @@ music_sample :: proc(sy: ^Synth, dt: f32) -> f32 {
 		m.stab_z += lp_k(cut) * (m.stab_y - m.stab_z)
 		m.stab_g += (e * min(t / 0.008, 1) - m.stab_g) * lp_k(NOTE_EDGE)
 		xtop += m.stab_z * m.stab_g * 0.05 * (tune.stab_lvl > 0 ? tune.stab_lvl : 1) * (m.stab_kind == 4 ? 1.35 : 1)
-		hold: f32 = m.stab_kind == 1 ? 0.05 : m.stab_kind == 2 ? 0.32 : m.stab_kind == 4 ? 1.15 : 0.16
-		rate: f32 = m.stab_kind == 1 ? 24 : m.stab_kind == 2 ? 5 : m.stab_kind == 4 ? 3 : 4
+		hold: f32 = m.stab_kind == 1 ? 0.05 : m.stab_kind == 2 ? 0.32 : m.stab_kind == 4 ? 1.15 : m.stab_kind == 5 ? 0 : 0.16
+		rate: f32 = m.stab_kind == 1 ? 24 : m.stab_kind == 2 ? 5 : m.stab_kind == 4 ? 3 : m.stab_kind == 5 ? (m.stab_rel ? 30 : 1.3) : 4
 		if t > hold do m.stab_env *= 1 - rate * dt
+	}
+	if m.roll_wait > 0 {
+		m.roll_wait -= dt
+		if m.roll_wait <= 0 do m.snare_env, m.snare_lvl, m.roll_wait = 1, m.roll_lvl, 0
+	}
+	if m.snare_env > 0.001 {
+		// A snare: a band of noise (the wires) over a quick low thump (the head).
+		x := noise(sy)
+		m.snare_y += lp_k(6000) * (x - m.snare_y)
+		m.snare_z += lp_k(900) * (m.snare_y - m.snare_z)
+		m.snare_ph += 185 * (0.8 + 0.2 * m.snare_env) * dt
+		m.snare_ph -= math.floor(m.snare_ph)
+		e := m.snare_env
+		xtop += ((m.snare_y - m.snare_z) * 0.9 + math.sin(math.TAU * m.snare_ph) * 0.5 * e * e) * e * m.snare_lvl * 0.16
+		m.snare_env *= 1 - 22 * dt
 	}
 	if m.crash_env > 0.001 {
 		// A crash: a wash of high noise, a long tail.

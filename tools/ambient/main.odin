@@ -81,37 +81,13 @@ main :: proc() {
 	}
 
 	if which == "brass" {
-		// Brass Attacks (RESERVE_SONGS[5]): the song (once round, then back
-		// into the hook), the intro alone, its bed alone (part A's: the bass,
-		// ride, congas, kick, pad), and the layered handoff: four loops of A,
-		// the first two on the bed alone, then the rest fades in over loop 3.
-		// (A loop: 5.45 s.)
-		BL :: 60.0 / 176 * 16
+		// Brass Attacks (RESERVE_SONGS[5], a chart): once round and back into
+		// the blast, and its bed alone (the bass, kick, pad, ride, congas).
 		full := game.RESERVE_SONGS[5]
-		write_wav(fmt.tprintf("%s/brass-full.wav", dir), render(t, full, 90))
-		intro := full
-		intro.form = {{.Blast, 1}, {.Riff, 1}, {.Scramble, 1}, {.A, 2}, {}, {}, {}, {}}
-		write_wav(fmt.tprintf("%s/brass-intro-and-A.wav", dir), render(t, intro, 28))
-		// Faster (Mark: what about ~200 bpm?): the same, at 200.
-		fast := full
-		fast.bpm = 100
-		write_wav(fmt.tprintf("%s/brass-200bpm-full.wav", dir), render(t, fast, 80))
-		fast.form = intro.form
-		write_wav(fmt.tprintf("%s/brass-200bpm-intro-and-A.wav", dir), render(t, fast, 25))
-		amb := full
-		amb.form = {{.A, 1}, {}, {}, {}, {}, {}, {}, {}}
-		amb.form_restart = 0
-		amb.stem = 1
-		write_wav(fmt.tprintf("%s/brass-ambient.wav", dir), render(t, amb, 33))
-		long := full
-		long.form = {{.A, 4}, {.B, 4}, {.E, 2}, {.Bp, 2}, {.C, 1}, {}, {}, {}}
-		long.form_restart = 0
-		bed := long; bed.stem = 1
-		rest := long; rest.stem = 2
-		a := render(t, bed, 75)
-		b := render(t, rest, 75)
-		for i in 0 ..< len(a) do a[i] += b[i] * ramp(i, 2 * BL, BL)
-		write_wav(fmt.tprintf("%s/brass-ambient-into-full-layered.wav", dir), a)
+		write_wav(fmt.tprintf("%s/brass-full.wav", dir), render(t, full, 100))
+		bed := full
+		bed.stem = 1
+		write_wav(fmt.tprintf("%s/brass-bed.wav", dir), render(t, bed, 100))
 		return
 	}
 
