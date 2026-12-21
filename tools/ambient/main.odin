@@ -92,6 +92,12 @@ main :: proc() {
 		intro := full
 		intro.form = {{.Blast, 1}, {.Riff, 1}, {.Scramble, 1}, {.A, 2}, {}, {}, {}, {}}
 		write_wav(fmt.tprintf("%s/brass-intro-and-A.wav", dir), render(t, intro, 28))
+		// Faster (Mark: what about ~200 bpm?): the same, at 200.
+		fast := full
+		fast.bpm = 100
+		write_wav(fmt.tprintf("%s/brass-200bpm-full.wav", dir), render(t, fast, 80))
+		fast.form = intro.form
+		write_wav(fmt.tprintf("%s/brass-200bpm-intro-and-A.wav", dir), render(t, fast, 25))
 		amb := full
 		amb.form = {{.A, 1}, {}, {}, {}, {}, {}, {}, {}}
 		amb.form_restart = 0
