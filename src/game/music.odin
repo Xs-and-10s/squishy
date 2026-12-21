@@ -221,7 +221,7 @@ Song :: struct {
 	bass_bite:  f32,      // a dulled square under the bass's triangle, this much (it cuts through on a phone)
 	lead_voice: u8,       // the lead as an instrument, not a chip wave: 1 a tenor sax, 2 a muted (Harmon) trumpet, 3 an FM reed, 4 a glockenspiel, 5 a vibraphone, 6 a marimba, 7 vibes doubled an octave up by a glockenspiel (0: the plain wave)
 	mallet_bass: bool,
-	section_voice: u8,    // the stabs, the blast and the brass lines on another instrument: 1 an organ, 2 strings, 3 a clavinet, 4 an electric piano (0: the brass)
+	section_voice: u8,    // the stabs, the blast and the brass lines on another instrument: 1 an organ, 2 strings, 3 a clavinet, 4 an electric piano, 5 mallets (vibes, the top doubled by a glockenspiel, the bottom by a marimba that rolls held notes) (0: the brass)
 	section_gain: f32,    // (previews: its level, 0: as usual)    // a marimba doubles the bass on 1 and 3, an octave up (charts)
 	chart_id:   u8,       // a chart (brass.odin: chart_of): the song plays its sections in order, one a loop, round and round, instead of a form (0: none)
 	stem:       u8,       // previews only (tools): 1 the bed alone (pad, bass, kick, thunder), 2 the rest alone (0: all)
@@ -724,6 +724,7 @@ Music :: struct {
 	lead_pp, lead_pp2: [4]f32, // the mallets' partials (2: the doubling glockenspiel)
 	mar_f, mar_age, mar_env: f32, // the marimba doubling the bass
 	mar_pp:     [4]f32,
+	sec_pp:     [4][3][4]f32, // the mallet section: a note's vibes, glockenspiel and marimba partials
 }
 
 HURRY_RAMP :: 1 // bars (16 steps)

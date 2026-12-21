@@ -242,6 +242,23 @@ section_voice :: proc(sy: ^Synth, tune: ^Song, k, t, dt: f32) -> f32 {
 			y := ph[0] < 0.2 ? f32(1) : -0.25
 			ph[1] += (1 - math.exp(-dt * (900 + 5000 * math.exp(-t * 14)) * math.TAU)) * (y - ph[1]) // (ph[1] here: a one-pole, the bright edge closing)
 			x += ph[1] * math.exp(-t * 6) * 1.8
+		case 5:
+			// Mallets (Mark's pick of a section): every note on the vibes, the
+			// top one doubled an octave up on the glockenspiel, the bottom one
+			// an octave down on the marimba, which rolls (re-strikes) a held note.
+			if i == 4 do continue
+			top, bot := true, true
+			for g, j in m.stab_f do if g > 0 && j != i {
+				if g > f do top = false
+				if g < f do bot = false
+			}
+			x += mallet(sy, &m.sec_pp[i][0], 1, f, t, dt)
+			if top do x += 0.6 * mallet(sy, &m.sec_pp[i][1], 0, f * 2, t, dt)
+			if bot {
+				held := (m.stab_kind == 2 || m.stab_kind == 5 || m.stab_kind == 4) && t > 0.15
+				ta := held ? math.mod(t - 0.15, 0.075) : t
+				x += 0.9 * mallet(sy, &m.sec_pp[i][2], 2, f / 2, ta, dt) * (held ? 0.6 : 1)
+			}
 		case 4:
 			// An electric piano: a tine struck (FM, bright at the strike,
 			// mellowing), a bell-like ping on top.
