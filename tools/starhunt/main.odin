@@ -1,6 +1,11 @@
-// Star Hunt, draft 1: four bars of galloping taiko and timpani, four bars of long strings, repeat.
+// Star Hunt, draft 2. Four bars of galloping taiko and timpani, then four bars of long strings,
+// three times over: A (Open Sky), B (One Star), A' (Still Running: A with the drums far away).
 //
-//	odin run tools/starhunt -o:speed -- build/star-hunt.wav [open-sky|one-star|still-running] [passes]
+//	odin run tools/starhunt -o:speed -- build/star-hunt.wav [picks|flipped|quick] [laps]
+//
+// picks    A stops cleanly, B's star rings on over the drums, A' swells and is cut off by them
+// flipped  the other way round: A and A' land inside the drums, B stops cleanly
+// quick    picks, with the strings' three-against-four going round twice as fast
 //
 // A standalone stereo preview with its own voices. It isn't a game Song yet.
 package starhunt
@@ -11,10 +16,11 @@ import "core:os"
 import "core:strconv"
 
 RATE :: 48000
-BPM :: 132.0
+BPM :: 146.0
 BEAT :: 60.0 / BPM
 BAR :: 4 * BEAT
-LOOP_BARS :: 8
+SECTION_BARS :: 8 // four of drums, four of strings
+LAP_BARS :: 3 * SECTION_BARS
 TAIL :: 5.0 // seconds left to ring after the last pass
 
 Frame :: [2]f64
@@ -62,9 +68,13 @@ SMALL := []Mode{{1, 1, .15}, {1.59, .7, .10}, {2.14, .5, .07}, {2.65, .32, .05},
 // The kettle lines its modes up close to 2:3:4:5, which gives the timpani a pitch.
 KETTLE := []Mode{{1, 1, 1.5}, {1.503, .75, 1.7}, {1.985, .5, 1.2}, {2.44, .32, .9}, {2.91, .2, .7}, {.85, .5, .12}, {3.9, .1, .3}}
 
+// Deeper than the odaiko. Its fundamental needs headphones; the overtones carry on a phone.
+GIANT := []Mode{{1, 1, .50}, {1.59, .7, .30}, {2.14, .55, .20}, {2.30, .4, .16}, {2.92, .35, .12}, {3.60, .25, .08}}
+
+giant := Drum{hz = 49, bend = .45, bend_time = .040, modes = GIANT, slap = 1.2, slap_decay = .030, slap_tone = 1500, attack = .002}
 odaiko := Drum{hz = 73.4, bend = .35, bend_time = .030, modes = BIG, slap = 1.5, slap_decay = .022, slap_tone = 2600, attack = .0015}
 nagado := Drum{hz = 220, bend = .28, bend_time = .018, modes = SMALL, slap = 1.9, slap_decay = .016, slap_tone = 4200, attack = .0008}
-timpani := Drum{hz = 73.4, bend = .012, bend_time = .08, modes = KETTLE, slap = .6, slap_decay = .014, slap_tone = 1200, attack = .004}
+timpani := Drum{hz = 73.4, bend = .012, bend_time = .08, modes = KETTLE, slap = 3.2, slap_decay = .012, slap_tone = 3600, attack = .0012}
 
 strike :: proc(d: Drum, at, level, pan, send: f64, tune: f64 = 1) {
 	longest: f64
@@ -101,6 +111,8 @@ gallop :: proc(bar_at, level: f64, send: f64) {
 			// The two pickups push into the next beat.
 			force := s == 0 ? accents[beat] : s == 2 ? .50 : .62
 			if s == 0 do strike(odaiko, at + .002 * random(), .40 * level * force, -.05, send)
+			// The giant only marks the halves of the bar, so it doesn't blur the gallop.
+			if s == 0 && beat % 2 == 0 do strike(giant, at, .52 * level * (beat == 0 ? 1 : .6), 0, send)
 			// Four smaller drums across the stage, never quite together.
 			for p in 0 ..< 4 {
 				late := .004 + .006 * random()
@@ -119,6 +131,7 @@ Long :: struct {
 	level:        f64,
 	players:      int,
 	pan:          f64,
+	release:      f64, // seconds to let the bow off
 }
 
 // Naive saw with its corner rounded off, so that high notes don't alias.
@@ -154,14 +167,14 @@ run_peak :: proc(p: ^Peak, x: f64) -> f64 {
 
 bow :: proc(n: Long, at: f64) {
 	length := n.beats * BEAT
-	attack, release := min(.55, length * .4), .55
+	attack, release := min(.55, length * .4), n.release
 	hz := midi_hz(f64(n.note))
 	for _ in 0 ..< n.players {
 		cents := 7 * random()
 		vib_hz, vib_depth := 5.3 + .5 * random(), 11 + 4 * random()
 		vib_phase, phase := random(), .5 + .5 * random()
 		// The section leans in together, but not exactly. Start early so it speaks on the beat.
-		start := at + n.at * BEAT - .09 + .03 * random()
+		start := at + n.at * BEAT - .14 + .03 * random()
 		gains := pan_gains(clamp(n.pan + .22 * random(), -1, 1))
 		body := [3]Peak{peak(290, 1.6), peak(520, 2), peak(2400, 1.3)}
 		body_levels := [3]f64{.8, .6, .35}
@@ -206,16 +219,78 @@ glint :: proc(note: int, at, beats, level, pan: f64) {
 	}
 }
 
-// Beats count from the first string bar; four bars are 16 beats. Low strings right, violins left.
-OPEN_SKY := []Long { // Dm9, then Bbmaj7#11, then Asus4 leaning on A
-	{26, 0, 8, .9, 2, .55}, {38, 0, 8, 1, 4, .4}, {45, 0, 8, .8, 3, .3}, {53, 0, 8, .8, 4, .1}, {64, 0, 8, .65, 4, -.25}, {69, 0, 8, .95, 6, -.5},
-	{22 + 12, 8, 4, 1, 4, .4}, {46, 8, 4, .8, 3, .3}, {53, 8, 4, .8, 4, .1}, {62, 8, 4, .7, 4, -.25}, {76, 8, 4, .95, 6, -.5},
-	{33, 12, 4, 1, 4, .4}, {45, 12, 4, .8, 3, .3}, {52, 12, 4, .8, 4, .1}, {62, 12, 2, .7, 4, -.25}, {61, 14, 2, .7, 4, -.25}, {74, 12, 2, .95, 6, -.5}, {73, 14, 2, .95, 6, -.5},
+// Two layers share each string phrase, and only agree on where it starts. One changes three times in
+// the phrase and the other four times, equally loud, so neither count wins.
+//
+//	threes  |          |          |          |
+//	fours   |       |       |       |        |
+Desk :: struct {players: int, level, pan: f64}
+Three :: struct {desk: Desk, notes: [3]int}
+Four :: struct {desk: Desk, notes: [4]int}
+
+BASSES :: Desk{2, .9, .55}
+CELLOS :: Desk{4, 1, .4}
+TENORS :: Desk{3, .85, .3}
+VIOLAS :: Desk{4, .85, .05}
+SECONDS :: Desk{4, .75, -.25}
+FIRSTS :: Desk{6, .95, -.5}
+
+// Dm, F, Bb, A in fours; the tune climbs A, D, E in threes, so D and E each hang over a chord change.
+SKY_THREES := []Three{{FIRSTS, {69, 74, 76}}, {SECONDS, {64, 65, 69}}}
+SKY_FOURS := []Four{{BASSES, {26, 29, 34, 33}}, {CELLOS, {38, 41, 46, 45}}, {TENORS, {57, 57, 53, 52}}, {VIOLAS, {62, 60, 62, 61}}}
+// The roles swap: the bass falls D, Bb, F# in threes, and the middle moves in fours. One high A holds.
+STAR_THREES := []Three{{BASSES, {38, 34, 30}}, {CELLOS, {50, 46, 42}}}
+STAR_FOURS := []Four{{VIOLAS, {64, 65, 62, 61}}, {TENORS, {53, 50, 57, 54}}}
+
+Ending :: enum {
+	Clean, // off a beat early, so the drums come in to an empty room
+	Cut,   // swell all the way, and stop dead on the drums' downbeat
+	Cross, // land on the drums' downbeat and ring over their first two bars
 }
-ONE_STAR := []Long { // Dm, then F# minor, under one high A that never moves
-	{26, 0, 8, .9, 2, .55}, {38, 0, 8, 1, 4, .4}, {45, 0, 8, .8, 3, .3}, {53, 0, 8, .85, 4, .1}, {62, 0, 8, .7, 4, -.25},
-	{30, 8, 8, .9, 2, .55}, {42, 8, 8, 1, 4, .4}, {49, 8, 8, .8, 3, .3}, {54, 8, 8, .85, 4, .1}, {61, 8, 8, .7, 4, -.25},
-	{81, 0, 16, .8, 6, -.5}, {69, 0, 16, .7, 4, -.3},
+
+BEATS :: 16.0 // in the four string bars
+
+phrase :: proc(threes: []Three, fours: []Four, at: f64, turns: int, ending: Ending) {
+	stop, release := BEATS, .55
+	if ending == .Clean do stop, release = BEATS - 1, .28
+	if ending == .Cut do release = .16
+	push := ending == .Cut ? 1.4 : 1.0
+	span := BEATS / f64(turns)
+	for turn in 0 ..< turns {
+		play :: proc(desk: Desk, note: int, at, from, to, stop, release, push: f64) {
+			last := to > stop - .01
+			bow({note, from, min(to, stop) - from, desk.level * (last ? push : 1), desk.players, desk.pan, last ? release : .55}, at)
+		}
+		base := f64(turn) * span
+		for v in threes {
+			notes := v.notes
+			for n, k in notes do play(v.desk, n, at, base + f64(k) * span / 3, base + f64(k + 1) * span / 3, stop, release, push)
+		}
+		for v in fours {
+			notes := v.notes
+			for n, k in notes do play(v.desk, n, at, base + f64(k) * span / 4, base + f64(k + 1) * span / 4, stop, release, push)
+		}
+	}
+}
+
+open_sky :: proc(at: f64, turns: int, ending: Ending) {
+	phrase(SKY_THREES, SKY_FOURS, at, turns, ending)
+	glint(88, at + 2 * BEAT, 5, .8, .6)
+	glint(93, at + 9 * BEAT, 5, .7, -.7)
+	if ending == .Cross { // the A chord comes home to an open D
+		bow({74, BEATS, 7, .75, 6, -.5, 1.1}, at)
+		bow({69, BEATS, 7, .6, 4, -.25, 1.1}, at)
+		bow({62, BEATS, 7, .55, 4, .05, 1.1}, at)
+	}
+}
+
+one_star :: proc(at: f64, turns: int, ending: Ending) {
+	phrase(STAR_THREES, STAR_FOURS, at, turns, ending)
+	length := ending == .Cross ? BEATS + 7 : ending == .Clean ? BEATS - 1 : BEATS
+	release := ending == .Clean ? .28 : 1.1
+	bow({81, 0, length, .8, 6, -.5, release}, at)
+	bow({69, 0, length, .7, 4, -.3, release}, at)
+	glint(93, at + 2 * BEAT, length - 3, .8, .6)
 }
 
 // ---- Hall ----
@@ -252,47 +327,50 @@ reverb :: proc(seconds: f64) {
 
 main :: proc() {
 	out := len(os.args) > 1 ? os.args[1] : "star-hunt.wav"
-	version := len(os.args) > 2 ? os.args[2] : "open-sky"
-	passes := 4
-	if len(os.args) > 3 do passes = strconv.parse_int(os.args[3]) or_else 4
+	version := len(os.args) > 2 ? os.args[2] : "picks"
+	laps := 2
+	if len(os.args) > 3 do laps = strconv.parse_int(os.args[3]) or_else 2
 
-	strings_part: []Long
+	endings := [3]Ending{.Clean, .Cross, .Cut}
+	turns := 1
 	switch version {
-	case "open-sky", "still-running": strings_part = OPEN_SKY
-	case "one-star": strings_part = ONE_STAR
+	case "picks":
+	case "flipped": endings = {.Cross, .Clean, .Cross}
+	case "quick": turns = 2
 	case:
 		fmt.eprintln("unknown version", version)
 		os.exit(1)
 	}
 
 	lead_in := .15 // room for the first hit's early players
-	frames := int((lead_in + f64(passes) * LOOP_BARS * BAR + TAIL) * RATE)
+	frames := int((lead_in + f64(laps) * LAP_BARS * BAR + TAIL) * RATE)
 	dry, hall = make([]Frame, frames), make([]Frame, frames)
 
-	for pass in 0 ..< passes {
-		top := lead_in + f64(pass) * LOOP_BARS * BAR
+	for lap in 0 ..< laps do for section in 0 ..< 3 {
+		top := lead_in + f64(lap * LAP_BARS + section * SECTION_BARS) * BAR
 		for bar in 0 ..< 4 {
 			at := top + f64(bar) * BAR
-			gallop(at, .82 + .06 * f64(bar), .22)
+			gallop(at, .82 + .06 * f64(bar), .18)
 			// D, D, D, then an A that wants to go home.
 			strike(timpani, at, .50, .1, .5, bar == 3 ? 1.498 : 1)
 		}
 		sky := top + 4 * BAR
-		for n in strings_part do bow(n, sky)
-		glint(version == "one-star" ? 93 : 88, sky + 2 * BEAT, 5, .8, .6)
-		glint(version == "one-star" ? 97 : 93, sky + 9 * BEAT, 5, .7, -.7)
-		if version == "still-running" {
+		switch section {
+		case 0: open_sky(sky, turns, endings[0])
+		case 1: one_star(sky, turns, endings[1])
+		case 2:
+			open_sky(sky, turns, endings[2])
 			// The hunt goes on far away, and closes in again before the loop.
-			distance := [4]f64{.20, .16, .20, .32}
-			roots := [4]f64{1, 1, 1.587, 1.498} // D, D, Bb, A
+			distance := [4]f64{.20, .20, .28, .42}
+			roots := [4]f64{1, 1.189, 1.587, 1.498} // D, F, Bb, A
 			for bar in 0 ..< 4 {
 				at := sky + f64(bar) * BAR
-				gallop(at, distance[bar], .6)
-				strike(timpani, at, .22, .2, .8, roots[bar])
+				gallop(at, distance[bar], .5)
+				strike(timpani, at, .22, .1, .7, roots[bar])
 			}
 		}
 	}
-	reverb(2.8)
+	reverb(2.3)
 	write_wav(out)
 }
 
