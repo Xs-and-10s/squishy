@@ -1,4 +1,4 @@
-// Star Hunt, draft 2. Four bars of galloping taiko and timpani, then four bars of long strings,
+// Star Hunt, draft 3. Four bars of galloping taiko and timpani with a wood block on the ones, then four bars of long strings,
 // three times over: A (Open Sky), B (One Star), A' (Still Running: A with the drums far away).
 //
 //	odin run tools/starhunt -o:speed -- build/star-hunt.wav [picks|flipped|quick] [laps]
@@ -71,6 +71,10 @@ KETTLE := []Mode{{1, 1, 1.5}, {1.503, .75, 1.7}, {1.985, .5, 1.2}, {2.44, .32, .
 // Deeper than the odaiko. Its fundamental needs headphones; the overtones carry on a phone.
 GIANT := []Mode{{1, 1, .50}, {1.59, .7, .30}, {2.14, .55, .20}, {2.30, .4, .16}, {2.92, .35, .12}, {3.60, .25, .08}}
 
+// A hollow wooden tock, tuned to the A that the strings keep coming back to.
+WOOD := []Mode{{1, 1, .045}, {1.52, .6, .028}, {2.61, .3, .014}}
+
+wood_block := Drum{hz = 880, bend = .02, bend_time = .006, modes = WOOD, slap = .8, slap_decay = .003, slap_tone = 6000, attack = .0004}
 giant := Drum{hz = 49, bend = .45, bend_time = .040, modes = GIANT, slap = 1.2, slap_decay = .030, slap_tone = 1500, attack = .002}
 odaiko := Drum{hz = 73.4, bend = .35, bend_time = .030, modes = BIG, slap = 1.5, slap_decay = .022, slap_tone = 2600, attack = .0015}
 nagado := Drum{hz = 220, bend = .28, bend_time = .018, modes = SMALL, slap = 1.9, slap_decay = .016, slap_tone = 4200, attack = .0008}
@@ -351,6 +355,8 @@ main :: proc() {
 		for bar in 0 ..< 4 {
 			at := top + f64(bar) * BAR
 			gallop(at, .82 + .06 * f64(bar), .18)
+			// Only here, not under A' strings, so the tock means the drums are at the front.
+			strike(wood_block, at, .45, -.15, .45)
 			// D, D, D, then an A that wants to go home.
 			strike(timpani, at, .50, .1, .5, bar == 3 ? 1.498 : 1)
 		}
