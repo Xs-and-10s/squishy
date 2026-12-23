@@ -1,12 +1,12 @@
-// Star Hunt, draft 4. Four bars of galloping taiko and timpani with a wood block on the ones, then
-// four bars of long strings, three times over: A (Open Sky), B (One Star), A' (Still Running: A with
-// the drums far away). A brass call rides over the drums of A and A'.
+// Star Hunt, draft 5. Galloping taiko and timpani against long strings, eight bars a section.
 //
-//	odin run tools/starhunt -o:speed -- build/star-hunt.wav [call] [sections]
+//	odin run tools/starhunt -o:speed -- build/star-hunt.wav [first] [last]
 //
-// call      none, climb, question or gallop on French horns alone, or the question with a trumpet:
-//           unison, harmony or answer
-// sections  how many eight-bar sections to play; three make a lap, and the default is six
+// first, last  sections to play, counted from 1 (default all of ARC, below)
+//
+// The drums and strings start in separate rooms. The horns call across the gap, and each time they do,
+// the two sides come further into each other. They fall apart again, then build to the horns and
+// trumpet in unison with everyone playing.
 //
 // A standalone stereo preview with its own voices. It isn't a game Song yet.
 package starhunt
@@ -15,6 +15,7 @@ import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:strconv"
+import "core:thread"
 
 RATE :: 48000
 BPM :: 146.0
@@ -26,9 +27,10 @@ TAIL :: 5.0 // seconds left to ring after the last pass
 Frame :: [2]f64
 
 // Each instrument plays into `dry`, and sends a share of itself to the hall.
-dry, hall: []Frame
-
-rng: u64 = 0x5741_5248_554E_5401
+// Sections render on their own threads, each with its own buffers and its own noise.
+@(thread_local) dry, hall: []Frame
+@(thread_local) rng: u64
+NOISE_SEED :: 0x5741_5248_554E_5401
 
 random :: proc() -> f64 { // -1 to 1
 	rng ~= rng << 13
@@ -76,6 +78,8 @@ WOOD := []Mode{{1, 1, .045}, {1.52, .6, .028}, {2.61, .3, .014}}
 
 wood_block := Drum{hz = 880, bend = .02, bend_time = .006, modes = WOOD, slap = .8, slap_decay = .003, slap_tone = 6000, attack = .0004}
 giant := Drum{hz = 49, bend = .45, bend_time = .040, modes = GIANT, slap = 1.2, slap_decay = .030, slap_tone = 1500, attack = .002}
+// The tight, high drum that plays the rolls.
+shime := Drum{hz = 392, bend = .12, bend_time = .010, modes = SMALL, slap = 2.6, slap_decay = .012, slap_tone = 6500, attack = .0005}
 odaiko := Drum{hz = 73.4, bend = .35, bend_time = .030, modes = BIG, slap = 1.5, slap_decay = .022, slap_tone = 2600, attack = .0015}
 nagado := Drum{hz = 220, bend = .28, bend_time = .018, modes = SMALL, slap = 1.9, slap_decay = .016, slap_tone = 4200, attack = .0008}
 timpani := Drum{hz = 73.4, bend = .012, bend_time = .08, modes = KETTLE, slap = 3.2, slap_decay = .012, slap_tone = 3600, attack = .0012}
@@ -88,7 +92,7 @@ strike :: proc(d: Drum, at, level, pan, send: f64, tune: f64 = 1) {
 	gains := pan_gains(pan)
 	start := int(at * RATE)
 	phases: [8]f64
-	for m, k in d.modes do phases[k] = random() * .25
+	for _, k in d.modes do phases[k] = random() * .25
 	lp := 1 - math.exp(-math.TAU * d.slap_tone / RATE)
 	low, low2: f64
 	for i in 0 ..< int(longest * 7 * RATE) {
@@ -106,23 +110,51 @@ strike :: proc(d: Drum, at, level, pan, send: f64, tune: f64 = 1) {
 	}
 }
 
-// One bar of 1 &uh 2 &uh 3 &uh 4 &uh: sixteenths 0, 2 and 3 of every beat.
-gallop :: proc(bar_at, level: f64, send: f64) {
+// Drum-line parts, four bars each, one character a sixteenth:
+//	X accent   x o lighter strokes   f flam: a grace note into an accent
+//	d two thirty-seconds on the shime, for rolls   1 2 3 4 one player alone, left to right
+// The gallop 1 &uh 2 &uh is "X.xo".
+Line :: [4]string
+
+GALLOP_LINE :: "X.xoX.xoX.xoX.xo"
+PLAIN := Line{GALLOP_LINE, GALLOP_LINE, GALLOP_LINE, GALLOP_LINE}
+// The last bar tips from fours into 3+3+2.
+TURN := Line{GALLOP_LINE, GALLOP_LINE, GALLOP_LINE, "X.xoX.xoXxxXxxXx"}
+// A run crosses the stage, and the last bar is all 3+3+2.
+RUNS := Line{GALLOP_LINE, "X.xoX.xo11223344", GALLOP_LINE, "XxxXxxXxXxxXxxXx"}
+// Hardly any gaps left, with a roll into the next section.
+ROLLS := Line{"X.xoX.xoXxxXxxXx", "X234123412341234", "XxxXxxXxXxxXxxXx", "f.ddf.ddfdfddddd"}
+BLAZE := Line{"f.xoX.xoXxxXxxXx", "XddoXddoX.xo1234", "XxxXxxXxxXxxXoXo", "fdddfdddfdddffff"}
+// Just the ones and threes.
+BONES := Line{"", "", "", ""}
+
+drum_bar :: proc(bar_at: f64, part: string, level, send: f64) {
 	accents := [4]f64{1, .80, .90, .84}
-	for beat in 0 ..< 4 {
-		for s in ([3]int{0, 2, 3}) {
-			at := bar_at + (f64(beat) + f64(s) / 4) * BEAT
-			// The two pickups push into the next beat.
-			force := s == 0 ? accents[beat] : s == 2 ? .50 : .62
-			if s == 0 do strike(odaiko, at + .002 * random(), .40 * level * force, -.05, send)
-			// The giant only marks the halves of the bar, so it doesn't blur the gallop.
-			if s == 0 && beat % 2 == 0 do strike(giant, at, .52 * level * (beat == 0 ? 1 : .6), 0, send)
-			// Four smaller drums across the stage, never quite together.
-			for p in 0 ..< 4 {
-				late := .004 + .006 * random()
-				tune := 1 + .035 * (f64(p) - 1.5)
-				strike(nagado, at + late, .24 * level * force * (1 + .15 * random()), -.75 + .5 * f64(p), send, tune)
-			}
+	small :: proc(p: int, at, level, send: f64) {
+		late := .004 + .006 * random()
+		strike(nagado, at + late, .24 * level * (1 + .15 * random()), -.75 + .5 * f64(p), send, 1 + .035 * (f64(p) - 1.5))
+	}
+	// The giant only marks the halves of the bar, so it doesn't blur the gallop.
+	strike(giant, bar_at, .52 * level, 0, send)
+	strike(giant, bar_at + 2 * BEAT, .31 * level, 0, send)
+	for c, i in part {
+		at := bar_at + f64(i) / 4 * BEAT
+		if i % 4 == 0 do strike(odaiko, at + .002 * random(), .40 * level * accents[i / 4], -.05, send)
+		// Four small drums across the stage, never quite together.
+		switch c {
+		case 'X', 'x', 'o', 'f':
+			force := c == 'x' ? .50 : c == 'o' ? .62 : i % 4 == 0 ? accents[i / 4] : .88
+			for p in 0 ..< 4 do small(p, at, level * force, send)
+			if c == 'f' do strike(shime, at - .028, .13 * level, .25, send)
+			if c == 'f' do strike(shime, at, .26 * level, .15, send)
+		case '1' ..= '4':
+			small(int(c - '1'), at, level * 1.7, send)
+		case 'd':
+			// Each roll climbs towards the end of its bar.
+			climb := .45 + .55 * f64(i) / 15
+			strike(shime, at + .002 * random(), .20 * level * climb, .15, send)
+			strike(shime, at + BEAT / 8 + .002 * random(), .15 * level * climb, -.15, send)
+			for p in 1 ..< 3 do small(p, at, level * .5 * climb, send)
 		}
 	}
 }
@@ -182,22 +214,24 @@ bow :: proc(n: Long, at: f64) {
 		gains := pan_gains(clamp(n.pan + .22 * random(), -1, 1))
 		body := [3]Peak{peak(290, 1.6), peak(520, 2), peak(2400, 1.3)}
 		body_levels := [3]f64{.8, .6, .35}
-		drift, l1, l2: f64
+		drift, l1, l2, env, step, k: f64
 		for i in 0 ..< int((length + release * 5) * RATE) {
 			t := f64(i) / RATE
-			// Swell to the last quarter of the note, then lift the bow.
-			env := t < attack ? math.smoothstep(0.0, 1.0, t / attack) : 1.0
-			env *= .72 + .28 * min(1, t / (length * .75))
-			if t > length do env *= math.exp(-(t - length) / (release * .45))
+			if i % 16 == 0 {
+				// Swell to the last quarter of the note, then lift the bow.
+				env = t < attack ? math.smoothstep(0.0, 1.0, t / attack) : 1.0
+				env *= .72 + .28 * min(1, t / (length * .75))
+				if t > length do env *= math.exp(-(t - length) / (release * .45))
+				vib := vib_depth * math.smoothstep(.35, 1.3, t) * math.sin(math.TAU * (vib_hz * t + vib_phase))
+				step = hz * math.pow(2, (cents + vib + 250 * drift) / 1200) / RATE
+				// More bow, more edge.
+				cut := (700 + 2.2 * hz) * (.55 + .75 * env)
+				k = 1 - math.exp(-math.TAU * min(cut, 7000) / RATE)
+			}
 			drift += .0004 * (random() - drift)
-			vib := vib_depth * math.smoothstep(.35, 1.3, t) * math.sin(math.TAU * (vib_hz * t + vib_phase))
-			step := hz * math.pow(2, (cents + vib + 250 * drift) / 1200) / RATE
 			phase += step
 			if phase >= 1 do phase -= 1
 			x := saw(phase, step) + .05 * random()
-			// More bow, more edge.
-			cut := (700 + 2.2 * hz) * (.55 + .75 * env)
-			k := 1 - math.exp(-math.TAU * min(cut, 7000) / RATE)
 			l1 += k * (x - l1)
 			l2 += k * (l1 - l2)
 			y := .55 * l2
@@ -247,54 +281,49 @@ STAR_THREES := []Three{{BASSES, {38, 34, 30}}, {CELLOS, {50, 46, 42}}}
 STAR_FOURS := []Four{{VIOLAS, {64, 65, 62, 61}}, {TENORS, {53, 50, 57, 54}}}
 
 Ending :: enum {
-	Clean, // off a beat early, so the drums come in to an empty room
-	Cut,   // swell all the way, and stop dead on the drums' downbeat
-	Cross, // land on the drums' downbeat and ring over their first two bars
+	Clean,   // off a beat early, so the drums come in to an empty room
+	Cut,     // swell all the way, and stop dead on the drums' downbeat
+	Cross,   // B only: the star rings on over the drums' first two bars
+	Through, // hand straight over to whatever plays next
 }
 
-BEATS :: 16.0 // in the four string bars
+BEATS :: 16.0 // in four bars
 
-phrase :: proc(threes: []Three, fours: []Four, at: f64, turns: int, ending: Ending) {
+// Four bars of strings. The level slides from `from` to `to`, so they can creep in under the drums.
+phrase :: proc(star: bool, at: f64, ending: Ending, from, to: f64) {
 	stop, release := BEATS, .55
 	if ending == .Clean do stop, release = BEATS - 1, .28
 	if ending == .Cut do release = .16
 	push := ending == .Cut ? 1.4 : 1.0
-	span := BEATS / f64(turns)
-	for turn in 0 ..< turns {
-		play :: proc(desk: Desk, note: int, at, from, to, stop, release, push: f64) {
-			last := to > stop - .01
-			bow({note, from, min(to, stop) - from, desk.level * (last ? push : 1), desk.players, desk.pan, last ? release : .55}, at)
-		}
-		base := f64(turn) * span
-		for v in threes {
-			notes := v.notes
-			for n, k in notes do play(v.desk, n, at, base + f64(k) * span / 3, base + f64(k + 1) * span / 3, stop, release, push)
-		}
-		for v in fours {
-			notes := v.notes
-			for n, k in notes do play(v.desk, n, at, base + f64(k) * span / 4, base + f64(k + 1) * span / 4, stop, release, push)
+
+	layer :: proc(desk: Desk, notes: []int, at, stop, release, push, from, to: f64) {
+		width := BEATS / f64(len(notes))
+		for n, k in notes {
+			start, last := f64(k) * width, k == len(notes) - 1
+			level := desk.level * math.lerp(from, to, start / BEATS) * (last ? push : 1)
+			end := last ? stop : start + width
+			bow({n, start, end - start, level, desk.players, desk.pan, last ? release : .55}, at)
 		}
 	}
-}
-
-open_sky :: proc(at: f64, turns: int, ending: Ending) {
-	phrase(SKY_THREES, SKY_FOURS, at, turns, ending)
-	glint(88, at + 2 * BEAT, 5, .8, .6)
-	glint(93, at + 9 * BEAT, 5, .7, -.7)
-	if ending == .Cross { // the A chord comes home to an open D
-		bow({74, BEATS, 7, .75, 6, -.5, 1.1}, at)
-		bow({69, BEATS, 7, .6, 4, -.25, 1.1}, at)
-		bow({62, BEATS, 7, .55, 4, .05, 1.1}, at)
+	for v in star ? STAR_THREES : SKY_THREES {
+		notes := v.notes
+		layer(v.desk, notes[:], at, stop, release, push, from, to)
 	}
-}
-
-one_star :: proc(at: f64, turns: int, ending: Ending) {
-	phrase(STAR_THREES, STAR_FOURS, at, turns, ending)
-	length := ending == .Cross ? BEATS + 7 : ending == .Clean ? BEATS - 1 : BEATS
-	release := ending == .Clean ? .28 : 1.1
-	bow({81, 0, length, .8, 6, -.5, release}, at)
-	bow({69, 0, length, .7, 4, -.3, release}, at)
-	glint(93, at + 2 * BEAT, length - 3, .8, .6)
+	for v in star ? STAR_FOURS : SKY_FOURS {
+		notes := v.notes
+		layer(v.desk, notes[:], at, stop, release, push, from, to)
+	}
+	if star {
+		length := ending == .Cross ? BEATS + 7 : stop
+		held := ending == .Cross ? 1.1 : release
+		level := (from + to) / 2
+		bow({81, 0, length, .8 * level, 6, -.5, held}, at)
+		bow({69, 0, length, .7 * level, 4, -.3, held}, at)
+		glint(93, at + 2 * BEAT, length - 3, .8 * level, .6)
+	} else {
+		glint(88, at + 2 * BEAT, 5, .8 * from, .6)
+		glint(93, at + 9 * BEAT, 5, .7 * to, -.7)
+	}
 }
 
 // ---- Brass ----
@@ -382,6 +411,13 @@ QUESTION := []Horn_Note {
 	{57, 0, 1.5, .85}, {62, 1.5, 1.5, .9}, {64, 3, 4.5, 1},
 	{57, 8, 1.5, .85}, {62, 9.5, 1.5, .9}, {65, 11, 1, 1}, {64, 12, 3.7, .95},
 }
+// Over One Star the reach is to F#, the chord's own note.
+QUESTION_STAR := []Horn_Note {
+	{57, 0, 1.5, .85}, {62, 1.5, 1.5, .9}, {64, 3, 4.5, 1},
+	{57, 8, 1.5, .85}, {62, 9.5, 1.5, .9}, {66, 11, 1, 1}, {64, 12, 3.7, .95},
+}
+// Its first half, called from the end of the drums and held into the strings.
+SEAM := []Horn_Note{{57, 8, 1.5, .8}, {62, 9.5, 1.5, .85}, {64, 11, 6.7, .95}}
 // The horns ride the taiko's own rhythm.
 GALLOP := []Horn_Note {
 	{57, 0, .5, .85}, {62, .5, .25, .75}, {62, .75, .25, .8}, {62, 1, .5, .9}, {64, 1.5, .25, .8}, {64, 1.75, .25, .85}, {69, 2, 4, 1},
@@ -399,27 +435,87 @@ QUESTION_ANSWER := []Horn_Note {
 	{69, 13, .75, .75}, {74, 13.75, .75, .8}, {73, 14.5, 1.2, .8},
 }
 
-play_call :: proc(name: string, top: f64) {
-	horns, trumpet: []Horn_Note
-	voice := TRUMPET
-	switch name {
-	case "climb": horns = CLIMB
-	case "gallop": horns = GALLOP
-	case "question": horns = QUESTION
-	case "unison":
-		horns, trumpet = QUESTION, QUESTION
-		voice.gain *= .7
-	case "harmony":
-		horns, trumpet = QUESTION, QUESTION_ABOVE
-		voice.gain *= .9
-	case "answer":
-		horns, trumpet = QUESTION, QUESTION_ANSWER
-		voice.gain *= .85
-		voice.send = 1.5
-	}
-	for n in horns do blow(FRENCH_HORNS, n, top)
-	for n in trumpet do blow(voice, n, top)
+SEAM_ANSWER := []Horn_Note{{69, 17, .75, .7}, {74, 17.75, .75, .75}, {76, 18.5, 2.7, .8}}
+
+Call :: struct {
+	horns, trumpet: []Horn_Note,
+	at:             f64, // beats into the section; 16 is where the strings take over
+	level, blend:   f64, // of the whole call, and of the trumpet within it
+	far:            bool,
+	players:        int, // horns, 2 if not set
+	up:             int, // semitones added to the trumpet
 }
+
+play_call :: proc(c: Call, top: f64) {
+	horn, trumpet := FRENCH_HORNS, TRUMPET
+	if c.players > 0 do horn.players = c.players
+	horn.gain *= c.level * math.sqrt(2 / f64(horn.players))
+	if c.players > 0 do horn.gain *= 1.25
+	trumpet.gain *= c.level * c.blend
+	// An answer comes from further off than the horns do.
+	if raw_data(c.trumpet) == raw_data(QUESTION_ANSWER) || raw_data(c.trumpet) == raw_data(SEAM_ANSWER) do trumpet.send = 1.5
+	if c.far do horn.send, trumpet.send = 2.6, 3
+	for n in c.horns do blow(horn, n, top + c.at * BEAT)
+	for n in c.trumpet {
+		n := n
+		n.note += c.up
+		blow(trumpet, n, top + c.at * BEAT)
+	}
+}
+
+// ---- The arc ----
+
+Section :: struct {
+	name:       string,
+	star:       bool, // One Star strings, not Open Sky
+	drums:      f64, // level of the four drum bars
+	line:       ^Line,
+	over:       [2]f64, // strings over those drums, sliding from the first level to the second
+	under:      f64, // drums under the four string bars
+	under_line: ^Line,
+	ending:     Ending,
+	calls:      []Call,
+}
+
+ARC := []Section {
+	// Apart. The horns only speak across the seam.
+	{"apart: drums, then strings", false, .72, &PLAIN, {}, 0, nil, .Clean, {}},
+	{"a horn calls across the seam", true, .75, &PLAIN, {}, 0, nil, .Cross, {{horns = SEAM, level = .85}}},
+	{"the trumpet answers", false, .78, &PLAIN, {}, .22, &PLAIN, .Cut, {{horns = SEAM, trumpet = SEAM_ANSWER, level = .9, blend = .8}}},
+	// Mixing. Every call brings the two sides further in.
+	{"the full question", false, .82, &TURN, {}, 0, nil, .Clean, {{horns = QUESTION, trumpet = QUESTION_ANSWER, level = 1, blend = .85}}},
+	{"strings creep under the drums", true, .85, &TURN, {.05, .5}, .22, &PLAIN, .Cross, {{horns = SEAM, level = .95}, {horns = CLIMB, at = 16, level = .7}}},
+	{"both sides at once", false, .88, &RUNS, {.35, .65}, .35, &TURN, .Cut, {{horns = QUESTION, trumpet = QUESTION_ANSWER, level = 1, blend = .85}, {horns = CLIMB, at = 16, level = .8}}},
+	{"harmony", false, .92, &RUNS, {.6, .75}, .45, &TURN, .Through, {{horns = QUESTION, trumpet = QUESTION_ABOVE, level = 1.05, blend = .9}, {horns = GALLOP, at = 16, level = .85}}},
+	{"harmony under one star", true, .95, &ROLLS, {.7, .85}, .52, &RUNS, .Cut, {{horns = QUESTION_STAR, trumpet = QUESTION_ABOVE, level = 1.1, blend = .9}, {horns = CLIMB, at = 16, level = .9}}},
+	// Apart again, and smaller than before.
+	{"apart again", false, .68, &PLAIN, {}, 0, nil, .Clean, {}},
+	{"bones, and a horn far away", true, .58, &BONES, {}, 0, nil, .Cross, {{horns = SEAM, level = .5, far = true}}},
+	{"a farther answer", false, .50, &BONES, {}, 0, nil, .Clean, {{horns = SEAM, trumpet = SEAM_ANSWER, level = .5, blend = .8, far = true}}},
+	// The build.
+	{"the gallop returns", false, .72, &TURN, {.05, .45}, .30, &PLAIN, .Through, {{horns = CLIMB, level = .85}}},
+	{"answer", true, .84, &RUNS, {.5, .7}, .45, &RUNS, .Through, {{horns = QUESTION_STAR, trumpet = QUESTION_ANSWER, level = 1, blend = .9}, {horns = GALLOP, at = 16, level = .9}}},
+	{"harmony", false, .95, &ROLLS, {.75, .9}, .68, &ROLLS, .Cut, {{horns = QUESTION, trumpet = QUESTION_ABOVE, level = 1.1, blend = .95}, {horns = CLIMB, at = 16, level = 1.05}}},
+	{"unison", false, 1.08, &BLAZE, {1.05, 1.15}, .88, &ROLLS, .Through, {{horns = QUESTION, trumpet = QUESTION, level = 1.2, blend = .85, players = 4}, {horns = QUESTION, trumpet = QUESTION, at = 16, level = 1.2, blend = .85, players = 4}}},
+	{"unison, trumpet an octave up", false, 1.14, &BLAZE, {1.2, 1.3}, 1.12, &BLAZE, .Cut, {{horns = QUESTION, trumpet = QUESTION, level = 1.3, blend = .8, players = 4, up = 12}, {horns = CLIMB, trumpet = CLIMB, at = 16, level = 1.35, blend = .8, players = 4, up = 12}}},
+}
+
+// Four bars of drums. The timpani plays the strings' roots when they're there, otherwise D, D, D, A.
+play_drums :: proc(line: ^Line, top, level, send: f64, roots: [4]f64, front: bool) {
+	for bar in 0 ..< 4 {
+		at := top + f64(bar) * BAR
+		// Lean into the end of the phrase.
+		lean := level * (1 + .07 * f64(bar))
+		drum_bar(at, line[bar], lean, send)
+		strike(timpani, at, .50 * lean * 1.1, .1, front ? .5 : .7, roots[bar])
+		// The wood block means the drums are at the front.
+		if front do strike(wood_block, at, .45 * min(1, level * 1.15), -.15, .45)
+	}
+}
+
+HOME_ROOTS :: [4]f64{1, 1, 1, 1.498} // D, D, D, A
+SKY_ROOTS :: [4]f64{1, 1.189, 1.587, 1.498} // D, F, Bb, A
+STAR_ROOTS :: [4]f64{1, 1, 1.587, 1.26} // D, D, Bb, F#
 
 // ---- Hall ----
 
@@ -453,56 +549,80 @@ reverb :: proc(seconds: f64) {
 	}
 }
 
+LEAD_IN :: .15 // room for the first hit's early players
+
+Job :: struct {
+	number, start: int, // the section, counted from 1, and its first frame
+	dry, hall:     []Frame,
+}
+
+render_section :: proc(job: ^Job) {
+	SPILL :: 12.0 // seconds for ringing notes and long drums to die away in
+	seconds := LEAD_IN + SECTION_BARS * BAR + SPILL
+	frames := int(seconds * RATE)
+	dry, hall = make([]Frame, frames), make([]Frame, frames)
+	rng = NOISE_SEED * u64(2 * job.number + 1)
+
+	s := ARC[job.number - 1]
+	top := LEAD_IN
+	sky := top + 4 * BAR
+	roots := s.star ? STAR_ROOTS : SKY_ROOTS
+	mixed := s.over[1] > 0
+	play_drums(s.line, top, s.drums, .18, mixed ? roots : HOME_ROOTS, true)
+	if mixed do phrase(s.star, top, .Through, s.over[0], s.over[1])
+	if s.under > 0 do play_drums(s.under_line, sky, s.under, .5 - .3 * min(1, s.under), roots, s.under > .8)
+	loud := max(1, s.over[1])
+	phrase(s.star, sky, s.ending, loud, loud)
+	for c in s.calls do play_call(c, top)
+	job.dry, job.hall = dry, hall
+}
+
 main :: proc() {
 	out := len(os.args) > 1 ? os.args[1] : "star-hunt.wav"
-	call := len(os.args) > 2 ? os.args[2] : "question"
-	sections := 6
-	if len(os.args) > 3 do sections = strconv.parse_int(os.args[3]) or_else 6
-	switch call {
-	case "none", "climb", "question", "gallop", "unison", "harmony", "answer":
-	case:
-		fmt.eprintln("unknown call", call)
-		os.exit(1)
-	}
+	first, last := 1, len(ARC)
+	if len(os.args) > 2 do first = clamp(strconv.parse_int(os.args[2]) or_else 1, 1, len(ARC))
+	if len(os.args) > 3 do last = clamp(strconv.parse_int(os.args[3]) or_else len(ARC), first, len(ARC))
 
-	lead_in := .15 // room for the first hit's early players
-	frames := int((lead_in + f64(sections * SECTION_BARS) * BAR + TAIL) * RATE)
+	rng = NOISE_SEED
+	frames := int((LEAD_IN + f64((last - first + 1) * SECTION_BARS) * BAR + TAIL) * RATE)
 	dry, hall = make([]Frame, frames), make([]Frame, frames)
 
-	for n in 0 ..< sections {
-		section := n % 3
-		top := lead_in + f64(n * SECTION_BARS) * BAR
-		for bar in 0 ..< 4 {
-			at := top + f64(bar) * BAR
-			gallop(at, .82 + .06 * f64(bar), .18)
-			// Only here, not under A' strings, so the tock means the drums are at the front.
-			strike(wood_block, at, .45, -.15, .45)
-			// D, D, D, then an A that wants to go home.
-			strike(timpani, at, .50, .1, .5, bar == 3 ? 1.498 : 1)
+	jobs := make([]Job, last - first + 1)
+	threads := make([]^thread.Thread, len(jobs))
+	for &job, n in jobs {
+		job.number = first + n
+		job.start = int(f64(n * SECTION_BARS) * BAR * RATE)
+		at := job.start / RATE
+		fmt.printfln("%d:%02d  %2d  %s", at / 60, at % 60, job.number, ARC[job.number - 1].name)
+		threads[n] = thread.create_and_start_with_poly_data(&job, proc(job: ^Job) {render_section(job)})
+	}
+	for t, n in threads {
+		thread.join(t)
+		job := jobs[n]
+		for i in 0 ..< min(len(job.dry), frames - job.start) {
+			dry[job.start + i] += job.dry[i]
+			hall[job.start + i] += job.hall[i]
 		}
-		// B's drums already have the star ringing over them.
-		if section != 1 do play_call(call, top)
-		sky := top + 4 * BAR
-		switch section {
-		case 0: open_sky(sky, 1, .Clean)
-		case 1: one_star(sky, 1, .Cross)
-		case 2:
-			open_sky(sky, 1, .Cut)
-			// The hunt goes on far away, and closes in again before the loop.
-			distance := [4]f64{.20, .20, .28, .42}
-			roots := [4]f64{1, 1.189, 1.587, 1.498} // D, F, Bb, A
-			for bar in 0 ..< 4 {
-				at := sky + f64(bar) * BAR
-				gallop(at, distance[bar], .5)
-				strike(timpani, at, .22, .1, .7, roots[bar])
-			}
-		}
+		delete(job.dry)
+		delete(job.hall)
+	}
+	if last == len(ARC) {
+		// Everyone lands on an open D. In a loop, the first section's downbeat does this job.
+		end := LEAD_IN + f64((last - first + 1) * SECTION_BARS) * BAR
+		for d in ([3]Drum{giant, odaiko, timpani}) do strike(d, end, .6, 0, .4)
+		strike(wood_block, end, .45, -.15, .45)
+		for n in ([5]int{38, 45, 62, 69, 74}) do bow({n, 0, 5, .9, 4, f64(56 - n) / 40, 1.2}, end)
+		blow(FRENCH_HORNS, {62, 0, 5, 1}, end)
+		blow(TRUMPET, {74, 0, 5, .8}, end)
 	}
 	reverb(2.3)
 	write_wav(out)
 }
 
 write_wav :: proc(out: string) {
+	// Leave headroom, so the loudest sections still punch.
+	MASTER :: .75
+	for &f in dry do f *= MASTER
 	loudest: f64
 	for f in dry do loudest = max(loudest, abs(math.tanh(f.x)), abs(math.tanh(f.y)))
 	bytes := len(dry) * 4
