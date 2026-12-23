@@ -1,4 +1,4 @@
-// Star Hunt, draft 11. Galloping taiko and timpani against long strings, about eight bars a section.
+// Star Hunt, draft 12. Galloping taiko and timpani against long strings, about eight bars a section.
 //
 //	odin run tools/starhunt -o:speed -- build/star-hunt.wav [first] [last]
 //
@@ -353,9 +353,10 @@ STAR_FALL := Phrase{"one star, cellos fall E D A F#", {
 ONE := Phrase{"one note: A, over an open D", {
 	{FIRSTS, {69}}, {SECONDS, {64}}, {BASSES, {26}}, {CELLOS, {38}}, {TENORS, {45}}, {VIOLAS, {57}},
 }, false, {1, 1, 1, 1}}
-ONE_LOW := Phrase{"one low note: D", {
-	{CELLO_TUNE, {50}}, {BASSES, {26}}, {CELLOS, {38}}, {TENORS, {45}},
-}, false, {1, 1, 1, 1}}
+// Low Bb sinking to A. The ear expects D here, and D would sound like the end of the song.
+TWO_LOW := Phrase{"two low notes: Bb A", {
+	{CELLO_TUNE, {46, 45}}, {BASSES, {34, 33}}, {CELLOS, {46, 45}}, {TENORS, {53, 52}},
+}, false, {1.587, 1.587, 1.498, 1.498}}
 // F sinking to E, over Bb and A.
 TWO_SIGH := Phrase{"two notes: F E", {
 	{FIRSTS, {77, 76}}, {SECONDS, {69, 69}},
@@ -376,7 +377,7 @@ STAR_ONE := Phrase{"the star alone", {
 	{BASSES, {38}}, {CELLOS, {45}},
 }, true, {1, 1, 1, 1}}
 
-PHRASES := []^Phrase{&HOME, &FALL, &MIRROR, &GROUND, &SIGH, &WIDE, &REACH, &STAR, &STAR_SONG, &STAR_FALL, &ONE, &ONE_LOW, &TWO_SIGH, &TWO_DROP, &TWO_LEAP, &STAR_ONE}
+PHRASES := []^Phrase{&HOME, &FALL, &MIRROR, &GROUND, &SIGH, &WIDE, &REACH, &STAR, &STAR_SONG, &STAR_FALL, &ONE, &TWO_LOW, &TWO_SIGH, &TWO_DROP, &TWO_LEAP, &STAR_ONE}
 
 Ending :: enum {
 	Clean,   // off a beat early, so the drums come in to an empty room
@@ -662,7 +663,7 @@ ARC := []Section {
 	{"drums, then home", 0.72, &PLAIN, nil, {}, 0, nil, &HOME, {0.9, 1.05}, .Clean, {landing = .Vanish, string_beats = 20}, {}},
 	{"one hit, and the star alone; a horn holds one note", 0.75, &PLAIN, nil, {}, 0, nil, &STAR_ONE, {1, 1}, .Cross, {landing = .Strike}, {{horns = SEAM_ONE, level = 0.8}}},
 	{"two notes, and a trumpet far off", 0.77, &PLAIN, nil, {}, 0.22, &PLAIN, &TWO_DROP, {1.2, 1.3}, .Cut, {landing = .Strike, late = 1}, {{horns = SEAM_TWO, trumpet = SEAM_ANSWER_ONE, level = 0.7, blend = 0.8}}},
-	{"the question, whole; one low note", 0.8, &TURN, nil, {}, 0, nil, &ONE_LOW, {1.2, 0.9}, .Clean, {landing = .Strike}, {{horns = QUESTION, trumpet = ANSWER_TWO, level = 1, blend = 0.85}}},
+	{"the question, whole; two low notes", 0.8, &TURN, nil, {}, 0.26, &PLAIN, &TWO_LOW, {1.1, 1.35}, .Through, {landing = .Strike, late = 2}, {{horns = QUESTION, trumpet = ANSWER_TWO, level = 1, blend = 0.85}}},
 	{"cellos under the star", 0.8, &TURN, nil, {}, 0.2, &PLAIN, &STAR_SONG, {1.25, 1.4}, .Cross, {landing = .Vanish}, {{horns = SEAM_ONE, level = 0.55}}},
 	// Into the dark. Mirror and Sigh lead, and the two sides start to mix.
 	{"the question, deep; strings sigh", 0.82, &TRADE, nil, {}, 0.28, &PLAIN, &SIGH, {1.15, 1.35}, .Cut, {landing = .Strike, late = 1, string_beats = 12}, {{horns = QUESTION_LOW, level = 1.05}}},
