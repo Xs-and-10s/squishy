@@ -1,4 +1,4 @@
-// Star Hunt, draft 10. Galloping taiko and timpani against long strings, about eight bars a section.
+// Star Hunt, draft 11. Galloping taiko and timpani against long strings, about eight bars a section.
 //
 //	odin run tools/starhunt -o:speed -- build/star-hunt.wav [first] [last]
 //
@@ -83,6 +83,9 @@ wood_block := Drum{hz = 880, bend = .02, bend_time = .006, modes = WOOD, slap = 
 giant := Drum{hz = 49, bend = .45, bend_time = .040, modes = GIANT, slap = 1.2, slap_decay = .030, slap_tone = 1500, attack = .002}
 // The tight, high drum that plays the rolls.
 shime := Drum{hz = 392, bend = .12, bend_time = .010, modes = SMALL, slap = 2.6, slap_decay = .012, slap_tone = 6500, attack = .0005}
+// Only for the hard strike: lower than the giant, and it rings for two bars.
+BOOM := []Mode{{1, 1, 1.1}, {1.59, .8, .60}, {2.14, .6, .40}, {2.92, .4, .24}, {3.60, .3, .16}}
+boom := Drum{hz = 44, bend = .55, bend_time = .050, modes = BOOM, slap = 2.2, slap_decay = .040, slap_tone = 1800, attack = .0015}
 odaiko := Drum{hz = 73.4, bend = .35, bend_time = .030, modes = BIG, slap = 1.5, slap_decay = .022, slap_tone = 2600, attack = .0015}
 nagado := Drum{hz = 220, bend = .28, bend_time = .018, modes = SMALL, slap = 1.9, slap_decay = .016, slap_tone = 4200, attack = .0008}
 timpani := Drum{hz = 73.4, bend = .012, bend_time = .08, modes = KETTLE, slap = 3.2, slap_decay = .012, slap_tone = 3600, attack = .0012}
@@ -346,7 +349,34 @@ STAR_FALL := Phrase{"one star, cellos fall E D A F#", {
 	{CELLO_TUNE, {64, 62, 57, 54}},
 }, true, {1, 1, 1.587, 1.26}}
 
-PHRASES := []^Phrase{&HOME, &FALL, &MIRROR, &GROUND, &SIGH, &WIDE, &REACH, &STAR, &STAR_SONG, &STAR_FALL}
+// Fragments: one or two notes where the ear expects three.
+ONE := Phrase{"one note: A, over an open D", {
+	{FIRSTS, {69}}, {SECONDS, {64}}, {BASSES, {26}}, {CELLOS, {38}}, {TENORS, {45}}, {VIOLAS, {57}},
+}, false, {1, 1, 1, 1}}
+ONE_LOW := Phrase{"one low note: D", {
+	{CELLO_TUNE, {50}}, {BASSES, {26}}, {CELLOS, {38}}, {TENORS, {45}},
+}, false, {1, 1, 1, 1}}
+// F sinking to E, over Bb and A.
+TWO_SIGH := Phrase{"two notes: F E", {
+	{FIRSTS, {77, 76}}, {SECONDS, {69, 69}},
+	{BASSES, {34, 33}}, {CELLOS, {46, 45}}, {TENORS, {53, 52}}, {VIOLAS, {62, 61}},
+}, false, {1.587, 1.587, 1.498, 1.498}}
+// A dropping to E, over Dm and C.
+TWO_DROP := Phrase{"two notes: A, down to E", {
+	{FIRSTS, {69, 64}}, {SECONDS, {65, 60}},
+	{BASSES, {38, 36}}, {CELLOS, {50, 48}}, {TENORS, {57, 55}}, {VIOLAS, {62, 60}},
+}, false, {1, 1, 1.782, 1.782}}
+// A leaping to D, over Dm and a bright G.
+TWO_LEAP := Phrase{"two notes: A, up to D", {
+	{FIRSTS, {69, 74}}, {SECONDS, {65, 67}},
+	{BASSES, {38, 31}}, {CELLOS, {50, 43}}, {TENORS, {57, 59}}, {VIOLAS, {62, 62}},
+}, false, {1, 1, 1.335, 1.335}}
+// Nothing but the star, and the ground far below it.
+STAR_ONE := Phrase{"the star alone", {
+	{BASSES, {38}}, {CELLOS, {45}},
+}, true, {1, 1, 1, 1}}
+
+PHRASES := []^Phrase{&HOME, &FALL, &MIRROR, &GROUND, &SIGH, &WIDE, &REACH, &STAR, &STAR_SONG, &STAR_FALL, &ONE, &ONE_LOW, &TWO_SIGH, &TWO_DROP, &TWO_LEAP, &STAR_ONE}
 
 Ending :: enum {
 	Clean,   // off a beat early, so the drums come in to an empty room
@@ -502,6 +532,11 @@ QUESTION_STAR := []Horn_Note {
 SEAM := []Horn_Note{{57, 8, 1.5, .8}, {62, 9.5, 1.5, .85}, {64, 11, 6.7, .95}}
 SEAM_FALL := []Horn_Note{{64, 8, 1.5, .85}, {62, 9.5, 1.5, .85}, {57, 11, 6.7, .95}}
 SEAM_HIGH := []Horn_Note{{62, 8, 1.5, .8}, {65, 9.5, 1.5, .85}, {69, 11, 6.7, .95}}
+// Calls with only one or two notes, on the last beats of the question's rhythm.
+SEAM_ONE := []Horn_Note{{57, 11, 6.7, .95}}
+SEAM_TWO := []Horn_Note{{62, 9.5, 1.5, .85}, {57, 11, 6.7, .95}}
+CALL_ONE := []Horn_Note{{62, 3, 4.5, .95}}
+CALL_TWO := []Horn_Note{{57, 1.5, 1.5, .9}, {62, 3, 4.5, .95}, {62, 11, 1, .9}, {64, 12, 3.7, .95}}
 // Climb turned over: the pickups drop to F, D and C#.
 DESCENT := []Horn_Note {
 	{69, 3.5, .25, .8}, {69, 3.75, .25, .85}, {65, 4, 3, .95},
@@ -539,6 +574,8 @@ ANSWER_FALL := []Horn_Note {
 	{76, 5, .75, .8}, {74, 5.75, .75, .75}, {69, 6.5, 1.3, .8},
 	{76, 13, .75, .8}, {74, 13.75, .75, .75}, {73, 14.5, 1.2, .8},
 }
+ANSWER_TWO := []Horn_Note{{74, 5.75, .75, .75}, {69, 6.5, 1.3, .8}, {74, 13.75, .75, .75}, {73, 14.5, 1.2, .8}}
+SEAM_ANSWER_ONE := []Horn_Note{{76, 18.5, 3.2, .8}}
 SEAM_ANSWER_FALL := []Horn_Note{{81, 17, .75, .7}, {76, 17.75, .75, .75}, {74, 18.5, 2.7, .8}}
 SEAM_ANSWER := []Horn_Note{{69, 17, .75, .7}, {74, 17.75, .75, .75}, {76, 18.5, 2.7, .8}}
 
@@ -559,7 +596,7 @@ play_call :: proc(c: Call, top: f64) {
 	if c.players > 0 do horn.gain *= 1.25
 	trumpet.gain *= c.blend
 	// An answer comes from further off than the horns do.
-	for answer in ([4][]Horn_Note{QUESTION_ANSWER, ANSWER_FALL, SEAM_ANSWER, SEAM_ANSWER_FALL}) {
+	for answer in ([6][]Horn_Note{QUESTION_ANSWER, ANSWER_FALL, ANSWER_TWO, SEAM_ANSWER, SEAM_ANSWER_ONE, SEAM_ANSWER_FALL}) {
 		if raw_data(c.trumpet) == raw_data(answer) do trumpet.send = 1.5
 	}
 	if c.far do horn.send, trumpet.send = 2.6, 3
@@ -587,7 +624,7 @@ play_call :: proc(c: Call, top: f64) {
 Landing :: enum {
 	Open,   // the drums stop, and nothing marks the strings' first beat
 	Vanish, // the last bar of drums fades as it goes, so they slip out of sight
-	Strike, // one hard hit from everyone, and the strings grow out of it
+	Strike, // a half-beat gap, one hard hit from everyone, and the strings grow out of it
 }
 
 // How a section gets from drums to strings, and from strings to the next section. Zero means four
@@ -623,38 +660,38 @@ Section :: struct {
 ARC := []Section {
 	// Apart. Each phrase is heard cleanly, by itself, and the horns only speak across the seam.
 	{"drums, then home", 0.72, &PLAIN, nil, {}, 0, nil, &HOME, {0.9, 1.05}, .Clean, {landing = .Vanish, string_beats = 20}, {}},
-	{"a horn calls across the seam", 0.75, &PLAIN, nil, {}, 0, nil, &STAR, {1, 1}, .Cross, {landing = .Vanish, early = 4}, {{horns = SEAM, level = 0.8}}},
-	{"the trumpet answers, the strings fall", 0.77, &PLAIN, nil, {}, 0.22, &PLAIN, &FALL, {1.2, 1.3}, .Cut, {landing = .Strike}, {{horns = SEAM_HIGH, trumpet = SEAM_ANSWER, level = 0.65, blend = 0.8}}},
-	{"the question, whole", 0.8, &TURN, nil, {}, 0, nil, &MIRROR, {1.2, 0.9}, .Clean, {}, {{horns = QUESTION, trumpet = ANSWER_FALL, level = 1, blend = 0.85}}},
-	{"cellos under the star", 0.8, &TURN, nil, {}, 0.2, &PLAIN, &STAR_SONG, {1.25, 1.4}, .Cross, {landing = .Vanish}, {{horns = SEAM_FALL, level = 0.55}}},
+	{"one hit, and the star alone; a horn holds one note", 0.75, &PLAIN, nil, {}, 0, nil, &STAR_ONE, {1, 1}, .Cross, {landing = .Strike}, {{horns = SEAM_ONE, level = 0.8}}},
+	{"two notes, and a trumpet far off", 0.77, &PLAIN, nil, {}, 0.22, &PLAIN, &TWO_DROP, {1.2, 1.3}, .Cut, {landing = .Strike, late = 1}, {{horns = SEAM_TWO, trumpet = SEAM_ANSWER_ONE, level = 0.7, blend = 0.8}}},
+	{"the question, whole; one low note", 0.8, &TURN, nil, {}, 0, nil, &ONE_LOW, {1.2, 0.9}, .Clean, {landing = .Strike}, {{horns = QUESTION, trumpet = ANSWER_TWO, level = 1, blend = 0.85}}},
+	{"cellos under the star", 0.8, &TURN, nil, {}, 0.2, &PLAIN, &STAR_SONG, {1.25, 1.4}, .Cross, {landing = .Vanish}, {{horns = SEAM_ONE, level = 0.55}}},
 	// Into the dark. Mirror and Sigh lead, and the two sides start to mix.
-	{"the question, deep; strings sigh", 0.82, &TRADE, nil, {}, 0.28, &PLAIN, &SIGH, {1.15, 1.35}, .Cut, {landing = .Strike, string_beats = 12}, {{horns = QUESTION_LOW, trumpet = ANSWER_FALL, level = 1.05, blend = 0.8}}},
-	{"mirror creeps in and takes over", 0.82, &TURN, &MIRROR, {0.1, 0.95}, 0.24, &PLAIN, &FALL, {1.3, 1.0}, .Through, {}, {}},
-	{"sigh sings, horns behind; then horns over mirror", 0.84, &TRADE, &SIGH, {0.95, 1.25}, 0.32, &TURN, &MIRROR, {0.8, 0.65}, .Clean, {landing = .Strike}, {{horns = QUESTION_HIGH, level = 0.45}, {horns = CLIMB, at = 16, level = 0.95}}},
-	{"horns fall; then cellos", 0.88, &RUNS, &FALL, {0.45, 0.6}, 0.34, &TURN, &STAR_FALL, {1.3, 1.45}, .Cross, {landing = .Vanish}, {{horns = QUESTION_FALL, trumpet = QUESTION_ANSWER, level = 1.1, blend = 0.85}, {horns = DESCENT, at = 16, level = 0.65}}},
+	{"the question, deep; strings sigh", 0.82, &TRADE, nil, {}, 0.28, &PLAIN, &SIGH, {1.15, 1.35}, .Cut, {landing = .Strike, late = 1, string_beats = 12}, {{horns = QUESTION_LOW, level = 1.05}}},
+	{"mirror creeps in, then two notes", 0.82, &TURN, &MIRROR, {0.1, 0.95}, 0.24, &PLAIN, &TWO_SIGH, {1.3, 1.0}, .Through, {landing = .Strike, late = 1}, {}},
+	{"sigh sings, horns behind; then horns over mirror", 0.84, &TRADE, &SIGH, {0.95, 1.25}, 0.32, &TURN, &MIRROR, {0.8, 0.65}, .Clean, {}, {{horns = CALL_ONE, level = 0.5}, {horns = CLIMB, at = 16, level = 0.95}}},
+	{"horns fall; then cellos", 0.88, &RUNS, &FALL, {0.45, 0.6}, 0.34, &TURN, &STAR_FALL, {1.3, 1.45}, .Cross, {landing = .Strike, late = 1}, {{horns = QUESTION_FALL, trumpet = ANSWER_TWO, level = 1.1, blend = 0.85}}},
 	// Open country. New ground and the wide arc lead, over a galloping harmony.
-	{"new ground, strings out front", 0.88, &TRADE, &GROUND, {1.05, 1.3}, 0.42, &TURN, &FALL, {0.9, 1.2}, .Through, {drum_bars = 5}, {{horns = GALLOP, level = 0.5}}},
-	{"horns in harmony; then wide arc", 0.92, &RUNS, &SIGH, {0.45, 0.65}, 0.44, &TURN, &WIDE, {1.35, 1.5}, .Through, {landing = .Strike}, {{horns = QUESTION_HIGH, trumpet = HIGH_ABOVE, level = 1.1, blend = 0.9}, {horns = GALLOP, at = 16, level = 0.65}}},
+	{"new ground, then two notes up", 0.88, &TRADE, &GROUND, {1.05, 1.3}, 0.42, &TURN, &TWO_LEAP, {0.9, 1.2}, .Through, {landing = .Vanish, drum_bars = 5}, {{horns = GALLOP, level = 0.5}}},
+	{"horns in harmony; then wide arc", 0.92, &RUNS, &SIGH, {0.45, 0.65}, 0.44, &TURN, &WIDE, {1.35, 1.5}, .Through, {landing = .Strike, late = 1}, {{horns = QUESTION_HIGH, trumpet = HIGH_ABOVE, level = 1.1, blend = 0.9}, {horns = GALLOP, at = 16, level = 0.65}}},
 	{"one star, traded", 0.94, &RUNS, &STAR, {0.75, 0.75}, 0.5, &RUNS, &STAR_FALL, {1.35, 1.4}, .Through, {}, {{horns = QUESTION_STAR, trumpet = ANSWER_FALL, level = 1, blend = 0.8}, {horns = GALLOP, at = 16, level = 0.68}}},
-	{"the first summit, side by side", 0.97, &ROLLS, &WIDE, {1.0, 1.2}, 0.56, &RUNS, &GROUND, {1.25, 1.5}, .Cut, {landing = .Strike, string_beats = 24, rest = 4}, {{horns = QUESTION_FALL, trumpet = FALL_ABOVE, level = 1.15, blend = 0.9}, {horns = CLIMB, hold = 7.5, at = 16, level = 0.9}}},
+	{"the first summit, side by side", 0.97, &ROLLS, &WIDE, {1.0, 1.2}, 0.56, &RUNS, &GROUND, {1.25, 1.5}, .Cut, {landing = .Strike, late = 1, string_beats = 24, rest = 4}, {{horns = QUESTION_FALL, trumpet = FALL_ABOVE, level = 1.15, blend = 0.9}, {horns = CLIMB, hold = 7.5, at = 16, level = 0.9}}},
 	// Lost. Apart again, then the strings are left alone.
-	{"mirror, small", 0.66, &PLAIN, nil, {}, 0, nil, &MIRROR, {0.95, 0.8}, .Clean, {landing = .Vanish, early = 4}, {}},
-	{"bones, and a horn far away", 0.56, &BONES, nil, {}, 0, nil, &STAR, {0.9, 0.9}, .Cross, {}, {{horns = SEAM_FALL, level = 0.5, far = true}}},
+	{"two notes, small", 0.66, &PLAIN, nil, {}, 0, nil, &TWO_DROP, {0.95, 0.8}, .Clean, {landing = .Vanish, early = 4}, {}},
+	{"the last hit; a horn far away", 0.56, &BONES, nil, {}, 0, nil, &STAR_ONE, {0.9, 0.9}, .Cross, {landing = .Strike}, {{horns = SEAM_TWO, level = 0.5, far = true}}},
 	{"no drums: sigh, then mirror", 0, nil, &SIGH, {0.85, 0.95}, 0, nil, &MIRROR, {1, 1}, .Through, {}, {}},
 	{"no drums: fall, then first light", 0, nil, &FALL, {0.8, 0.9}, 0, nil, &GROUND, {1, 1}, .Clean, {string_beats = 20}, {{horns = CLIMB, at = 16, level = 0.5, far = true}}},
-	{"something moves; a farther answer", 0.52, &STALK, nil, {}, 0, nil, &SIGH, {1, 1.2}, .Clean, {}, {{horns = SEAM_HIGH, trumpet = SEAM_ANSWER_FALL, level = 0.5, blend = 0.8, far = true}}},
-	{"it moves closer", 0.62, &STALK, nil, {}, 0.16, &STALK, &STAR_SONG, {1.1, 1.3}, .Cross, {landing = .Vanish, early = 4}, {{horns = SEAM, level = 0.55}}},
+	{"something moves; one note", 0.52, &STALK, nil, {}, 0, nil, &ONE, {1, 1.2}, .Clean, {landing = .Strike}, {{horns = SEAM_HIGH, trumpet = SEAM_ANSWER_ONE, level = 0.5, blend = 0.8, far = true}}},
+	{"it moves closer", 0.62, &STALK, nil, {}, 0.16, &STALK, &STAR_SONG, {1.1, 1.3}, .Cross, {landing = .Vanish, early = 4}, {{horns = SEAM_ONE, level = 0.55}}},
 	// The build. A new phrase every four bars now, and the lead changes hands almost as often.
-	{"the question returns", 0.74, &TURN, &FALL, {0.05, 0.45}, 0.3, &PLAIN, &SIGH, {1.2, 1.4}, .Through, {landing = .Vanish}, {{horns = QUESTION, trumpet = ANSWER_FALL, level = 0.95, blend = 0.85}}},
-	{"mirror sings; then horns gallop", 0.8, &TRADE, &MIRROR, {0.95, 1.15}, 0.38, &TURN, &WIDE, {0.75, 0.95}, .Through, {landing = .Strike}, {{horns = QUESTION_LOW, level = 0.5}, {horns = GALLOP, at = 16, level = 1.05}}},
-	{"horns under the star; then cellos", 0.86, &RUNS, &STAR, {0.5, 0.65}, 0.44, &RUNS, &STAR_FALL, {1.4, 1.5}, .Through, {}, {{horns = QUESTION_STAR, trumpet = QUESTION_ANSWER, level = 1.1, blend = 0.85}, {horns = DESCENT, at = 16, level = 0.7}}},
-	{"new ground sings; then harmony", 0.9, &TRADE, &GROUND, {1.15, 1.35}, 0.54, &RUNS, &SIGH, {0.6, 0.85}, .Through, {landing = .Strike}, {{horns = GALLOP, level = 0.5}, {horns = QUESTION_HIGH, trumpet = HIGH_ABOVE, at = 16, level = 1.15, blend = 0.9}}},
-	{"wide arc over rolls; then horns climb", 0.93, &ROLLS, &WIDE, {1.3, 1.45}, 0.6, &TURN, &MIRROR, {0.75, 0.9}, .Cut, {string_beats = 12}, {{horns = QUESTION_FALL, level = 0.5}, {horns = CLIMB, at = 16, level = 1.15}}},
-	{"harmony; then reach, together", 0.98, &ROLLS, &FALL, {0.65, 0.95}, 0.68, &ROLLS, &REACH, {1.35, 1.55}, .Cut, {landing = .Strike, string_beats = 20, rest = 4}, {{horns = QUESTION_FALL, trumpet = FALL_ABOVE, level = 1.2, blend = 0.95}, {horns = CLIMB, hold = 3.8, at = 16, level = 0.95}}},
+	{"the question returns", 0.74, &TURN, &FALL, {0.05, 0.45}, 0.3, &PLAIN, &SIGH, {1.2, 1.4}, .Through, {landing = .Strike, late = 1}, {{horns = QUESTION, trumpet = ANSWER_FALL, level = 0.95, blend = 0.85}}},
+	{"mirror sings; then horns gallop", 0.8, &TRADE, &MIRROR, {0.95, 1.15}, 0.38, &TURN, &WIDE, {0.75, 0.95}, .Through, {}, {{horns = CALL_TWO, level = 0.55}, {horns = GALLOP, at = 16, level = 1.05}}},
+	{"horns under the star; then cellos", 0.86, &RUNS, &STAR, {0.5, 0.65}, 0.44, &RUNS, &STAR_FALL, {1.4, 1.5}, .Through, {}, {{horns = QUESTION_STAR, trumpet = ANSWER_TWO, level = 1.1, blend = 0.85}, {horns = DESCENT, at = 16, level = 0.7}}},
+	{"new ground sings; then harmony", 0.9, &TRADE, &GROUND, {1.15, 1.35}, 0.54, &RUNS, &SIGH, {0.6, 0.85}, .Through, {landing = .Strike, late = 1}, {{horns = GALLOP, level = 0.5}, {horns = QUESTION_HIGH, trumpet = HIGH_ABOVE, at = 16, level = 1.15, blend = 0.9}}},
+	{"wide arc over rolls; then horns climb", 0.93, &ROLLS, &WIDE, {1.3, 1.45}, 0.6, &TURN, &MIRROR, {0.75, 0.9}, .Cut, {string_beats = 12}, {{horns = CALL_ONE, level = 0.55}, {horns = CLIMB, at = 16, level = 1.15}}},
+	{"harmony; then reach, together", 0.98, &ROLLS, &FALL, {0.65, 0.95}, 0.68, &ROLLS, &REACH, {1.35, 1.55}, .Cut, {landing = .Strike, late = 1, string_beats = 20, rest = 4}, {{horns = QUESTION_FALL, trumpet = FALL_ABOVE, level = 1.2, blend = 0.95}, {horns = CLIMB, hold = 3.8, at = 16, level = 0.95}}},
 	// Unison. Everyone, everything.
-	{"home, in unison; strings answer", 1.05, &BLAZE, &HOME, {1.0, 1.1}, 0.82, &ROLLS, &FALL, {1.5, 1.55}, .Through, {landing = .Strike}, {{horns = QUESTION, trumpet = QUESTION, level = 1.25, blend = 0.85, players = 4}, {horns = QUESTION_FALL, trumpet = QUESTION_FALL, at = 16, level = 0.6, blend = 0.8, players = 4}}},
+	{"home, in unison; then two notes", 1.05, &BLAZE, &HOME, {1.0, 1.1}, 0.82, &ROLLS, &TWO_SIGH, {1.5, 1.55}, .Through, {landing = .Strike, late = 1}, {{horns = QUESTION, trumpet = QUESTION, level = 1.25, blend = 0.85, players = 4}, {horns = CALL_ONE, trumpet = CALL_ONE, at = 16, level = 0.9, blend = 0.8, players = 4}}},
 	{"the star, in unison", 1.06, &ROLLS, &STAR, {0.9, 1.1}, 0.86, &RUNS, &STAR_SONG, {1.5, 1.6}, .Through, {landing = .Vanish, late = 1}, {{horns = QUESTION_STAR, trumpet = QUESTION_STAR, level = 1.2, blend = 0.85, players = 4}, {horns = CLIMB, trumpet = CLIMB, at = 16, level = 0.7, blend = 0.8, players = 4}}},
-	{"new ground; then the gallop, in unison", 1.08, &BLAZE, &GROUND, {1.45, 1.55}, 0.94, &ROLLS, &WIDE, {1.15, 1.3}, .Cut, {landing = .Strike, rest = 2}, {{horns = CLIMB, trumpet = CLIMB, level = 0.65, blend = 0.8, players = 4}, {horns = GALLOP, trumpet = GALLOP, at = 16, level = 1.3, blend = 0.8, players = 4}}},
+	{"new ground; then the gallop, in unison", 1.08, &BLAZE, &GROUND, {1.45, 1.55}, 0.94, &ROLLS, &WIDE, {1.15, 1.3}, .Cut, {rest = 2}, {{horns = CLIMB, trumpet = CLIMB, level = 0.65, blend = 0.8, players = 4}, {horns = GALLOP, trumpet = GALLOP, at = 16, level = 1.3, blend = 0.8, players = 4}}},
 	{"reach, trumpet an octave up", 1.14, &BLAZE, &SIGH, {1.35, 1.45}, 1.1, &BLAZE, &REACH, {1.5, 1.65}, .Cut, {landing = .Strike, string_beats = 20}, {{horns = QUESTION, trumpet = QUESTION, level = 1.3, blend = 0.8, players = 4, up = 12}, {horns = CLIMB, hold = 4, trumpet = CLIMB, at = 16, level = 1.35, blend = 0.8, players = 4, up = 12}}},
 }
 
@@ -666,7 +703,10 @@ play_drums :: proc(line: ^Line, top, level, send: f64, roots: [4]f64, front: boo
 		k := front && count > 4 ? max(0, bar - (count - 4)) : min(bar, 3)
 		// Lean into the end of the phrase.
 		lean := level * (1 + .07 * f64(k))
-		drum_bar(at, line[k], lean, send, landing == .Vanish && bar == count - 1 ? .22 : 1)
+		final := bar == count - 1
+		part := line[k]
+		if landing == .Strike && final && len(part) == 16 do part = part[:14] // leave a hole for the hit
+		drum_bar(at, part, lean, send, landing == .Vanish && final ? .22 : 1)
 		strike(timpani, at, .50 * lean * 1.1, .1, front ? .5 : .7, roots[k])
 		// The wood block means the drums are at the front.
 		if front || level > .8 do strike(wood_block, at, .45 * min(1, level * 1.15), -.15, .45)
@@ -675,12 +715,13 @@ play_drums :: proc(line: ^Line, top, level, send: f64, roots: [4]f64, front: boo
 
 // One hard hit on the strings' first beat, tuned to their root, with the hall wide open behind it.
 hard_strike :: proc(at, level, root: f64) {
-	strike(giant, at, .95 * level, 0, .5)
-	strike(odaiko, at, .75 * level, -.05, .5)
-	strike(timpani, at, .75 * level, .1, .8, root)
-	strike(shime, at, .30 * level, .15, .6)
-	strike(wood_block, at, .50 * level, -.15, .7)
-	for p in 0 ..< 4 do strike(nagado, at + .002 * f64(p), .30 * level, -.75 + .5 * f64(p), .5, 1 + .035 * (f64(p) - 1.5))
+	strike(boom, at, 1.15 * level, 0, .45)
+	strike(giant, at, 1.10 * level, 0, .5)
+	strike(odaiko, at, 1.05 * level, -.05, .55)
+	strike(timpani, at, .95 * level, .1, .9, root)
+	strike(shime, at, .50 * level, .15, .8)
+	strike(wood_block, at, .65 * level, -.15, .8)
+	for p in 0 ..< 4 do strike(nagado, at + .002 * f64(p), .50 * level, -.75 + .5 * f64(p), .6, 1 + .035 * (f64(p) - 1.5))
 }
 
 HOME_ROOTS :: [4]f64{1, 1, 1, 1.498} // D, D, D, A
@@ -737,9 +778,11 @@ render_section :: proc(job: ^Job) {
 	four_before := sky - 4 * BAR
 	if s.line != nil do play_drums(s.line, top, s.drums, .18, s.over != nil ? s.over.roots : HOME_ROOTS, true, 0, drum_bars(h), h.landing)
 	if s.over != nil do phrase(s.over, four_before, .Through, s.creep[0], s.creep[1])
-	if h.landing == .Strike do hard_strike(sky, clamp(s.drums, .8, 1.1), s.strings.roots[0])
+	if h.landing == .Strike do hard_strike(sky, clamp(s.drums, .85, 1.1), s.strings.roots[0])
 	if s.under > 0 do play_drums(s.under_line, sky, s.under, .5 - .3 * min(1, s.under), s.strings.roots, false, h.late, int(string_beats(h) / 4))
-	phrase(s.strings, sky, s.ending, s.swell[0], s.swell[1], string_beats(h), h.early)
+	// After a strike the strings wait half a beat, so the hit is heard alone.
+	early := h.landing == .Strike ? -.5 : h.early
+	phrase(s.strings, sky, s.ending, s.swell[0], s.swell[1], string_beats(h), early)
 	for c in s.calls do play_call(c, four_before)
 	job.dry, job.hall = dry, hall
 }
