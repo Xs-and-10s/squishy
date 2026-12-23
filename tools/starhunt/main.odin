@@ -1,11 +1,12 @@
-// Star Hunt, draft 3. Four bars of galloping taiko and timpani with a wood block on the ones, then four bars of long strings,
-// three times over: A (Open Sky), B (One Star), A' (Still Running: A with the drums far away).
+// Star Hunt, draft 4. Four bars of galloping taiko and timpani with a wood block on the ones, then
+// four bars of long strings, three times over: A (Open Sky), B (One Star), A' (Still Running: A with
+// the drums far away). A brass call rides over the drums of A and A'.
 //
-//	odin run tools/starhunt -o:speed -- build/star-hunt.wav [picks|flipped|quick] [laps]
+//	odin run tools/starhunt -o:speed -- build/star-hunt.wav [call] [sections]
 //
-// picks    A stops cleanly, B's star rings on over the drums, A' swells and is cut off by them
-// flipped  the other way round: A and A' land inside the drums, B stops cleanly
-// quick    picks, with the strings' three-against-four going round twice as fast
+// call      none, climb, question or gallop on French horns alone, or the question with a trumpet:
+//           unison, harmony or answer
+// sections  how many eight-bar sections to play; three make a lap, and the default is six
 //
 // A standalone stereo preview with its own voices. It isn't a game Song yet.
 package starhunt
@@ -20,7 +21,6 @@ BPM :: 146.0
 BEAT :: 60.0 / BPM
 BAR :: 4 * BEAT
 SECTION_BARS :: 8 // four of drums, four of strings
-LAP_BARS :: 3 * SECTION_BARS
 TAIL :: 5.0 // seconds left to ring after the last pass
 
 Frame :: [2]f64
@@ -297,6 +297,130 @@ one_star :: proc(at: f64, turns: int, ending: Ending) {
 	glint(93, at + 2 * BEAT, length - 3, .8, .6)
 }
 
+// ---- Brass ----
+
+Horn_Note :: struct {note: int, at, beats, level: f64} // beats from the start of the drums
+
+Brass :: struct {
+	players:       int,
+	pan, send:     f64,
+	body, edge:    f64, // Hz: the tone is strongest from body to edge
+	rolloff:       f64, // how fast it dies above edge
+	bloom:         f64, // Hz: partials above this only speak when blown hard
+	attack:        f64,
+	vibrato:       f64, // cents
+	gain:          f64,
+}
+
+FRENCH_HORNS :: Brass{2, .35, .95, 330, 750, 2.0, 1000, .045, 3, .18}
+TRUMPET :: Brass{1, -.35, .75, 1000, 1900, 2.0, 2100, .022, 9, .17}
+
+blow :: proc(b: Brass, n: Horn_Note, top: f64) {
+	PARTIALS :: 28
+	BLOCK :: 48 // samples between tone updates
+	hz := midi_hz(f64(n.note))
+	length := n.beats * BEAT - .025 // tongue the next note
+	release := .07
+	shape: [PARTIALS + 1]f64
+	count := 0
+	for h in 1 ..= PARTIALS {
+		f := hz * f64(h)
+		if f > 12000 do break
+		count = h
+		shape[h] = f < b.body ? math.pow(f / b.body, .7) : f > b.edge ? math.pow(f / b.edge, -b.rolloff) : 1
+	}
+	for p in 0 ..< b.players {
+		cents := b.players > 1 ? 5 * random() : 0
+		late := b.players > 1 ? .006 + .006 * random() : .004
+		gains := pan_gains(b.pan + (f64(p) - f64(b.players - 1) / 2) * .25)
+		start := int((top + n.at * BEAT + late) * RATE)
+		phase := random()
+		wander, breath: f64
+		now, slope: [PARTIALS + 1]f64
+		for i in 0 ..< int((length + release * 6) * RATE) {
+			t := f64(i) / RATE
+			if i % BLOCK == 0 {
+				// Where the breath will be at the end of this block: a firm start, a slight dip, a swell.
+				u := t + f64(BLOCK) / RATE
+				air := math.smoothstep(0.0, 1.0, u / b.attack) * (.80 + .20 * math.exp(-u / .09))
+				if n.beats > 1.2 do air *= .86 + .20 * math.smoothstep(.15, length, u)
+				if u > length do air *= math.exp(-(u - length) / release)
+				air *= n.level
+				for h in 1 ..= count {
+					// Blow harder and the tone gets brighter, not just louder.
+					want := shape[h] * math.pow(max(air, 1e-4), 1 + hz * f64(h) / b.bloom)
+					slope[h] = (want - now[h]) / BLOCK
+				}
+			}
+			wander += .0003 * (random() - wander)
+			// The lips find the note from just under it.
+			bend := cents - 45 * math.exp(-t / .018) + 160 * wander
+			bend += b.vibrato * math.smoothstep(.3, .9, t) * math.sin(math.TAU * 5.1 * t)
+			phase += hz * math.pow(2, bend / 1200) / RATE
+			x: f64
+			for h in 1 ..= count {
+				now[h] += slope[h]
+				x += now[h] * math.sin(math.TAU * f64(h) * phase)
+			}
+			breath += .25 * (random() - breath)
+			x += .12 * breath * now[1]
+			put(start + i, b.gain * x, gains, b.send)
+		}
+	}
+}
+
+// Every call is made of the strings' own tune in A: A, a leap to D, a step to E.
+
+// Drums alone for a bar, then three galloping pickups, each to a higher held note.
+CLIMB := []Horn_Note {
+	{57, 3.5, .25, .75}, {57, 3.75, .25, .8}, {62, 4, 3, .9},
+	{62, 7.5, .25, .75}, {62, 7.75, .25, .8}, {64, 8, 3, .95},
+	{64, 11.5, .25, .8}, {64, 11.75, .25, .85}, {69, 12, 3.7, 1},
+}
+// Long, long, short: three uneven steps across the drums' even four. Then again, reaching for F.
+QUESTION := []Horn_Note {
+	{57, 0, 1.5, .85}, {62, 1.5, 1.5, .9}, {64, 3, 4.5, 1},
+	{57, 8, 1.5, .85}, {62, 9.5, 1.5, .9}, {65, 11, 1, 1}, {64, 12, 3.7, .95},
+}
+// The horns ride the taiko's own rhythm.
+GALLOP := []Horn_Note {
+	{57, 0, .5, .85}, {62, .5, .25, .75}, {62, .75, .25, .8}, {62, 1, .5, .9}, {64, 1.5, .25, .8}, {64, 1.75, .25, .85}, {69, 2, 4, 1},
+	{69, 8, .5, .95}, {67, 8.5, .25, .8}, {67, 8.75, .25, .8}, {64, 9, .5, .9}, {62, 9.5, .25, .8}, {62, 9.75, .25, .85}, {64, 10, 5.5, 1},
+}
+
+// The trumpet falls while the horns climb, then leans D onto C# to pull into the strings.
+QUESTION_ABOVE := []Horn_Note {
+	{74, 0, 1.5, .75}, {72, 1.5, 1.5, .75}, {69, 3, 1.5, .75}, {67, 4.5, .5, .7}, {69, 5, 2.5, .8},
+	{74, 8, 1.5, .75}, {72, 9.5, 1.5, .75}, {69, 11, 1, .8}, {74, 12, 1.5, .85}, {73, 13.5, 2.2, .8},
+}
+// The trumpet waits for the held notes and calls back at twice the speed, from further off.
+QUESTION_ANSWER := []Horn_Note {
+	{69, 5, .75, .75}, {74, 5.75, .75, .8}, {76, 6.5, 1.3, .85},
+	{69, 13, .75, .75}, {74, 13.75, .75, .8}, {73, 14.5, 1.2, .8},
+}
+
+play_call :: proc(name: string, top: f64) {
+	horns, trumpet: []Horn_Note
+	voice := TRUMPET
+	switch name {
+	case "climb": horns = CLIMB
+	case "gallop": horns = GALLOP
+	case "question": horns = QUESTION
+	case "unison":
+		horns, trumpet = QUESTION, QUESTION
+		voice.gain *= .7
+	case "harmony":
+		horns, trumpet = QUESTION, QUESTION_ABOVE
+		voice.gain *= .9
+	case "answer":
+		horns, trumpet = QUESTION, QUESTION_ANSWER
+		voice.gain *= .85
+		voice.send = 1.5
+	}
+	for n in horns do blow(FRENCH_HORNS, n, top)
+	for n in trumpet do blow(voice, n, top)
+}
+
 // ---- Hall ----
 
 // Eight delay lines feeding each other through a Householder mix, with the highs dying first.
@@ -331,27 +455,23 @@ reverb :: proc(seconds: f64) {
 
 main :: proc() {
 	out := len(os.args) > 1 ? os.args[1] : "star-hunt.wav"
-	version := len(os.args) > 2 ? os.args[2] : "picks"
-	laps := 2
-	if len(os.args) > 3 do laps = strconv.parse_int(os.args[3]) or_else 2
-
-	endings := [3]Ending{.Clean, .Cross, .Cut}
-	turns := 1
-	switch version {
-	case "picks":
-	case "flipped": endings = {.Cross, .Clean, .Cross}
-	case "quick": turns = 2
+	call := len(os.args) > 2 ? os.args[2] : "question"
+	sections := 6
+	if len(os.args) > 3 do sections = strconv.parse_int(os.args[3]) or_else 6
+	switch call {
+	case "none", "climb", "question", "gallop", "unison", "harmony", "answer":
 	case:
-		fmt.eprintln("unknown version", version)
+		fmt.eprintln("unknown call", call)
 		os.exit(1)
 	}
 
 	lead_in := .15 // room for the first hit's early players
-	frames := int((lead_in + f64(laps) * LAP_BARS * BAR + TAIL) * RATE)
+	frames := int((lead_in + f64(sections * SECTION_BARS) * BAR + TAIL) * RATE)
 	dry, hall = make([]Frame, frames), make([]Frame, frames)
 
-	for lap in 0 ..< laps do for section in 0 ..< 3 {
-		top := lead_in + f64(lap * LAP_BARS + section * SECTION_BARS) * BAR
+	for n in 0 ..< sections {
+		section := n % 3
+		top := lead_in + f64(n * SECTION_BARS) * BAR
 		for bar in 0 ..< 4 {
 			at := top + f64(bar) * BAR
 			gallop(at, .82 + .06 * f64(bar), .18)
@@ -360,12 +480,14 @@ main :: proc() {
 			// D, D, D, then an A that wants to go home.
 			strike(timpani, at, .50, .1, .5, bar == 3 ? 1.498 : 1)
 		}
+		// B's drums already have the star ringing over them.
+		if section != 1 do play_call(call, top)
 		sky := top + 4 * BAR
 		switch section {
-		case 0: open_sky(sky, turns, endings[0])
-		case 1: one_star(sky, turns, endings[1])
+		case 0: open_sky(sky, 1, .Clean)
+		case 1: one_star(sky, 1, .Cross)
 		case 2:
-			open_sky(sky, turns, endings[2])
+			open_sky(sky, 1, .Cut)
 			// The hunt goes on far away, and closes in again before the loop.
 			distance := [4]f64{.20, .20, .28, .42}
 			roots := [4]f64{1, 1.189, 1.587, 1.498} // D, F, Bb, A
