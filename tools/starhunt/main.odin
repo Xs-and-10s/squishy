@@ -8,6 +8,11 @@
 //
 // plays every string phrase by itself, in the order of PHRASES.
 //
+//	odin run tools/starhunt -o:speed -- build/catch.wav catch|time-up section bar
+//
+// plays the song up to that bar of the section, then breaks into one of the endings the game would
+// trigger: the star is caught, or the clock runs out.
+//
 // The drums and strings start in separate rooms. The horns call across the gap, and each time they do,
 // the two sides come further into each other. They fall apart again, then build to the horns and
 // trumpet in unison with everyone playing. That is part one, sections 1 to PART_ONE.
@@ -979,6 +984,78 @@ render_section :: proc(job: ^Job) {
 	job.dry, job.hall = dry, hall
 }
 
+// The final landing: an open D, or everything on D major.
+land :: proc(at: f64, major: bool) {
+	for d in ([3]Drum{giant, odaiko, timpani}) do strike(d, at, .6, 0, .4)
+	strike(wood_block, at, .45, -.15, .45)
+	for n in ([5]int{38, 45, 62, 69, 74}) do bow({n, 0, 5, .9, 4, f64(56 - n) / 40, 1.2}, at)
+	if major {
+		hard_strike(at, 1.1, 1)
+		for n in ([4]int{57, 66, 78, 81}) do bow({n, 0, 7, 1, 5, f64(66 - n) / 40, 1.4}, at)
+		blow(FRENCH_HORNS, {66, 0, 6.5, 1}, at)
+	}
+	blow(FRENCH_HORNS, {62, 0, 5, 1}, at)
+	blow(TRUMPET, {74, 0, 5, .8}, at)
+}
+
+star_bell := Drum{880, 0, 1, {{1, 1, .5}, {2.76, .35, .2}, {5.4, .12, .08}}, 0, .01, 5000, .001}
+
+// Endings the game would trigger. They can break in on any bar line, in any key.
+Trigger :: enum {Catch, Time_Up}
+CATCH_BEATS :: 24.0
+TIME_UP_BEATS :: 11.0
+
+// Fades everything written so far from 1 to `low` between two times, and silences the rest. What is
+// already in the hall still rings.
+hush :: proc(from, to, low: f64) {
+	a, b := int(from * RATE), int(to * RATE)
+	click := int(.03 * RATE)
+	for i in a ..< len(dry) {
+		gain := i < b ? math.lerp(f64(1), low, f64(i - a) / f64(b - a)) * min(1, f64(b - i) / f64(click)) : 0
+		dry[i] *= gain
+		hall[i] *= gain
+	}
+}
+
+// The star is caught. It rings at once; on the next bar line one hit stops the hunt, and the high A
+// that belongs to all three of the song's keys turns into the way home: A major, then D major.
+CATCH_RISE := []Horn_Note{{57, 2.5, .25, .8}, {57, 2.75, .25, .85}, {61, 3, 1.5, .9}, {64, 4.5, 1.5, .95}, {69, 6, 1.9, 1}}
+catch_star :: proc(at: f64) {
+	hush(at - .5 * BEAT - .03, at - .5 * BEAT, 1)
+	for n, k in ([3]f64{1, 2, 4}) do strike(star_bell, at - 2.5 * BEAT + .09 * f64(k), .22, .5 - .4 * f64(k), 1.2, n)
+	hard_strike(at, 1, 1.498)
+	for half in 0 ..< 2 {
+		level := .55 + .5 * f64(half)
+		for n in ([7]int{33, 45, 52, 57, 61, 69, 81}) {
+			start := half == 0 ? .5 : 4.0
+			bow({n, start, f64(4 * half + 4) - start - (half == 1 ? .5 : 0), level * .85, 4, f64(60 - n) / 40, half == 0 ? .5 : .16}, at)
+		}
+	}
+	glint(93, at + BEAT, 6, 1.4, .5)
+	drum_bar(at + BAR, "dddddddddddddd", .9, .3)
+	strike(timpani, at + BAR, .55, .1, .6, 1.498)
+	play_call({horns = CATCH_RISE, trumpet = CATCH_RISE, level = 1.15, blend = .7, players = 4, up = 12}, at, 0)
+
+	home := at + 2 * BAR
+	hard_strike(home, 1.05, 1)
+	play_drums(&BLAZE, home, 1.1, .2, DAWN.roots, true, 0, 4, .Strike, {})
+	phrase(&DAWN, home, .Cut, 1.45, 1.7, 15.5)
+	play_run(&RUN_DAWN, home, .95, 0, 0, 15.5)
+	play_call({horns = QUESTION_MAJOR, trumpet = QUESTION_MAJOR, level = 1.35, blend = .8, players = 4, up = 12}, home, 0)
+	land(at + CATCH_BEATS * BEAT, true)
+}
+
+// The clock runs out. The hunt fades over its last bar and the downbeat never comes. A far horn asks
+// the question once more, over Bb sinking to an open A, and the place for the answer stays empty.
+time_up :: proc(at: f64, key: int) {
+	hush(at - BAR, at, .18)
+	for n in ([3]int{34, 46, 53}) do bow({in_key(n, key), .5, 3.5, .8, 4, f64(56 - n) / 40, .5}, at)
+	for n in ([3]int{33, 45, 52}) do bow({in_key(n, key), 4, 6, .75, 4, f64(56 - n) / 40, .9}, at)
+	question := []Horn_Note{{57, 1, 1.5, .85}, {62, 2.5, 1.5, .9}, {64, 4, 5.5, .9}}
+	play_call({horns = question, level = .7, far = true}, at, key)
+	glint(93 + key, at + 7 * BEAT, 3, .9, .6)
+}
+
 main :: proc() {
 	out := len(os.args) > 1 ? os.args[1] : "star-hunt.wav"
 	if len(os.args) > 2 && os.args[2] == "phrases" {
@@ -996,12 +1073,26 @@ main :: proc() {
 		return
 	}
 	first, last := 1, len(ARC)
-	if len(os.args) > 2 do first = clamp(strconv.parse_int(os.args[2]) or_else 1, 1, len(ARC))
-	if len(os.args) > 3 do last = clamp(strconv.parse_int(os.args[3]) or_else len(ARC), first, len(ARC))
+	broken := len(os.args) > 4 && (os.args[2] == "catch" || os.args[2] == "time-up")
+	ending: Trigger
+	stop: f64 // the beat an ending breaks in on
+	if broken {
+		ending = os.args[2] == "catch" ? .Catch : .Time_Up
+		last = clamp(strconv.parse_int(os.args[3]) or_else 1, 1, len(ARC))
+		bar := max(1, strconv.parse_int(os.args[4]) or_else 1)
+		// Hear at least four bars of the song first.
+		first = bar > 4 ? last : max(1, last - 1)
+		stop = f64(4 * (bar - 1))
+		if first < last do stop += section_beats(ARC[first - 1])
+	} else {
+		if len(os.args) > 2 do first = clamp(strconv.parse_int(os.args[2]) or_else 1, 1, len(ARC))
+		if len(os.args) > 3 do last = clamp(strconv.parse_int(os.args[3]) or_else len(ARC), first, len(ARC))
+	}
 
 	rng = NOISE_SEED
 	length: f64 // in beats
 	for s in ARC[first - 1:last] do length += section_beats(s)
+	if broken do length = stop + (ending == .Catch ? CATCH_BEATS : TIME_UP_BEATS)
 	frames := int((LEAD_IN + length * BEAT + TAIL) * RATE)
 	dry, hall = make([]Frame, frames), make([]Frame, frames)
 
@@ -1027,19 +1118,13 @@ main :: proc() {
 		delete(job.dry)
 		delete(job.hall)
 	}
-	if last == PART_ONE || last == len(ARC) {
+	if broken {
+		at := LEAD_IN + stop * BEAT
+		if ending == .Catch do catch_star(at)
+		else do time_up(at, ARC[last - 1].hand.key)
+	} else if last == PART_ONE || last == len(ARC) {
 		// Part one lands on an open D, and the whole song on D major.
-		end := LEAD_IN + length * BEAT
-		for d in ([3]Drum{giant, odaiko, timpani}) do strike(d, end, .6, 0, .4)
-		strike(wood_block, end, .45, -.15, .45)
-		for n in ([5]int{38, 45, 62, 69, 74}) do bow({n, 0, 5, .9, 4, f64(56 - n) / 40, 1.2}, end)
-		if last == len(ARC) {
-			hard_strike(end, 1.1, 1)
-			for n in ([4]int{57, 66, 78, 81}) do bow({n, 0, 7, 1, 5, f64(66 - n) / 40, 1.4}, end)
-			blow(FRENCH_HORNS, {66, 0, 6.5, 1}, end)
-		}
-		blow(FRENCH_HORNS, {62, 0, 5, 1}, end)
-		blow(TRUMPET, {74, 0, 5, .8}, end)
+		land(LEAD_IN + length * BEAT, last == len(ARC))
 	}
 	reverb(2.3)
 	write_wav(out)
