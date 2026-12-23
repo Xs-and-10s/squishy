@@ -69,6 +69,10 @@ float_return :: proc() {
 			hit(.Pipe,a+at,31,.72,.133)
 			hit(.Pipe,a+at+2,31,.72,.16)
 		}
+		if revised {
+			second_half(18+i)
+			continue
+		}
 		hit(.Kick,a,0,2,.38)
 		hit(.Kick,a+(i<2 ? 10 : 9),0,1.7,.31)
 		if i > 0 do hit(.Kick,a+6,0,1.6,.3)

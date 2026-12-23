@@ -30,7 +30,9 @@ conversation :: proc(riffs: []Bar) {
 		if i == 3 {
 			for j in 0 ..< 2 do hit(.Bass,a+12+j,j-4,.72,.245)
 		}
+		if revised do second_half(22+i)
 		for j in 0 ..< 16 {
+			if revised do break
 			if j == 0 || j == 6 || j == 9 || (i%2 == 1 && j == 14) do hit(.Kick,a+j,0,2,.46)
 			if j == 4 || j == 12 do hit(.Snare,a+j,0,1.5,.29)
 			if j == 11 do hit(.Snare,a+j,0,.7,.13)

@@ -13,6 +13,8 @@ Note :: struct { at, pitch: int, length: f64 }
 Bar :: []Note
 mix: []f64
 sy: game.Synth
+// The four changes of 2026-12-23. See revised.odin.
+revised: bool
 
 // G2 is zero. Delay alternate sixteenths slightly.
 hit :: proc(v: Voice, step, pitch: int, length, level: f64, delay: f64 = 0) {
@@ -30,6 +32,8 @@ hit :: proc(v: Voice, step, pitch: int, length, level: f64, delay: f64 = 0) {
 			// The string snaps sharp, then settles. The buzz dies before the fundamental.
 			q := p + 0.95*(1-exp(-95*t))
 			x = (s(q+0.74*exp(-17*t)*s(2*q)) + 0.32*s(2*q) + 0.22*exp(-9*t)*s(3*q))*exp(-3*t)
+			// Upper harmonics, so the riff carries on a phone speaker.
+			if revised do x += (.30*s(3*q)+.22*s(4*q)+.16*s(5*q)+.10*s(7*q))*exp(-7*t)
 		case .Clav:
 			x = (s(p + (0.3+1.6*exp(-19*t))*s(2*p)) + 0.26*s(2*p))*exp(-10*t)
 		case .Pipe:
@@ -59,6 +63,7 @@ main :: proc() {
 	float_mix := len(os.args) > 2 && os.args[2] == "float"
 	study := len(os.args) > 5 ? os.args[5] : ""
 	kit := len(os.args) > 8 ? os.args[8] : "r1"
+	revised = len(os.args) > 9 && (os.args[9] == "revised" || os.args[9] == "revised-hint")
 	suite := float_mix || (len(os.args) > 2 && os.args[2] == "suite")
 	combined := suite || (len(os.args) > 2 && os.args[2] == "high-walk")
 	walk := combined || (len(os.args) > 2 && os.args[2] == "walk")
@@ -137,7 +142,7 @@ main :: proc() {
 				}
 				if b == 23 && j > 7 do continue
 				voicing := turned ? modal_chords[k] : chords[k]
-				if walk && walking_clav(bar,j,voicing,turned) do continue
+				if walk && walking_clav(bar,revised ? a : bar*16,j,voicing,turned) do continue
 				for p in voicing do hit(.Clav,a+j,p, j == 7 ? 1.4 : 0.58,0.058)
 			}
 		}
@@ -181,6 +186,7 @@ main :: proc() {
 		duet := float_mix && len(os.args) > 4 && os.args[3] == "linger" && os.args[4] == "duet"
 		slow := len(os.args) > 7 ? os.args[7] : "c1"
 		play_suite(float_mix, duet, riffs[:], slow)
+		if revised && os.args[9] == "revised-hint" do hook_hint()
 		// Fold note tails over the seam, with no ending chord or padding.
 		period := bars*16*15*RATE/104
 		for x,i in mix[period:] do mix[i] += x
@@ -190,8 +196,9 @@ main :: proc() {
 		hit(.Kick,bars*16,0,2,0.44)
 		for p in chords[0] do hit(.Clav,bars*16,p,4,0.08)
 	}
+	gain: f64 = revised ? REVISED_GAIN*31500 : 31500
 	samples := make([]i16,len(mix))
-	for x,i in mix do samples[i] = i16(31500*math.tanh(1.45*x))
+	for x,i in mix do samples[i] = i16(gain*math.tanh(1.45*x))
 	write_wav(len(os.args)>1 ? os.args[1] : "sticky-business.wav",samples)
 }
 

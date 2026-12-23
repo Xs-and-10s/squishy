@@ -21,7 +21,7 @@ drummer :: proc(pattern: string, bar: int) {
 	defer sy.rng = seed
 	a := bar*16
 	odd := bar%2 == 1
-	turn := bar == 5 || bar == 9
+	turn := bar == 5 || bar == 9 || bar == 21 || bar == 25
 	for j in 0 ..< 16 {
 		t := a+j
 		back := j == 4 || j == 12

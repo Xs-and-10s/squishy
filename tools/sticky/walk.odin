@@ -3,7 +3,7 @@ package sticky
 // odin run tools/sticky -- build/sticky-walk.wav walk
 // Move the second clav note on the existing offbeats. Keep the outer
 // voices short, letting the moving note ring into the gaps.
-walking_clav :: proc(bar, step: int, chord: [4]int, dorian: bool) -> bool {
+walking_clav :: proc(bar, start, step: int, chord: [4]int, dorian: bool) -> bool {
 	line: [3]int
 	switch bar {
 	case 8,12,22: line = {22,21,20} // F E Eb
@@ -22,7 +22,7 @@ walking_clav :: proc(bar, step: int, chord: [4]int, dorian: bool) -> bool {
 	// chromatically, avoiding a sustained Eb or F# against the minor chords.
 	if dorian {
 		switch bar {
-		case 12,14: line = {22,21,19} // F E D
+		case 12,14: line = revised ? {22,19,21} : {22,21,19} // F D E (E under the pipe's held F rubs) : F E D
 		case 13,18: line = {19,20,21} // D Eb E
 		case 15: line = {24,22,21} // G F E
 		case 16: line = {24,23,22} // G Gb F
@@ -30,7 +30,9 @@ walking_clav :: proc(bar, step: int, chord: [4]int, dorian: bool) -> bool {
 		case 19: line = {21,22,24} // E F G
 		}
 	}
-	at := bar*16+step
+	// start is the bar's place in the arrangement. The suite skips two bars,
+	// so bar*16 is two bars late there.
+	at := start+step
 	for p,i in chord {
 		if i == 1 {
 			n := line[step == 2 ? 0 : step == 7 ? 1 : 2]
