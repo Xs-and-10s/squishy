@@ -14,7 +14,7 @@ last_pitch: int
 
 perform :: proc(b: int, n: Note, gap: int, level: f64) {
 	at := b*12+n.at
-	amp := level
+	amp := level*build_gain(f64(at))
 	if transition != "" && at >= 204 && at < 240 do amp *= approach(.Reed,f64(at))
 	peak := b>=20 && b<27
 	pickup := at==45 || at==93 || at==237 || at==345

@@ -35,7 +35,7 @@ score := [36]Chord{
 
 // Tails cross the loop boundary. Each note has its own phase and envelope.
 sound :: proc(v: Voice, at: f64, pitch: int, len, amp: f64) {
-	level := amp
+	level := amp*build_gain(at)
 	if transition != "" && at >= 204 && at < 240 {
 		level *= approach(v,at)
 		if level == 0 do return
@@ -70,6 +70,7 @@ sound :: proc(v: Voice, at: f64, pitch: int, len, amp: f64) {
 main :: proc() {
 	if len(os.args)>2 do transition = os.args[2]
 	if len(os.args)>3 do performance = os.args[3]
+	building = len(os.args)>7 && os.args[7]=="build"
 	mix = make([]f64,PERIOD)
 	// I. G–Bb–D sparks. A. The reed stretches them into a question.
 	// B. Follow the bass down. C. Climb a sixth, then wait on the dominant.
@@ -163,11 +164,15 @@ main :: proc() {
 	pattern := len(os.args)>5 ? os.args[5] : "l1"
 	for n in flashes {
 		// Keep T4, both summits and the last bell before the seam intact.
-		if pattern=="l1" || (n.at>=204 && n.at<336) || n.at==425 {
+		if pattern=="l1" || (pattern=="m1" && (n.at<WOODS_FROM || n.at>=WOODS_TO)) || (n.at>=204 && n.at<336) || n.at==425 {
 			sound(.Bell,f64(n.at),n.p,n.len,.097)
 		}
 	}
-	if pattern!="l1" do living_lights(pattern)
+	switch pattern {
+	case "l1":
+	case "m1","m2","m3": mixed_lights(pattern,woods)
+	case: living_lights(pattern)
+	}
 	for b in 20 ..< 27 {
 		c := score[b]
 		if (lights == "c3" || lights == "c4" || lights == "c5a" || lights == "c5b" || lights == "c5c") && b >= 22 do continue
