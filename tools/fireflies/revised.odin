@@ -47,7 +47,7 @@ build_gain :: proc(at: f64) -> f64 {
 	return math.pow(10,db/20)
 }
 
-// Options after "build", joined by commas: low, clear, spark.
+// Options after "build", joined by commas: low, clear, spark, shallow.
 phone_low, clear_rubs, sparkling: bool
 
 take_options :: proc(list: string) {
@@ -57,6 +57,7 @@ take_options :: proc(list: string) {
 		case "low":   phone_low = true
 		case "clear": clear_rubs = true
 		case "spark": sparkling = true
+		case "shallow": shallow = true
 		case: os.exit(2)
 		}
 	}

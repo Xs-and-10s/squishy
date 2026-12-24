@@ -121,6 +121,8 @@ main :: proc() {
 		thin := b < 4 || b >= 32 || b == 27
 		sound(.Bass,a,c[0],10.8,thin ? .149 : .209)
 		if peak || (b>=12 && b<19) do sound(.Bass,a+6,c[0]+12,4.3,.098)
+		// Carry the last half bar into the peak, so the level doesn't sag there.
+		if shallow && b == 19 do sound(.Bass,a+6,c[0]+12,5.5,.15)
 		for j in 2 ..= 4 do sound(.Warm,a,c[j],13.5,peak ? .042 : .029)
 		order := [6]int{1,2,3,4,3,2}
 		if b%2==1 do order = {1,3,4,5,4,3}

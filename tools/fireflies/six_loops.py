@@ -1,7 +1,7 @@
 """Render the six-loop rotation: python3 tools/fireflies/six_loops.py [odin]
 
-Run from the project root. Writes build/fireflies-v3-1.wav to -6.wav and
-build/fireflies-v3-six.wav.
+Run from the project root. Writes build/fireflies-v4-1.wav to -6.wav and
+build/fireflies-v4-six.wav.
 """
 import array, subprocess, sys, wave
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +18,7 @@ LOOPS = [
     ('c5b', 'm2', 'b2'),
     ('c5c', 'm1', 'b3'),
 ]
-OPTIONS = 'low,clear,spark'
+OPTIONS = 'low,clear,spark,shallow'
 FADE = 1440
 
 
@@ -48,10 +48,10 @@ def render(exe, name, peak, bells, trees):
 def main():
     odin = sys.argv[1] if len(sys.argv) > 1 else 'odin'
     BUILD.mkdir(exist_ok=True)
-    exe = BUILD/'fireflies-v3'
+    exe = BUILD/'fireflies-v4'
     subprocess.run([odin, 'build', 'tools/fireflies', '-o:speed', f'-out:{exe}'], check=True)
-    jobs = [(f'v3-{i}', *loop) for i, loop in enumerate(LOOPS, 1)]
-    jobs.append(('v3-home', 'c5b', 'm2', 'b0'))
+    jobs = [(f'v4-{i}', *loop) for i, loop in enumerate(LOOPS, 1)]
+    jobs.append(('v4-home', 'c5b', 'm2', 'b0'))
     with ThreadPoolExecutor(4) as pool:
         *takes, home = pool.map(lambda job: render(exe, *job), jobs)
 
@@ -60,7 +60,7 @@ def main():
         t = (j-cut+FADE)/FADE
         five[j] = round(five[j]+t*t*(3-2*t)*(home[j]-five[j]))
     five[cut:] = home[cut:]
-    save(BUILD/'fireflies-v3-5.wav', five)
+    save(BUILD/'fireflies-v4-5.wav', five)
 
     # Any loop can follow any other: the last and first eighths of a second match.
     for x in takes:
@@ -69,7 +69,7 @@ def main():
     six = array.array('h')
     for x in takes:
         six.extend(x)
-    save(BUILD/'fireflies-v3-six.wav', six)
+    save(BUILD/'fireflies-v4-six.wav', six)
 
 
 main()

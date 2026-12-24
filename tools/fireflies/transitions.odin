@@ -1,5 +1,6 @@
 package fireflies
 
+import "core:math"
 import "core:os"
 
 // odin run tools/fireflies -- build/fireflies-t1.wav t1
@@ -8,6 +9,16 @@ import "core:os"
 transition: string
 
 approach :: proc(v: Voice, at: f64) -> f64 {
+	if !shallow do return take_gain(v,at)
+	// T4 fell 6 dB and dropped the bass. Go about half as deep, and keep a
+	// soft bass under it. The pulse still stops, so the breath stays.
+	if v == .Bass && at >= 216 do return at >= 234 ? 1 : .55
+	return math.sqrt(take_gain(v,at))
+}
+
+shallow: bool
+
+take_gain :: proc(v: Voice, at: f64) -> f64 {
 	switch transition {
 	case "t1":
 		// Peel back the accompaniment. The reed sings G–Bb alone.
