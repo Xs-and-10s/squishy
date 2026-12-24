@@ -1,6 +1,8 @@
 package fireflies
 
 import "core:math"
+import "core:os"
+import "core:strings"
 
 // odin run tools/fireflies -- build/fireflies-v2-4.wav t4 r4 c5c m3 b1 build
 // python3 tools/fireflies/six_loops.py renders the whole rotation.
@@ -43,4 +45,45 @@ build_gain :: proc(at: f64) -> f64 {
 	case:          db = PEAK_TOP_DB*(300-at)/12
 	}
 	return math.pow(10,db/20)
+}
+
+// Options after "build", joined by commas: low, clear, spark.
+phone_low, clear_rubs, sparkling: bool
+
+take_options :: proc(list: string) {
+	rest := list
+	for option in strings.split_iterator(&rest,",") {
+		switch option {
+		case "low":   phone_low = true
+		case "clear": clear_rubs = true
+		case "spark": sparkling = true
+		case: os.exit(2)
+		}
+	}
+}
+
+// Phone speakers play little below about 300 Hz, and the bass fundamentals
+// are 65 to 117 Hz. The ear fills in the missing note from its overtones.
+// The fifth one is left out: it is a major third, sour over the minor chords.
+bass_overtones :: proc(t, p: f64) -> f64 {
+	s := math.sin_f64
+	return (.2*s(2*p)+.53*s(3*p)+.45*s(4*p)+.15*s(6*p))*math.exp_f64(-2.1*t)
+}
+
+// The pulse settles at 52 Hz. A short knock an octave or two up carries it.
+pulse_knock :: proc(t: f64) -> f64 {
+	return .7*math.sin_f64(math.TAU*311*t+3*(1-math.exp_f64(-60*t)))*math.exp_f64(-34*t)
+}
+
+// High partials that die within a tenth of a second, so only the strike shines.
+bell_strike :: proc(t, p: f64) -> f64 {
+	s,ex := math.sin_f64,math.exp_f64
+	return .5*s(5.4*p)*ex(-24*t)+.27*s(8.93*p)*ex(-38*t)
+}
+
+// Bar 24: the pad's A sat a minor ninth under the lead's high Bb. Use G.
+// Bar 25: the pad's C sat a semitone under the low reed's Db. Use F.
+revoice_peak :: proc(chords: []Chord) {
+	chords[23] = {-10,5,10,17,19,24}
+	chords[24] = {-11,5,8,15,17,20}
 }

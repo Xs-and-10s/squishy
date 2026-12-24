@@ -56,12 +56,15 @@ sound :: proc(v: Voice, at: f64, pitch: int, len, amp: f64) {
 			x = (s(p+.72*ex(-9*t)*s(2*p))+.23*s(2.002*p))*ex(-4.1*t)
 		case .Bell:
 			x = (.72*s(p)+.28*s(p*1.002)+.31*s(2.71*p)*ex(-7*t)+.11*s(4.08*p)*ex(-12*t))*ex(-2.15*t)
+			if sparkling do x += bell_strike(t,p)
 		case .Warm:
 			x = (s(p)+.55*s(.997*p)+.18*s(2*p))*min(1.0,t*3.3,(dur-t)*2.4)
 		case .Bass:
 			x = (s(p)+.32*s(2*p)+.09*s(3*p))*ex(-1.27*t)
+			if phone_low do x += bass_overtones(t,p)
 		case .Pulse:
 			x = s(325*t+12*(1-ex(-42*t)))*ex(-16*t)
+			if phone_low do x += pulse_knock(t)
 		}
 		mix[(start+i)%PERIOD] += level*x*min(1.0,t*270,(dur-t)*14)
 	}
@@ -71,6 +74,7 @@ main :: proc() {
 	if len(os.args)>2 do transition = os.args[2]
 	if len(os.args)>3 do performance = os.args[3]
 	building = len(os.args)>7 && os.args[7]=="build"
+	if len(os.args)>8 do take_options(os.args[8])
 	mix = make([]f64,PERIOD)
 	// I. G–Bb–D sparks. A. The reed stretches them into a question.
 	// B. Follow the bass down. C. Climb a sixth, then wait on the dominant.
@@ -110,6 +114,7 @@ main :: proc() {
 	if lights != "" do arrange_lights(lights,tune[:],score[:])
 	woods := len(os.args)>6 ? os.args[6] : "b0"
 	if woods != "b0" do among_trees(woods,tune[:],score[:])
+	if clear_rubs do revoice_peak(score[:])
 	for c,b in score {
 		a := f64(12*b)
 		peak := b >= 20 && b < 27
