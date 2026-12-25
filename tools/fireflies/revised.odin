@@ -47,7 +47,8 @@ build_gain :: proc(at: f64) -> f64 {
 	return math.pow(10,db/20)
 }
 
-// Options after "build", joined by commas: low, clear, spark, shallow.
+// Options after "build", joined by commas: low, clear, spark, shallow,
+// then a mix from remix.odin: full or phone, and verb.
 phone_low, clear_rubs, sparkling: bool
 
 take_options :: proc(list: string) {
@@ -58,6 +59,8 @@ take_options :: proc(list: string) {
 		case "clear": clear_rubs = true
 		case "spark": sparkling = true
 		case "shallow": shallow = true
+		case "full","phone": remix = option
+		case "verb": bell_verb = true
 		case: os.exit(2)
 		}
 	}
@@ -68,6 +71,7 @@ take_options :: proc(list: string) {
 // The fifth one is left out: it is a major third, sour over the minor chords.
 bass_overtones :: proc(t, p: f64) -> f64 {
 	s := math.sin_f64
+	if remix == "phone" do return phone_bass(t,p)
 	return (.2*s(2*p)+.53*s(3*p)+.45*s(4*p)+.15*s(6*p))*math.exp_f64(-2.1*t)
 }
 
@@ -79,6 +83,7 @@ pulse_knock :: proc(t: f64) -> f64 {
 // High partials that die within a tenth of a second, so only the strike shines.
 bell_strike :: proc(t, p: f64) -> f64 {
 	s,ex := math.sin_f64,math.exp_f64
+	if remix != "" do return .25*s(5.4*p)*ex(-24*t)+.13*s(8.93*p)*ex(-38*t)
 	return .5*s(5.4*p)*ex(-24*t)+.27*s(8.93*p)*ex(-38*t)
 }
 

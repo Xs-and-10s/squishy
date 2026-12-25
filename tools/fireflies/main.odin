@@ -11,6 +11,8 @@ STEP :: 60.0 / (66*6) // sixteenth, two dotted quarters per bar
 PERIOD :: 36*12*RATE*60/(66*6)
 Voice :: enum { Reed, Harp, Bell, Warm, Bass, Pulse }
 mix: []f64
+// With a remix each voice gets its own track. Otherwise they are all mix.
+tracks: [Voice][]f64
 Note :: struct { at, p: int, len: f64 }
 Bar :: []Note
 // Semitones above C3. Rising broken-chord notes follow the bass.
@@ -36,6 +38,7 @@ score := [36]Chord{
 // Tails cross the loop boundary. Each note has its own phase and envelope.
 sound :: proc(v: Voice, at: f64, pitch: int, len, amp: f64) {
 	level := amp*build_gain(at)
+	if v == .Bell do level *= bell_level(at)
 	if transition != "" && at >= 204 && at < 240 {
 		level *= approach(v,at)
 		if level == 0 do return
@@ -44,6 +47,7 @@ sound :: proc(v: Voice, at: f64, pitch: int, len, amp: f64) {
 	hz := f64(game.semi(130.81278,i8(pitch)))
 	dur := STEP*len
 	s,ex := math.sin_f64,math.exp_f64
+	track := tracks[v]
 	for i in 0 ..< int(dur*RATE) {
 		t := f64(i)/RATE
 		p := math.TAU*t*hz
@@ -66,7 +70,7 @@ sound :: proc(v: Voice, at: f64, pitch: int, len, amp: f64) {
 			x = s(325*t+12*(1-ex(-42*t)))*ex(-16*t)
 			if phone_low do x += pulse_knock(t)
 		}
-		mix[(start+i)%PERIOD] += level*x*min(1.0,t*270,(dur-t)*14)
+		track[(start+i)%PERIOD] += level*x*min(1.0,t*270,(dur-t)*14)
 	}
 }
 
@@ -76,6 +80,7 @@ main :: proc() {
 	building = len(os.args)>7 && os.args[7]=="build"
 	if len(os.args)>8 do take_options(os.args[8])
 	mix = make([]f64,PERIOD)
+	for &track in tracks do track = remix == "" ? mix : make([]f64,PERIOD)
 	// I. G–Bb–D sparks. A. The reed stretches them into a question.
 	// B. Follow the bass down. C. Climb a sixth, then wait on the dominant.
 	tune := [36]Bar{
@@ -185,6 +190,7 @@ main :: proc() {
 		if (lights == "c3" || lights == "c4" || lights == "c5a" || lights == "c5b" || lights == "c5c") && b >= 22 do continue
 		for k,j in ([4]int{3,4,5,4}) do sound(.Bell,f64(b*12+j*3),c[k]+12,5,.069)
 	}
+	if remix != "" do mix_tracks()
 	// Two quiet taps in a circular delay, so echoes also survive the seam.
 	out := make([]i16,PERIOD)
 	for x,i in mix {
