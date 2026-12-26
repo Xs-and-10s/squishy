@@ -20,10 +20,8 @@ LOOPS = [
 ]
 OPTIONS = 'low,clear,spark,shallow'
 MIXES = {
-    'full': ',full',
-    'full-room': ',full,verb',
-    'phone': ',phone',
-    'phone-room': ',phone,verb',
+    'full': ',full,verb',
+    'phone': ',phone,verb',
 }
 FADE = 1440
 
