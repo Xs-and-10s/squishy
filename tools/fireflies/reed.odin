@@ -94,7 +94,7 @@ perform :: proc(b: int, n: Note, gap: int, level: f64) {
 		envelope *= envelope*(3-2*envelope)
 		tone := s(phase)+edge*pressure*s(2*phase)+.118*s(3*phase)+.105*s(phase*1.002)
 		breath := (fast-slow)*air*(1+2.7*ex(-14*t))
-		mix[start+i] += amp*pressure*envelope*(tone+breath)
+		tracks[.Reed][start+i] += amp*pressure*envelope*(tone+breath)
 	}
 	last_pitch,connected = n.p,slur
 }
